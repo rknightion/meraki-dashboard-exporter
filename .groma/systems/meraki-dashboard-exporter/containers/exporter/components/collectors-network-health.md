@@ -29,7 +29,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/network_health_collectors/ssid_performance.py
   technology: Python
-  group: Collectors
 description: Wireless network health across eight sub-collector domains
 ---
 

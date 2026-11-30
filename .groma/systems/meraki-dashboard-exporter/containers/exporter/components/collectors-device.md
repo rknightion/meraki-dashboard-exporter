@@ -13,7 +13,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/__init__.py
   technology: Python
-  group: Collectors
 description: Common device metrics and dispatch to the device-family collectors
 ---
 

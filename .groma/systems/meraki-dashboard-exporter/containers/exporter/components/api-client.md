@@ -11,7 +11,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/api/__init__.py
   technology: Python, Meraki Python SDK
-  group: Meraki API access
 description: Builds the Meraki SDK client and its executor
 ---
 

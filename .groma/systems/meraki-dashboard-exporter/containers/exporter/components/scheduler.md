@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/scheduler.py
   technology: Python
-  group: Collection runtime
 description: Solves each endpoint group's interval from org shape and API budget
 ---
 

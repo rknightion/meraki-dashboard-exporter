@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/metric_expiration.py
   technology: Python, prometheus_client
-  group: Collection runtime
 description: Removes series for devices and networks that stop reporting
 ---
 

@@ -13,7 +13,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/ms_stack.py
   technology: Python
-  group: Device families
 description: Switch ports, power supplies and stacks
 ---
 

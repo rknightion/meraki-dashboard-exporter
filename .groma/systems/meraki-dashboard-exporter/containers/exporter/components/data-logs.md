@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/otel_data_logs.py
   technology: Python, OpenTelemetry logs SDK, OTLP gRPC
-  group: Self-observability
 description: Opt-in OTLP log channel for per-entity product data
 ---
 

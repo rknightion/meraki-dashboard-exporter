@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/config.py
   technology: Python
-  group: Collectors
 description: Slow-changing organization configuration and security settings
 ---
 

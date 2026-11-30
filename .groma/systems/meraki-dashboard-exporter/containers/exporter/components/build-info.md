@@ -12,7 +12,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/__version__.py
   technology: Python, prometheus_client
-  group: Self-observability
 description: Version, commit and the meraki_exporter_build_info metric
 ---
 

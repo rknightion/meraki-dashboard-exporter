@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/otel_metrics.py
   technology: Python, OpenTelemetry SDK, OTLP gRPC
-  group: Self-observability
 description: Opt-in periodic push of the Prometheus registry over OTLP
 ---
 

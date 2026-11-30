@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/api_facade.py
   technology: Python
-  group: Meraki API access
 description: The only path from async code into the synchronous SDK
 ---
 

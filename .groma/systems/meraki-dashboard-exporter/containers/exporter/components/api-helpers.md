@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/api_helpers.py
   technology: Python
-  group: Meraki API access
 description: Shared fetch patterns for organizations, networks and devices
 ---
 

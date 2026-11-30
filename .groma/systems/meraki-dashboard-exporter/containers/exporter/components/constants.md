@@ -19,7 +19,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/constants/sensor_constants.py
   technology: Python
-  group: Collection runtime
 description: Metric-name enums and device, sensor and API constants
 ---
 

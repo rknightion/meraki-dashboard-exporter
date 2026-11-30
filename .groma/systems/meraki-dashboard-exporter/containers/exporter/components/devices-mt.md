@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/mt.py
   technology: Python
-  group: Device families
 description: MT sensor readings and gateway connections
 ---
 

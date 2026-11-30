@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/discovery.py
   technology: Python
-  group: Collection runtime
 description: Resolves the organization scope and logs the environment at startup
 ---
 

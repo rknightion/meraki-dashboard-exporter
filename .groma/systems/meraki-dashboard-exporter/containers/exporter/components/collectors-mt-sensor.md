@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/mt_sensor.py
   technology: Python
-  group: Collectors
 description: Fast-tier environmental sensor readings
 ---
 

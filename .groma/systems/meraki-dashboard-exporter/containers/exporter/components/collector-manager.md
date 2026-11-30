@@ -13,7 +13,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/__init__.py
   technology: Python
-  group: Collection runtime
 description: Registers, admits and runs the collectors
 ---
 
