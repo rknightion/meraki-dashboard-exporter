@@ -11,7 +11,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/services/__init__.py
   technology: Python
-  group: Shared services
 description: Shared TTL cache of organizations, networks, devices and licences
 ---
 

@@ -27,7 +27,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/mr/wireless.py
   technology: Python
-  group: Device families
 description: 'MR access points: clients, ethernet, packet loss, CPU, radios, SSIDs'
 ---
 

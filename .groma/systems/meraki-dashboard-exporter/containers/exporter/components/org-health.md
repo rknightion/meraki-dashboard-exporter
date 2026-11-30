@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/org_health.py
   technology: Python
-  group: Collection runtime
 description: Backs off a failing organization while healthy ones keep collecting
 ---
 

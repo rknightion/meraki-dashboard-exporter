@@ -11,7 +11,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/batch_processing.py
   technology: Python
-  group: Collection runtime
 description: ManagedTaskGroup, retry helpers and batch processing
 ---
 

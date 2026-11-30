@@ -11,7 +11,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/__init__.py
   technology: Python
-  group: Process and HTTP surface
 description: Command-line start, config check and uvicorn launch
 ---
 

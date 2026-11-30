@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/services/status.py
   technology: Python
-  group: Process and HTTP surface
 description: Data model behind the /status page and its JSON form
 ---
 

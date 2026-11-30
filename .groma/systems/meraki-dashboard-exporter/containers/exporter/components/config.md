@@ -15,7 +15,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/config_logger.py
   technology: Python, pydantic-settings
-  group: Process and HTTP surface
 description: Settings loaded from MERAKI_EXPORTER_ environment variables
 ---
 

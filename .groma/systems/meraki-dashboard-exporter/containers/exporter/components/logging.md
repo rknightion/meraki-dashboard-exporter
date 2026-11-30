@@ -15,7 +15,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/otel_logging.py
   technology: Python, structlog
-  group: Self-observability
 description: Structured logging, logging decorators and trace-context injection
 ---
 

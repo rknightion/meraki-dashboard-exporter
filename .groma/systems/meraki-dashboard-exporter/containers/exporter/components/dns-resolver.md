@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/services/dns_resolver.py
   technology: Python
-  group: Shared services
 description: Optional reverse DNS lookups for client hostnames
 ---
 

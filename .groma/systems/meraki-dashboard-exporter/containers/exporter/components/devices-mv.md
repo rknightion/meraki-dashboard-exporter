@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/mv.py
   technology: Python
-  group: Device families
 description: Camera analytics, quality and retention, Sense and onboarding
 ---
 

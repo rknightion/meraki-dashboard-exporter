@@ -29,7 +29,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/organization_collectors/webhooks.py
   technology: Python
-  group: Collectors
 description: Organization-level inventory, licensing, usage and firmware metrics
 ---
 

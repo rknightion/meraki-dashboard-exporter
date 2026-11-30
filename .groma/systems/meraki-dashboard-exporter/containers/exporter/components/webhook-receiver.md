@@ -13,7 +13,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/models/__init__.py
   technology: Python, Pydantic
-  group: Process and HTTP surface
 description: Validates Meraki webhook deliveries and applies device state
 ---
 

@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/alerts.py
   technology: Python
-  group: Collectors
 description: Assurance alerts and sensor alert overviews
 ---
 

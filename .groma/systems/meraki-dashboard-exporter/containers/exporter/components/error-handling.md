@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/error_handling.py
   technology: Python
-  group: Meraki API access
 description: Fetcher decorators, error categories and response validation
 ---
 

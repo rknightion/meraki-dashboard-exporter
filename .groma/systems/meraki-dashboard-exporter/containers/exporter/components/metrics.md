@@ -11,7 +11,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/label_helpers.py
   technology: Python, prometheus_client
-  group: Collection runtime
 description: LabelName, create_labels() and the label helpers
 ---
 

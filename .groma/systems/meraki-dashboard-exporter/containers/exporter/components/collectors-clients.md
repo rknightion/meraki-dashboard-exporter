@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/clients.py
   technology: Python
-  group: Collectors
 description: Opt-in client metrics, client store and application usage
 ---
 

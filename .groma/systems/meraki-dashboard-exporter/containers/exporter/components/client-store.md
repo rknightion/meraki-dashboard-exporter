@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/services/client_store.py
   technology: Python
-  group: Shared services
 description: In-memory client records behind the /clients page
 ---
 

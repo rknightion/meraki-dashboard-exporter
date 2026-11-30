@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/mg.py
   technology: Python
-  group: Device families
 description: Cellular uplink status, bands, towers, eSIMs and HA
 ---
 

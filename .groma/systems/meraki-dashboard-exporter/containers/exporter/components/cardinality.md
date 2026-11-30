@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/cardinality.py
   technology: Python, prometheus_client
-  group: Self-observability
 description: Tracks series counts per metric family and serves the /cardinality pages
 ---
 

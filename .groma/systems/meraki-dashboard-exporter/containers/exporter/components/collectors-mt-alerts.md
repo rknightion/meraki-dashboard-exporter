@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/mt_alerts.py
   technology: Python
-  group: Collectors
 description: Count of currently alerting MT sensors per network and metric
 ---
 

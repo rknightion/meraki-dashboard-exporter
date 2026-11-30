@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/rate_limiter.py
   technology: Python
-  group: Meraki API access
 description: Per-organization token bucket with AIMD back-off
 ---
 

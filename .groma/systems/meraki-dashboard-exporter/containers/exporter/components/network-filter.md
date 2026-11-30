@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/network_filter.py
   technology: Python
-  group: Collection runtime
 description: Decides which networks are collected
 ---
 

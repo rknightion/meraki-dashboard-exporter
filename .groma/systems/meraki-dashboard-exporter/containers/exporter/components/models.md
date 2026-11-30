@@ -11,7 +11,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/api_models.py
   technology: Python, Pydantic
-  group: Meraki API access
 description: Pydantic models for API responses and internal structures
 ---
 

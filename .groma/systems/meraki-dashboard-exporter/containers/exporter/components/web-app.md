@@ -9,7 +9,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/app.py
   technology: Python, FastAPI, Jinja2
-  group: Process and HTTP surface
 description: 'FastAPI app: lifecycle, background loops and every HTTP route'
 ---
 

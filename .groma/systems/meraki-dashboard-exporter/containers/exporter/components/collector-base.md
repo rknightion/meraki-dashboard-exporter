@@ -15,7 +15,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/core/fanout_cursor.py
   technology: Python
-  group: Collection runtime
 description: 'MetricCollector: the contract every collector implements'
 ---
 

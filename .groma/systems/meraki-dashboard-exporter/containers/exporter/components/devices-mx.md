@@ -19,7 +19,6 @@ groma:
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/mx_vpn.py
   technology: Python
-  group: Device families
 description: Security appliance performance, firewall, VPN, HA and uplinks
 ---
 
