@@ -28,7 +28,7 @@ jobs:
   changes:
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/changes.yml@440714d22c55aebb264577a04842755656a76574 # v1.40.1
+    uses: rknightion/.github/.github/workflows/changes.yml@49b1b215a47b778a4c686491baca8abf61fc7dc0 # v1.41.0
     with:
       version-files: |
         # release-please's extra-file (the chart's x-release-please-version appVersion line) and the
@@ -188,7 +188,7 @@ jobs:
       || contains(needs.changes.outputs.hub_workflows, '"helm-validate.yml"')
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/helm-validate.yml@440714d22c55aebb264577a04842755656a76574 # v1.40.1
+    uses: rknightion/.github/.github/workflows/helm-validate.yml@49b1b215a47b778a4c686491baca8abf61fc7dc0 # v1.41.0
     with:
       # This chart renders CRD kinds (ServiceMonitor + PrometheusRule) that kubeconform has no
       # built-in schema for. Give it the schema rather than reaching for
@@ -210,7 +210,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@440714d22c55aebb264577a04842755656a76574 # v1.40.1
+    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@49b1b215a47b778a4c686491baca8abf61fc7dc0 # v1.41.0
 
   # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
   zizmor:
@@ -218,7 +218,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: rknightion/.github/.github/workflows/zizmor.yml@440714d22c55aebb264577a04842755656a76574 # v1.40.1
+    uses: rknightion/.github/.github/workflows/zizmor.yml@49b1b215a47b778a4c686491baca8abf61fc7dc0 # v1.41.0
     with:
       enforce: true
 
