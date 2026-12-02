@@ -9,8 +9,6 @@ registry := "ghcr.io/rknightion"
 py_version := "3.15"
 # renovate: datasource=npm depName=groma.md
 groma_version := "0.8.0"
-# renovate: datasource=git-refs depName=https://github.com/rknightion/fleet-review currentValue=main
-fleet_review_rev := "16f240707e10f2a7b449c603cd4834de0ff8ac82" # pragma: allowlist secret
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
 # Every path a scripts/generate_*.py writes. `gen-check` diffs exactly these.
@@ -96,11 +94,6 @@ harness-validate:
 [group('check')]
 gen-check: gen
     @git diff --quiet -- {{ generated }} || { echo "::error::Generated artefacts are stale. Run 'just gen' and commit the result."; git diff --stat -- {{ generated }}; git diff -- {{ generated }}; exit 1; }
-
-# advisory report of duplication and complexity a change introduced against base (merge-base)
-[group('check')]
-review base="origin/main":
-    uvx --from "git+https://github.com/rknightion/fleet-review@{{ fleet_review_rev }}" fleet-review --base {{ base }}
 
 # rescan source into the Groma architecture map in .groma/
 [group('gen')]

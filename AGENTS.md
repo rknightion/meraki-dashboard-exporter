@@ -194,10 +194,8 @@ file beside them.
   criteria as an `Acceptance criteria` list, one `area:*` label and a priority label. Work found
   mid-run is filed as an issue labelled `needs-triage`, never left in a summary nobody reads.
 
-## Review and architecture map
+## Architecture map
 
-- Before committing a non-trivial change, run `just review` and read `.review/report.md`: duplication
-  and complexity the change introduced. Advisory; act on what is real.
 - `.groma/` is a Groma C4 map of `src/`: one component per package or module, curated descriptions.
   Change it through the CLI (`npx -y groma.md@<groma_version> ...`); `agent-instructions` prints the
   guides. `just groma-check` gates CI and the loop: it fails when a non-test module under `src/` is
