@@ -51,10 +51,9 @@ Container publication has a stricter boundary than ordinary merge CI:
    after both architecture jobs pass.
 
 CodeQL and Trivy still upload SARIF when a finding blocks publication, so the rejected result remains
-visible in the repository Security tab. Codecov and Codacy coverage uploads are reporting-only; the
-required coverage decision is pytest's local 90% line coverage floor in `just check`. Codacy's
-externally managed analysis remains enabled through `.codacy.yaml`; the unused Mend/WhiteSource and Safety configuration
-files were removed.
+visible in the repository Security tab. The Codecov coverage upload is reporting-only; the
+required coverage decision is pytest's local 90% line coverage floor in `just check`. The unused
+Mend/WhiteSource and Safety configuration files were removed.
 
 #### Vulnerability exceptions
 
