@@ -87,7 +87,7 @@ CI deliberately covers additional checks that are not part of `just check`:
   ruleset alongside `ci-success`; and
 - the separate CodeQL, Docker-security, and Scorecard workflows.
 
-Codecov and Codacy uploads are best-effort reporting. A provider outage does not replace or fail the
+The Codecov upload is best-effort reporting. A provider outage does not replace or fail the
 repository-owned 90% pytest line coverage floor enforced by `just check`.
 
 CI does not currently run `git diff --check`; use it locally when reviewing a
