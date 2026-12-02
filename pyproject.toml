@@ -44,18 +44,20 @@ dev = [
   "pytest-asyncio>=0.24",
   "pytest-cov>=6",
   "pytest-timeout>=2.3",
-  "ruff>=0.12.2",
-  "ty>=0.0.1a13",
+  "ruff==0.17.6",
+  "ty==1.0.0",
 ]
 
 [tool.ruff]
-target-version = "py315"
-line-length = 100
-indent-width = 4
-extend-exclude = [ "docs/*.md", ".claude/" ]
+extend = ".github/python/ruff.toml"
+extend-exclude = [ "docs/*.md", ".claude/", ".github/privacy/sweep" ]
 
 preview = true
-lint.select = [
+# Keep Ruff's stable defaults: preview defaults would activate unrelated rules
+# that were never part of the exporter gate. An explicit select resets the
+# inherited rule set, so repeat the shared base's additions below.
+lint.select = [ "E4", "E7", "E9", "F" ]
+lint.extend-select = [
   "B",  # flake8-bugbear
   "C",  # flake8-comprehensions
   "D",  # pydocstyle
@@ -66,8 +68,8 @@ lint.select = [
   "Q",  # flake8-quotes
   "UP", # pyupgrade
   "W",  # pycodestyle warnings
-]
-lint.extend-select = [
+  "PGH",  # shared pygrep hooks
+  "TID251", # shared banned API check
   "NPY",  # NumPy-specific hints
   "PERF", # performance tweaks
   "PL",   # pylint rules
