@@ -18,9 +18,9 @@ just harness-validate
 just harness-image
 just harness-run baseline
 just harness-run all
-uv run python -m tests.harness.runner --build-exporter --target-operation getOrganizationDevices run --mode slow_valid
-uv run python -m tests.harness.runner --build-exporter observe-duration
-uv run python -m tests.harness.runner --build-exporter observe-shutdown
+uv run --locked python -m tests.harness.runner --build-exporter --target-operation getOrganizationDevices run --mode slow_valid
+uv run --locked python -m tests.harness.runner --build-exporter observe-duration
+uv run --locked python -m tests.harness.runner --build-exporter observe-shutdown
 just harness-measure-homelab
 ```
 

@@ -4,7 +4,7 @@ Standalone CLI living under `tools/`, not part of the `meraki_dashboard_exporter
 compares the vendored OpenAPI baseline against the live upstream spec, scoped to the operations this
 exporter actually consumes, and checks the exporter's Pydantic models against live response schemas.
 
-- Invoke it as `PYTHONPATH=src:tools uv run python -m apidrift ...`: `apidrift` has to resolve from
+- Invoke it as `PYTHONPATH=src:tools uv run --locked python -m apidrift ...`: `apidrift` has to resolve from
   `tools/` while still importing `meraki_dashboard_exporter` for `models.conformance_models()`.
 - **Exit codes are load-bearing and CI branches on them:** `0` clean or INFO-only, `2` usage or IO
   error, `3` actionable drift (BREAKING or WARNING). Do not repurpose them.

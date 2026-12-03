@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate configuration documentation from Pydantic models.
 
 This script analyzes the Pydantic configuration models and generates

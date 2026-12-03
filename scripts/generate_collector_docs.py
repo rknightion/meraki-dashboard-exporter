@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate documentation for all collectors in the exporter.
 
 This script scans the codebase to find all collector definitions and generates

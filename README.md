@@ -298,7 +298,7 @@ The exporter exposes `/metrics`, health/readiness probes (`/health`, `/ready`), 
 `/status` dashboard, the client and cardinality UIs, and a few control/webhook
 POSTs. See the generated [HTTP Endpoints reference](https://m7kni.io/meraki-dashboard-exporter/reference/endpoints/)
 for the authoritative list (method, path, and which config flag gates each one),
-kept in sync via `uv run python scripts/generate_endpoints_docs.py`.
+kept in sync via `uv run --locked python scripts/generate_endpoints_docs.py`.
 
 ## Metrics
 

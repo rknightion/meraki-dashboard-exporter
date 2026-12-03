@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate documentation for HTTP endpoints exposed by the exporter."""
 
 from __future__ import annotations

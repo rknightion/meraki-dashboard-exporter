@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate ``.env.example`` from the Pydantic config models.
 
 Single source of truth: this introspects the SAME ``Settings`` model that
