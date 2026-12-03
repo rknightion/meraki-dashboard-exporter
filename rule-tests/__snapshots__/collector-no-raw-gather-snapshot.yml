@@ -1,0 +1,20 @@
+id: collector-no-raw-gather
+snapshots:
+  "await asyncio.gather(a, b)":
+    labels:
+    - source: asyncio.gather
+      style: primary
+      start: 6
+      end: 20
+  "from asyncio import (sleep, gather)":
+    labels:
+    - source: from asyncio import (sleep, gather)
+      style: primary
+      start: 0
+      end: 35
+  from asyncio import gather as join_tasks:
+    labels:
+    - source: from asyncio import gather as join_tasks
+      style: primary
+      start: 0
+      end: 40

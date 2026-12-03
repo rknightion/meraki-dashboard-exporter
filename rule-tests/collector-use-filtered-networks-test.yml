@@ -1,0 +1,17 @@
+id: collector-use-filtered-networks
+valid:
+  - await self.inventory.get_networks(org_id)
+  - |
+    class AlertsCollector:
+        async def _fetch_networks_direct(self, org_id):
+            return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)
+invalid:
+  - await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)
+  - |
+    class OtherCollector:
+        async def _fetch_networks_direct(self, org_id):
+            return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)
+  - |
+    class AlertsCollector:
+        async def collect(self, org_id):
+            return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)

@@ -1200,7 +1200,7 @@ def _journal_route(entry: dict[str, object]) -> RouteKey | None:
     method = entry.get("method")
     path = entry.get("path")
     query = entry.get("query")
-    if not all(isinstance(value, str) for value in (method, path, query)):
+    if not (isinstance(method, str) and isinstance(path, str) and isinstance(query, str)):
         return None
     return method, path, query
 

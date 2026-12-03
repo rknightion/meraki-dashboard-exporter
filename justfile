@@ -12,7 +12,7 @@ groma_version := "0.8.0"
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
 # Every path a scripts/generate_*.py writes. `gen-check` diffs exactly these.
-generated := "docs/config.md docs/metrics/metrics.md docs/collectors/reference.md docs/reference/endpoints.md docs/scaling-guide.md .env.example charts/meraki-dashboard-exporter/values.yaml charts/meraki-dashboard-exporter/templates/configmap.yaml"
+generated := "docs/config.md docs/metrics/metrics.md docs/collectors/reference.md docs/reference/endpoints.md docs/scaling-guide.md .env.example charts/meraki-dashboard-exporter/values.yaml charts/meraki-dashboard-exporter/templates/configmap.yaml charts/meraki-dashboard-exporter/templates/_validation.tpl"
 
 version := `sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml 2>/dev/null || echo 0.0.0`
 
@@ -28,50 +28,46 @@ setup:
 # format Python sources and this justfile in place
 [group('check')]
 fmt:
-    uv run ruff format .
+    uv run --locked ruff format .
     just --fmt
 
 # verify Python and justfile formatting; never writes
 [group('check')]
 [no-exit-message]
 fmt-check:
-    uv run ruff format --check .
+    uv run --locked ruff format --check .
     just --fmt --check
 
-# lint with ruff; never writes
+# lint with Ruff and check collector conventions; never writes
 [group('check')]
 [no-exit-message]
 lint:
-    uv run ruff check --no-fix .
+    uv run --locked ruff check --no-fix .
+    uv run --locked ast-grep scan
 
 # lint with ruff and apply its safe autofixes
 [group('check')]
 lint-fix:
-    uv run ruff check --fix .
+    uv run --locked ruff check --fix .
 
-# type-check with mypy; this is the source-of-truth type gate
+# type-check the project with ty
 [group('check')]
 [no-exit-message]
 typecheck:
-    uv run mypy .
-
-# advisory Astral ty preview run; diagnostics are informational only
-[group('check')]
-ty:
-    -uv run ty check src
-    @echo "ty is advisory only - mypy (just typecheck) remains the source of truth"
+    uv run --locked ty check .
 
 # run the PR test suite; a filter narrows it with -k and drops the coverage floor
 [group('check')]
 [no-exit-message]
 test filter="":
-    uv run pytest {{ if filter == "" { "--cov=meraki_dashboard_exporter --cov-report=xml --cov-fail-under=90" } else { "-k " + quote(filter) } }}
+    uv run --locked ast-grep test
+    uv run --locked pytest {{ if filter == "" { "--cov=meraki_dashboard_exporter --cov-report=xml --cov-fail-under=90" } else { "-k " + quote(filter) } }}
 
 # offline Meraki model-conformance check against the vendored spec
 [group('check')]
 [no-exit-message]
 api-conformance:
-    PYTHONPATH=src:tools uv run python -m apidrift --baseline spec/meraki-openapi.json.gz --live spec/meraki-openapi.json.gz --ignore spec/apidrift-ignore.txt --src src --conformance-only --format md
+    PYTHONPATH=src:tools uv run --locked python -m apidrift --baseline spec/meraki-openapi.json.gz --live spec/meraki-openapi.json.gz --ignore spec/apidrift-ignore.txt --src src --conformance-only --format md
 
 # full drift check against the live Meraki spec; fetches over the network
 [group('check')]
@@ -90,10 +86,29 @@ api-suggest:
 harness-validate:
     uv run python -m tests.harness.runner validate-corpus
 
-# fail if the committed generated artefacts drift from the source tree
+# fail if generated artefacts drift, without rewriting the checkout
 [group('check')]
-gen-check: gen
-    @git diff --quiet -- {{ generated }} || { echo "::error::Generated artefacts are stale. Run 'just gen' and commit the result."; git diff --stat -- {{ generated }}; git diff -- {{ generated }}; exit 1; }
+[script('bash')]
+gen-check:
+    set -euo pipefail
+    scratch=$(mktemp -d)
+    trap 'rm -rf -- "$scratch"' EXIT
+    cp -R -- src scripts docs charts pyproject.toml README.md .env.example "$scratch/"
+    GENERATOR_ROOT="$scratch" just gen
+    stale=0
+    for path in {{ generated }}; do
+        if ! diff -u -- "$path" "$scratch/$path"; then stale=1; fi
+    done
+    # The regenerated copy inherits checkout permissions; compare executable bits to the Git index.
+    mode_changes=$(git -c core.fileMode=true diff-files --summary --diff-filter=M -- {{ generated }})
+    if [[ -n "$mode_changes" ]]; then
+        printf '%s\n' "$mode_changes"
+        stale=1
+    fi
+    if (( stale )); then
+        echo "::error::Generated artefacts are stale. Run 'just gen' and commit the result."
+        exit 1
+    fi
 
 # rescan source into the Groma architecture map in .groma/
 [group('gen')]
@@ -217,7 +232,7 @@ check: fmt-check lint typecheck gen-check api-conformance security-exceptions cl
 [group('check')]
 [no-exit-message]
 security-exceptions:
-    uv run python scripts/validate_trivy_exceptions.py
+    uv run --locked python scripts/validate_trivy_exceptions.py
 
 # parse the cloud environment bootstrap without executing its installers
 [group('check')]
@@ -240,43 +255,43 @@ gen: docs-config docs-env docs-helm docs-scaling docs-metrics docs-collectors do
 # regenerate docs/config.md from the Pydantic settings models
 [group('gen')]
 docs-config:
-    uv run python scripts/generate_config_docs.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_config_docs.py"
 
 # regenerate .env.example from the settings tree
 [group('gen')]
 docs-env:
-    uv run python scripts/generate_env_example.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_env_example.py"
 
 # regenerate the chart's config knobs and ConfigMap env mapping
 [group('gen')]
 docs-helm:
-    uv run python scripts/generate_helm_config.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_helm_config.py"
 
 # regenerate the network-health capacity region of docs/scaling-guide.md
 [group('gen')]
 docs-scaling:
-    uv run python scripts/generate_scaling_capacity_docs.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_scaling_capacity_docs.py"
 
 # regenerate docs/metrics/metrics.md from the metric constructors
 [group('gen')]
 docs-metrics:
-    uv run python scripts/generate_metrics_docs.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_metrics_docs.py"
 
 # regenerate docs/collectors/reference.md from the collector classes
 [group('gen')]
 docs-collectors:
-    uv run python scripts/generate_collector_docs.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_collector_docs.py"
 
 # regenerate docs/reference/endpoints.md from the FastAPI routes
 [group('gen')]
 docs-endpoints:
-    uv run python scripts/generate_endpoints_docs.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/generate_endpoints_docs.py"
 
 # validate documented MERAKI_EXPORTER_* vars against the settings tree
 [group('gen')]
 [no-exit-message]
 validate-env-docs:
-    uv run python scripts/validate_documented_env_vars.py
+    uv run --locked python "${GENERATOR_ROOT:-.}/scripts/validate_documented_env_vars.py"
 
 # re-vendor spec/meraki-openapi.json.gz from upstream Meraki
 [group('gen')]
@@ -390,7 +405,7 @@ todo:
 # remove build, cache, and coverage artefacts
 [group('dev')]
 clean:
-    rm -rf build/ dist/ *.egg-info .coverage coverage.xml htmlcov/ .pytest_cache/ .ruff_cache/ .mypy_cache/
+    rm -rf build/ dist/ *.egg-info .coverage coverage.xml htmlcov/ .pytest_cache/ .ruff_cache/
     find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
     find . -type f -name "*.pyc" -delete
 

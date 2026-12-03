@@ -88,9 +88,10 @@ class OTELLoggingConfig:
                     event_dict["trace_flags"] = format(span_context.trace_flags, "02x")
 
                     # Add span attributes if any
-                    if hasattr(span, "attributes") and span.attributes:
+                    attributes = getattr(span, "attributes", None)
+                    if attributes:
                         # Add selected span attributes
-                        for key, value in span.attributes.items():
+                        for key, value in attributes.items():
                             if key.startswith("org.") or key.startswith("network."):
                                 event_dict[f"span.{key}"] = value
 

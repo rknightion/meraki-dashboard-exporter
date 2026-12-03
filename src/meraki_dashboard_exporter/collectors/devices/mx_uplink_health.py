@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from ...core.api_facade import facade_for
 from ...core.constants.metrics_constants import MXMetricName
@@ -21,6 +21,14 @@ if TYPE_CHECKING:
     from ...core.config import Settings
 
 logger = get_logger(__name__)
+
+
+class _UplinkAggregate(TypedDict):
+    """Labels and independent loss and latency maxima for an uplink."""
+
+    labels: dict[str, str]
+    loss: float | None
+    latency: float | None
 
 
 class MXUplinkHealthCollector(SubCollectorMixin):
@@ -135,7 +143,7 @@ class MXUplinkHealthCollector(SubCollectorMixin):
         # per (serial, uplink) — reporting the worst-performing destination rather
         # than an arbitrary last-written one. Loss and latency maxima are taken
         # independently, since the worst destination may differ per metric.
-        aggregates: dict[tuple[str, str], dict[str, Any]] = {}
+        aggregates: dict[tuple[str, str], _UplinkAggregate] = {}
 
         for row in rows:
             entry = DeviceUplinkLossLatency.model_validate(row)
@@ -155,7 +163,7 @@ class MXUplinkHealthCollector(SubCollectorMixin):
                 continue
 
             key = (serial, interface)
-            agg = aggregates.get(key)
+            agg: _UplinkAggregate | None = aggregates.get(key)
             if agg is None:
                 device_info = device_lookup.get(serial, {})
                 resolved_network_id = network_id or device_info.get("network_id", "")

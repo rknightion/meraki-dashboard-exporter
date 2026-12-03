@@ -1001,7 +1001,7 @@ class CardinalityMonitor:
                 "total_metrics_analyzed": 0,
             }
 
-        metrics_list = []
+        metrics_list: list[dict[str, Any]] = []
         growth_rates = self._calculate_growth_rates()
 
         for metric_name, info in analysis["metrics"].items():

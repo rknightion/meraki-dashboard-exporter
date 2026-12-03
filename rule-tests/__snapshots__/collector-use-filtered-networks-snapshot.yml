@@ -1,0 +1,20 @@
+id: collector-use-filtered-networks
+snapshots:
+  "await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)":
+    labels:
+    - source: self.api.organizations.getOrganizationNetworks
+      style: primary
+      start: 55
+      end: 101
+  "class AlertsCollector:\n    async def collect(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
+    labels:
+    - source: self.api.organizations.getOrganizationNetworks
+      style: primary
+      start: 130
+      end: 176
+  "class OtherCollector:\n    async def _fetch_networks_direct(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
+    labels:
+    - source: self.api.organizations.getOrganizationNetworks
+      style: primary
+      start: 144
+      end: 190

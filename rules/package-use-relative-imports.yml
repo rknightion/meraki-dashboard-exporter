@@ -1,0 +1,14 @@
+id: package-use-relative-imports
+language: Python
+severity: error
+message: Use a relative import for modules inside the exporter package.
+files:
+  - src/meraki_dashboard_exporter/**/*.py
+rule:
+  any:
+    - kind: import_from_statement
+      has:
+        field: module_name
+        regex: '^meraki_dashboard_exporter(\.|$)'
+    - kind: import_statement
+      regex: '\bimport\s+.*\bmeraki_dashboard_exporter(\.|\s|,|$)'

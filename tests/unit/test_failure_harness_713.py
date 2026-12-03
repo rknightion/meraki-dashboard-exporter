@@ -931,7 +931,8 @@ def test_runner_retains_partial_aggregate_evidence_when_a_later_mode_fails(
     monkeypatch.setattr("tests.harness.runner.image_id", lambda _: "sha256:" + "a" * 64)
     monkeypatch.setattr("tests.harness.runner.image_label", lambda *_: "sha256:" + "a" * 64)
     monkeypatch.setattr("tests.harness.runner._run", lambda *_args, **_kwargs: None)
-    results = iter(({"mode": "baseline", "observed": True}, HarnessError("later mode failed")))
+    first_result: dict[str, object] = {"mode": "baseline", "observed": True}
+    results = iter((first_result, HarnessError("later mode failed")))
 
     def run_mode(*_args: object) -> dict[str, object]:
         result = next(results)

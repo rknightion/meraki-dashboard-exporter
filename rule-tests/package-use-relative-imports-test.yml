@@ -1,0 +1,7 @@
+id: package-use-relative-imports
+valid:
+  - from .core.config import Settings
+  - import meraki
+invalid:
+  - from meraki_dashboard_exporter.core.config import Settings
+  - import meraki_dashboard_exporter.core.config as config

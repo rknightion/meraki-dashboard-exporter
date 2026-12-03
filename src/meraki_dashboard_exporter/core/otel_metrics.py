@@ -232,8 +232,9 @@ def _translate_histogram(
                 sum=g.total if g.total is not None else 0.0,
                 bucket_counts=bucket_counts,
                 explicit_bounds=explicit_bounds,
-                min=None,  # type: ignore[arg-type]  # SDK uses None for absent min/max
-                max=None,  # type: ignore[arg-type]
+                # Prometheus has no min/max samples; the OTLP encoder omits None.
+                min=None,  # ty: ignore[invalid-argument-type] - SDK annotation says float
+                max=None,  # ty: ignore[invalid-argument-type] - SDK annotation says float
                 exemplars=[],
             )
         )
@@ -473,13 +474,14 @@ class OTelMetricsBridge:
                 pass
             self._task = None
 
-        if not self.enabled:
+        exporter = self._exporter
+        if not self._enabled or exporter is None:
             return
 
         # One final export so the last interval's data is not lost.
         await self._export_once()
         try:
-            await asyncio.to_thread(self._exporter.shutdown)  # type: ignore[union-attr]
+            await asyncio.to_thread(exporter.shutdown)
             logger.info("OTel metrics bridge shutdown complete")
         except Exception:
             logger.exception("Error shutting down OTel metrics bridge exporter")
@@ -492,7 +494,8 @@ class OTelMetricsBridge:
 
     async def _export_once(self) -> None:
         """Snapshot + export once. Failures are logged and counted, never raised."""
-        if not self.enabled:
+        exporter = self._exporter
+        if not self._enabled or exporter is None:
             return
 
         try:
@@ -506,7 +509,7 @@ class OTelMetricsBridge:
             self._points_dropped_counter.inc(self._last_dropped)
 
         try:
-            result = await asyncio.to_thread(self._exporter.export, metrics_data)  # type: ignore[union-attr]
+            result = await asyncio.to_thread(exporter.export, metrics_data)
         except Exception:
             logger.exception("OTLP metrics export failed")
             self._record_failure()

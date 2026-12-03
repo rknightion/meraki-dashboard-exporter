@@ -75,7 +75,7 @@ class TestDeviceCollectorOrgHealthGating(BaseCollectorTest):
         fetched: list[str] = []
         real_fetch_devices = collector._fetch_devices
 
-        async def _spy(org_id: str) -> list:
+        async def _spy(org_id: str) -> list | None:
             fetched.append(org_id)
             return await real_fetch_devices(org_id)
 

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
 import grpc
@@ -215,7 +216,7 @@ class TestTracingConfigSettings:
     """Test tracing configuration via environment settings."""
 
     @pytest.fixture
-    def make_settings(self, monkeypatch) -> callable:
+    def make_settings(self, monkeypatch) -> Callable[..., Settings]:
         """Factory to create settings with various OTEL configurations."""
 
         def _make_settings(

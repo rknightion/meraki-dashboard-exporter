@@ -436,7 +436,7 @@ class TestWebhookHandlerSecurity:
         real_compare = webhook_handler_module.hmac.compare_digest
         calls: list[tuple] = []
 
-        def spy(a: object, b: object) -> bool:
+        def spy(a: bytes, b: bytes) -> bool:
             calls.append((a, b))
             return real_compare(a, b)
 
@@ -452,7 +452,7 @@ class TestWebhookHandlerSecurity:
         real_compare = webhook_handler_module.hmac.compare_digest
         calls: list[tuple] = []
 
-        def spy(a: object, b: object) -> bool:
+        def spy(a: bytes, b: bytes) -> bool:
             calls.append((a, b))
             return real_compare(a, b)
 

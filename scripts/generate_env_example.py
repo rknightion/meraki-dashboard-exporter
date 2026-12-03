@@ -17,8 +17,9 @@ import importlib.util
 import json
 import sys
 import textwrap
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TypeIs, cast
 
 from pydantic import BaseModel, SecretStr
 from pydantic.fields import FieldInfo
@@ -87,13 +88,9 @@ def load_settings_model(repo_root: Path) -> type[BaseModel]:
     return module.Settings  # type: ignore[no-any-return]
 
 
-def is_model(annotation: Any) -> bool:
-    """True if the annotation is a nested pydantic model."""
-    return (
-        isinstance(annotation, type)
-        and hasattr(annotation, "__mro__")
-        and BaseModel in annotation.__mro__
-    )
+def is_model(annotation: object) -> TypeIs[type[BaseModel]]:
+    """True if the annotation is a nested Pydantic model."""
+    return gcd.is_nested_model(annotation)
 
 
 def format_default(field_info: FieldInfo) -> str | None:
@@ -104,9 +101,11 @@ def format_default(field_info: FieldInfo) -> str | None:
     """
     default = field_info.default
     if default is PydanticUndefined:
-        if field_info.default_factory is not None:
+        factory = field_info.default_factory
+        if factory is not None:
             try:
-                default = field_info.default_factory()  # type: ignore[call-arg]
+                # This generator has no validated field data to give the factory.
+                default = cast("Callable[[], object]", factory)()
             except Exception:
                 return ""
         else:

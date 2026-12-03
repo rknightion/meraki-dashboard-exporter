@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import inspect
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sized
 from typing import Any, ParamSpec, TypeVar, cast
 
 import structlog
@@ -14,6 +14,9 @@ logger = structlog.get_logger()
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+# The async wrappers below are selected only for coroutine functions.
+# ParamSpec preserves each decorated signature, but cannot narrow its return type in the wrapper.
 
 # Rate limit patterns to detect in API error messages
 _RATE_LIMIT_PATTERNS: tuple[str, ...] = (
@@ -49,7 +52,7 @@ def log_api_call(
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(func)
-        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
+        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> object:
             # Extract context from common parameters
             context = _extract_context(args, kwargs)
 
@@ -67,7 +70,7 @@ def log_api_call(
                 # Make extracted IDs available to the facade while preserving
                 # this decorator as logging-only rather than a pacing owner.
                 with structlog.contextvars.bound_contextvars(**context):
-                    result = await func(self, *args, **kwargs)  # type: ignore[misc]
+                    result = await cast("Awaitable[object]", func(self, *args, **kwargs))
                 duration = time.time() - start_time
 
                 # Log successful API call with result info
@@ -79,7 +82,7 @@ def log_api_call(
                     **context,
                     **result_info,
                 )
-                return cast(R, result)
+                return result
 
             except Exception as e:
                 duration = time.time() - start_time
@@ -185,7 +188,7 @@ def log_collection_progress(
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(func)
-        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
+        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> object:
             # Extract counts from kwargs
             total = kwargs.get(total_field)
             current = kwargs.get(current_field)
@@ -204,8 +207,7 @@ def log_collection_progress(
                     else 0,
                 )
 
-            result = await func(self, *args, **kwargs)  # type: ignore[misc]
-            return cast(R, result)
+            return await cast("Awaitable[object]", func(self, *args, **kwargs))
 
         @functools.wraps(func)
         def sync_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
@@ -261,7 +263,7 @@ def log_metric_update(metric_name: str) -> Callable[[Callable[P, R]], Callable[P
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(func)
-        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
+        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> object:
             # Extract metric value and labels from args/kwargs
             value = None
             labels: dict[str, Any] = {}
@@ -279,14 +281,14 @@ def log_metric_update(metric_name: str) -> Callable[[Callable[P, R]], Callable[P
                     if label_name in kwargs:
                         labels[label_name] = kwargs[label_name]
 
-            result = await func(self, *args, **kwargs)  # type: ignore[misc]
+            result = await cast("Awaitable[object]", func(self, *args, **kwargs))
 
             # Log the metric update
             logger.debug(
                 f"Metric updated: {metric_name}", metric_name=metric_name, value=value, **labels
             )
 
-            return cast(R, result)
+            return result
 
         @functools.wraps(func)
         def sync_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
@@ -342,9 +344,9 @@ def log_collector_discovery(collector_type: str) -> Callable[[Callable[P, R]], C
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(func)
-        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
+        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> object:
             logger.info(f"Starting {collector_type} discovery", collector_type=collector_type)
-            result = await func(self, *args, **kwargs)  # type: ignore[misc]
+            result = await cast("Awaitable[object]", func(self, *args, **kwargs))
 
             # Log discovery summary
             summary = _get_discovery_summary(collector_type, result)
@@ -355,7 +357,7 @@ def log_collector_discovery(collector_type: str) -> Callable[[Callable[P, R]], C
                     **summary,
                 )
 
-            return cast(R, result)
+            return result
 
         @functools.wraps(func)
         def sync_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
@@ -502,13 +504,13 @@ def log_batch_operation(
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(func)
-        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
+        async def async_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> object:
             # Try to get batch size from kwargs if not provided
             actual_batch_size = batch_size or kwargs.get("batch_size")
 
             # Extract items count
             items = args[0] if args else kwargs.get("items", [])
-            item_count = len(items) if hasattr(items, "__len__") else "unknown"
+            item_count = len(cast("Sized", items)) if hasattr(items, "__len__") else "unknown"
 
             logger.debug(
                 f"Starting batch operation: {operation}",
@@ -519,7 +521,7 @@ def log_batch_operation(
 
             start_time = time.time()
             try:
-                result = await func(self, *args, **kwargs)  # type: ignore[misc]
+                result = await cast("Awaitable[object]", func(self, *args, **kwargs))
                 duration = time.time() - start_time
 
                 logger.debug(
@@ -530,7 +532,7 @@ def log_batch_operation(
                     batch_size=actual_batch_size,
                 )
 
-                return cast(R, result)
+                return result
             except Exception as e:
                 duration = time.time() - start_time
                 logger.error(
@@ -551,7 +553,7 @@ def log_batch_operation(
 
             # Extract items count
             items = args[0] if args else kwargs.get("items", [])
-            item_count = len(items) if hasattr(items, "__len__") else "unknown"
+            item_count = len(cast("Sized", items)) if hasattr(items, "__len__") else "unknown"
 
             logger.debug(
                 f"Starting batch operation: {operation}",
