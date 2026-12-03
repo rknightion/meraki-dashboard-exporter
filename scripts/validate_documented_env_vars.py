@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Validate exact customer-facing environment-variable examples against Settings."""
 
 from __future__ import annotations

@@ -73,18 +73,18 @@ api-conformance:
 [group('check')]
 [no-exit-message]
 api-drift:
-    PYTHONPATH=src:tools uv run python -m apidrift --baseline spec/meraki-openapi.json.gz --live-url "{{ meraki_spec_url }}" --ignore spec/apidrift-ignore.txt --src src --format md
+    PYTHONPATH=src:tools uv run --locked python -m apidrift --baseline spec/meraki-openapi.json.gz --live-url "{{ meraki_spec_url }}" --ignore spec/apidrift-ignore.txt --src src --format md
 
 # suggest source operations for unmapped Pydantic models (review aid)
 [group('check')]
 api-suggest:
-    PYTHONPATH=src:tools uv run python -m apidrift --baseline spec/meraki-openapi.json.gz --live spec/meraki-openapi.json.gz --src src --suggest
+    PYTHONPATH=src:tools uv run --locked python -m apidrift --baseline spec/meraki-openapi.json.gz --live spec/meraki-openapi.json.gz --src src --suggest
 
 # validate the committed live-verified failure corpus
 [group('check')]
 [no-exit-message]
 harness-validate:
-    uv run python -m tests.harness.runner validate-corpus
+    uv run --locked python -m tests.harness.runner validate-corpus
 
 # fail if generated artefacts drift, without rewriting the checkout
 [group('check')]
@@ -297,7 +297,7 @@ validate-env-docs:
 [group('gen')]
 refresh-spec:
     curl -fsSL "{{ meraki_spec_url }}" -o /tmp/meraki-spec3.json
-    @python3 -c "import json; print('info.version =', json.load(open('/tmp/meraki-spec3.json'))['info']['version'])"
+    @uv run --locked python -c "import json; print('info.version =', json.load(open('/tmp/meraki-spec3.json'))['info']['version'])"
     gzip -9 -c /tmp/meraki-spec3.json > spec/meraki-openapi.json.gz
     @echo "Vendored spec/meraki-openapi.json.gz - now update the version note in spec/README.md"
 
@@ -354,12 +354,12 @@ harness-image:
 # replay one failure mode, or pass mode=all
 [group('dev')]
 harness-run mode="baseline":
-    uv run python -m tests.harness.runner run {{ if mode == "all" { "--all-modes" } else { "--mode " + quote(mode) } }}
+    uv run --locked python -m tests.harness.runner run {{ if mode == "all" { "--all-modes" } else { "--mode " + quote(mode) } }}
 
 # measure the retained HOMELAB corpus through a full exporter process
 [group('dev')]
 harness-measure-homelab:
-    uv run python -m tests.fixtures.fleet_measurement
+    uv run --locked python -m tests.fixtures.fleet_measurement
 
 # write the HTML coverage report to htmlcov/ and open it
 [group('dev')]

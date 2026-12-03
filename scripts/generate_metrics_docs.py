@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.15"
+# dependencies = []
+# ///
 """Generate documentation for all metrics defined in the exporter.
 
 This script scans the codebase to find Prometheus metric definitions and

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate the source-derived network-health capacity region in the scaling guide."""
 
 from __future__ import annotations

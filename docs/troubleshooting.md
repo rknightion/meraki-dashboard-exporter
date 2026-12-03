@@ -34,7 +34,7 @@ or `/status` shows `authenticated: false`.
   after any HTTP 401, and `null`/unset if no auth-signalling response has been seen yet.
 - Run an offline config check plus a live auth probe:
   ```bash
-  uv run python -m meraki_dashboard_exporter --check --probe
+  PYTHONPATH=src uv run --locked python -m meraki_dashboard_exporter --check --probe
   ```
   This calls `getOrganizations` once and prints `Auth probe: OK` or `Auth probe: FAILED`
   (non-zero exit on failure) without starting the scheduler.

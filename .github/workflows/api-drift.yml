@@ -39,7 +39,7 @@ jobs:
           PYTHONPATH: src:tools
         run: |
           set +e
-          uv run python -m apidrift \
+          uv run --locked python -m apidrift \
             --baseline spec/meraki-openapi.json.gz \
             --live /tmp/live.json \
             --ignore spec/apidrift-ignore.txt \

@@ -51,7 +51,7 @@ uv python install "${PYTHON_VERSION}"
 uv sync --all-extras --locked --python "${PYTHON_VERSION}"
 
 # Fail during setup rather than leaving an agent with a partial environment.
-uv run python --version
+uv run --locked python --version
 just --version
 
 echo "Cloud task environment is ready. Run 'just check' to execute the full validation gate."

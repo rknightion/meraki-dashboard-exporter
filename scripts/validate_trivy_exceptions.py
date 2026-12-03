@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Validate reviewed, expiring Trivy vulnerability exceptions."""
 
 from __future__ import annotations

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate the Helm chart's config knobs from the Pydantic config schema.
 
 Exposes EVERY ``MERAKI_EXPORTER_*`` tuning knob as a friendly camelCase value in
