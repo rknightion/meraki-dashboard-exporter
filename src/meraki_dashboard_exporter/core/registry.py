@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 _COLLECTOR_REGISTRY: list[type[MetricCollector]] = []
 
 
-def register_collector[T](cls: T) -> T:
+def register_collector[T: MetricCollector](cls: type[T]) -> type[T]:
     """Decorator to automatically register a collector with the CollectorManager.
 
     Enables automatic discovery of collectors without manual registration: when
@@ -43,11 +43,8 @@ def register_collector[T](cls: T) -> T:
 
     """
     if cls not in _COLLECTOR_REGISTRY:
-        _COLLECTOR_REGISTRY.append(cls)  # type: ignore[arg-type]
-        logger.debug(
-            "Registered collector",
-            collector=cls.__name__,  # type: ignore[attr-defined]
-        )
+        _COLLECTOR_REGISTRY.append(cls)
+        logger.debug("Registered collector", collector=cls.__name__)
     return cls
 
 

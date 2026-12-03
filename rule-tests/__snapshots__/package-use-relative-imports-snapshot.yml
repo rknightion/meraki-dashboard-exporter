@@ -1,0 +1,18 @@
+id: package-use-relative-imports
+snapshots:
+  from meraki_dashboard_exporter.core.config import Settings:
+    labels:
+    - source: from meraki_dashboard_exporter.core.config import Settings
+      style: primary
+      start: 0
+      end: 58
+    - source: meraki_dashboard_exporter.core.config
+      style: secondary
+      start: 5
+      end: 42
+  import meraki_dashboard_exporter.core.config as config:
+    labels:
+    - source: import meraki_dashboard_exporter.core.config as config
+      style: primary
+      start: 0
+      end: 54

@@ -170,12 +170,12 @@ def splice(path: Path, block: str, *, begin: str = BEGIN, end: str = END) -> Non
     """Replace the BEGIN..END region in ``path`` with ``block`` (markers required)."""
     text = path.read_text()
     start = text.find(begin)
-    end = text.find(end)
-    if start == -1 or end == -1:
-        raise SystemExit(f"markers not found in {path} - add {begin} / {end} first")
+    end_pos = text.find(end)
+    if start == -1 or end_pos == -1:
+        raise SystemExit(f"markers not found in {path} - add {begin} / {end_pos} first")
     # Extend to whole lines (strip leading indent on the BEGIN line, trailing newline on END).
     line_start = text.rfind("\n", 0, start) + 1
-    line_end = text.find("\n", end)
+    line_end = text.find("\n", end_pos)
     line_end = len(text) if line_end == -1 else line_end
     path.write_text(text[:line_start] + block + text[line_end:])
 

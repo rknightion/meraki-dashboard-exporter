@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,6 +13,9 @@ from pydantic import SecretStr
 from meraki_dashboard_exporter.app import ExporterApp
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
+
+if TYPE_CHECKING:
+    from meraki_dashboard_exporter.collectors.manager import CollectorManager
 
 
 @pytest.fixture
@@ -153,7 +157,7 @@ def _gating_collector(name: str):  # type: ignore[no-untyped-def]
 class TestCollectorManagerReadiness:
     """Unit tests for CollectorManager readiness tracking logic (#631)."""
 
-    def _make_manager(self, test_settings: Settings, *, api_requests: int) -> MagicMock:
+    def _make_manager(self, test_settings: Settings, *, api_requests: int) -> CollectorManager:
         from unittest.mock import patch
 
         from meraki_dashboard_exporter.collectors.manager import CollectorManager

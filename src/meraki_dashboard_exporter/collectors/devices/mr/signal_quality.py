@@ -325,18 +325,19 @@ class MRSignalQualityCollector:
             return
 
         newest = max(candidates, key=lambda r: r.endTs or "")
+        assert newest.rssi is not None and newest.snr is not None  # candidates excludes nulls
 
         device_labels = create_device_labels(device, org_id=org_id, org_name=org_name)
 
         self.parent._set_metric(
             self._mr_signal_rssi_dbm,
             device_labels,
-            float(newest.rssi),  # type: ignore[arg-type]
+            float(newest.rssi),
             ttl_seconds=ttl,
         )
         self.parent._set_metric(
             self._mr_signal_snr_db,
             device_labels,
-            float(newest.snr),  # type: ignore[arg-type]
+            float(newest.snr),
             ttl_seconds=ttl,
         )

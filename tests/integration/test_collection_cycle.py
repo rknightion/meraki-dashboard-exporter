@@ -109,7 +109,7 @@ class TestInventoryCacheSharedAcrossCollectors:
         devices_a = DeviceFactory.create_many(2, product_type="wireless")
         devices_b = DeviceFactory.create_many(3, product_type="switch")
 
-        def devices_side_effect(org_id: str, total_pages: str = "all") -> list:  # type: ignore[return]
+        def devices_side_effect(org_id: str, total_pages: str = "all") -> list | None:
             if org_id == org_a:
                 return devices_a
             if org_id == org_b:
@@ -146,7 +146,7 @@ class TestMultiOrgLabelIsolation:
 
         mock_api.organizations.getOrganizations.return_value = [org_a, org_b]
 
-        def devices_side_effect(org_id: str, total_pages: str = "all") -> list:  # type: ignore[return]
+        def devices_side_effect(org_id: str, total_pages: str = "all") -> list | None:
             if org_id == org_a["id"]:
                 return devices_a
             if org_id == org_b["id"]:
@@ -202,7 +202,7 @@ class TestMultiOrgLabelIsolation:
             DeviceFactory.create(serial="SERIAL-B1", product_type="switch"),
         ]
 
-        def devices_side_effect(org_id: str, total_pages: str = "all") -> list:  # type: ignore[return]
+        def devices_side_effect(org_id: str, total_pages: str = "all") -> list | None:
             if org_id == org_a_id:
                 return devices_a
             if org_id == org_b_id:

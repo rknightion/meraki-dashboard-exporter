@@ -1,0 +1,11 @@
+id: collector-use-api-facade
+language: Python
+severity: error
+message: Pass the bound SDK method to facade_for(self).call(...) so pacing and deadlines apply.
+files:
+  - src/meraki_dashboard_exporter/collectors/**/*.py
+rule:
+  any:
+    - pattern: self.api.$NAMESPACE.$ENDPOINT($$$ARGS)
+    - pattern: asyncio.to_thread(self.api.$NAMESPACE.$ENDPOINT, $$$ARGS)
+    - pattern: $LOOP.run_in_executor($EXECUTOR, self.api.$NAMESPACE.$ENDPOINT, $$$ARGS)

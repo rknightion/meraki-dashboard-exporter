@@ -570,14 +570,15 @@ class MRClientLogsCollector:
             return
 
         newest = max(candidates, key=lambda r: r.endTs or "")
+        assert newest.rssi is not None and newest.snr is not None  # candidates excludes nulls
 
         attributes: dict[str, str | int | float | bool] = {
             "org.id": org_id,
             "org.name": org_name,
             "network.id": network_id,
             "client.id": client_id,
-            "signal.rssi_dbm": float(newest.rssi),  # type: ignore[arg-type]
-            "signal.snr_db": float(newest.snr),  # type: ignore[arg-type]
+            "signal.rssi_dbm": float(newest.rssi),
+            "signal.snr_db": float(newest.snr),
             "data.window_seconds": SIGNAL_QUALITY_RESOLUTION_SECONDS,
         }
         if emitter.include_identifiers and client_mac:

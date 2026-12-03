@@ -170,6 +170,7 @@ async def test_api_helpers_direct_fallback_applies_filter() -> None:
     helper._acquire_rate_limit = AsyncMock()
 
     result = await helper._fetch_networks_direct("ORG")
+    assert result is not None
     assert [n["id"] for n in result] == ["L_1"]
 
 
@@ -198,4 +199,5 @@ async def test_api_helpers_devices_direct_fallback_applies_filter() -> None:
     helper._acquire_rate_limit = AsyncMock()
 
     result = await helper._fetch_devices_direct("ORG")
+    assert result is not None
     assert [d["serial"] for d in result] == ["Q1"]

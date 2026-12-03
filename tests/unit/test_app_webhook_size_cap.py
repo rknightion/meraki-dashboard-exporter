@@ -84,7 +84,7 @@ class TestWebhookBodySizeCap:
         observed_lengths: list[int] = []
 
         class TrackingBytearray(bytearray):
-            def extend(self, chunk: bytes) -> None:
+            def extend(self, chunk: bytes) -> None:  # ty: ignore[incompatible-method-override] - ASGI chunks are bytes
                 super().extend(chunk)
                 observed_lengths.append(len(self))
 

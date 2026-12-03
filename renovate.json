@@ -39,7 +39,7 @@
       "groupName": "opentelemetry"
     },
     {
-      "description": "A Python minor moves the image interpreter away from the version the test job, mypy and ruff run on. Hold every python minor or major update (Dockerfile base, setup-python pins, requires-python) in one pull request that needs Dependency Dashboard approval and is never automerged.",
+      "description": "A Python minor moves the image interpreter away from the version the test job, ty and Ruff run on. Hold every python minor or major update (Dockerfile base, setup-python pins, requires-python) in one pull request that needs Dependency Dashboard approval and is never automerged.",
       "matchDepNames": ["python"],
       "matchManagers": ["dockerfile", "github-actions", "pep621"],
       "matchUpdateTypes": ["major", "minor"],

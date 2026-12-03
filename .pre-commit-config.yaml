@@ -5,44 +5,27 @@ repos:
   # and then failed the commit ("files were modified by this hook"), so every
   # commit after an upstream hook release was blocked until its bump was staged.
 
-  # Python code formatting and linting
--   repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+  # Use the same locked Python checks as CI (run `just setup` first).
+-   repo: local
     hooks:
-    -   id: ruff-check
-        args: [--fix]
-    -   id: ruff-format
-
-  # Type checking
--   repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
-    hooks:
-    -   id: mypy
-        additional_dependencies:
-        -   pydantic>=2.10.0
-        -   pydantic-settings>=2.6.0
-        -   types-requests
-        -   pytest>=8.3.0
-        -   structlog>=24.4.0
-        -   fastapi>=0.115.0
-        -   uvicorn[standard]>=0.32.0
-        -   meraki>=2.0.3
-        -   prometheus-client>=0.22.1
-        -   httpx>=0.27.0
-        -   anyio>=4.6.0
-        -   opentelemetry-api>=1.29.0
-        -   opentelemetry-sdk>=1.29.0
-        -   opentelemetry-exporter-otlp-proto-grpc>=1.29.0
-        -   grpcio>=1.75.1
-        -   opentelemetry-instrumentation-fastapi>=0.50b0
-        -   opentelemetry-instrumentation-httpx>=0.50b0
-        -   opentelemetry-instrumentation-logging>=0.50b0
-        -   opentelemetry-instrumentation-threading>=0.50b0
-        -   psutil>=5.9.0
-        -   jinja2>=3.1.0
-        -   cryptography>=45.0.5
-        args: [--config-file=pyproject.toml, .]
+    -   id: fmt-check
+        name: Check formatting
+        entry: just fmt-check
+        language: system
         pass_filenames: false
+        always_run: true
+    -   id: lint
+        name: Lint the project
+        entry: just lint
+        language: system
+        pass_filenames: false
+        always_run: true
+    -   id: typecheck
+        name: Type-check the project
+        entry: just typecheck
+        language: system
+        pass_filenames: false
+        always_run: true
 
   # Security checks
 -   repo: https://github.com/Yelp/detect-secrets

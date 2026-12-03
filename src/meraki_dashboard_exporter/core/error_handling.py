@@ -13,12 +13,18 @@ import re
 import time
 from collections.abc import Callable, Coroutine
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeVar, cast
 
 from ..core.logging import get_logger
 
 if TYPE_CHECKING:
-    pass
+
+    class _ErrorTracker(Protocol):
+        def _track_error(self, category: ErrorCategory, /) -> None: ...
+
+    class _RetryTracker(Protocol):
+        def _track_retry(self, operation: str, reason: str, /) -> None: ...
+
 
 logger = get_logger(__name__)
 
@@ -255,6 +261,15 @@ def with_error_handling(
                 if hasattr(collector_instance, "__class__"):
                     context["collector"] = collector_instance.__class__.__name__
 
+            # Plain decorated functions need not implement the collector telemetry hooks.
+            def track_error(category: ErrorCategory) -> None:
+                if collector_instance and hasattr(collector_instance, "_track_error"):
+                    cast("_ErrorTracker", collector_instance)._track_error(category)
+
+            def track_retry(reason: str) -> None:
+                if collector_instance and hasattr(collector_instance, "_track_retry"):
+                    cast("_RetryTracker", collector_instance)._track_retry(operation, reason)
+
             async def _run_attempts() -> T | None:
                 """Run all fetch attempts (and their backoff waits) for one logical fetch."""
                 retry_count = 0
@@ -292,8 +307,7 @@ def with_error_handling(
                                 f"{operation} rate limited after facade retries",
                                 **error_context,
                             )
-                            if collector_instance and hasattr(collector_instance, "_track_error"):
-                                collector_instance._track_error(ErrorCategory.API_RATE_LIMIT)
+                            track_error(ErrorCategory.API_RATE_LIMIT)
                             if continue_on_error:
                                 return _continued(ErrorCategory.API_RATE_LIMIT)
                             raise CollectorError(
@@ -330,9 +344,7 @@ def with_error_handling(
                                 **context,
                             )
 
-                            # Track retry metric if collector available
-                            if collector_instance and hasattr(collector_instance, "_track_retry"):
-                                collector_instance._track_retry(operation, "http_200_rate_limit")
+                            track_retry("http_200_rate_limit")
 
                             # #617: feed the (capped) Retry-After into the AIMD
                             # budget controller so the effective client-side rate
@@ -354,9 +366,7 @@ def with_error_handling(
                             **error_context,
                         )
 
-                        # Track error metric if collector available
-                        if collector_instance and hasattr(collector_instance, "_track_error"):
-                            collector_instance._track_error(ErrorCategory.API_RATE_LIMIT)
+                        track_error(ErrorCategory.API_RATE_LIMIT)
 
                         if continue_on_error:
                             return _continued(ErrorCategory.API_RATE_LIMIT)
@@ -376,9 +386,7 @@ def with_error_handling(
                             **error_context,
                         )
 
-                        # Track error metric if collector available
-                        if collector_instance and hasattr(collector_instance, "_track_error"):
-                            collector_instance._track_error(ErrorCategory.TIMEOUT)
+                        track_error(ErrorCategory.TIMEOUT)
 
                         if continue_on_error:
                             return _continued(ErrorCategory.TIMEOUT)
@@ -420,12 +428,7 @@ def with_error_handling(
                                     **context,
                                 )
 
-                                if collector_instance and hasattr(
-                                    collector_instance, "_track_retry"
-                                ):
-                                    collector_instance._track_retry(
-                                        operation, "http_429_rate_limit"
-                                    )
+                                track_retry("http_429_rate_limit")
 
                                 # #617: feed the (capped) Retry-After into the AIMD
                                 # budget controller (see the RetryableAPIError branch).
@@ -448,8 +451,7 @@ def with_error_handling(
                                 **rate_context,
                             )
 
-                            if collector_instance and hasattr(collector_instance, "_track_error"):
-                                collector_instance._track_error(ErrorCategory.API_RATE_LIMIT)
+                            track_error(ErrorCategory.API_RATE_LIMIT)
 
                             if continue_on_error:
                                 return _continued(ErrorCategory.API_RATE_LIMIT)
@@ -500,9 +502,7 @@ def with_error_handling(
                                 **exc_context,
                             )
 
-                        # Track error metric if collector available
-                        if collector_instance and hasattr(collector_instance, "_track_error"):
-                            collector_instance._track_error(category)
+                        track_error(category)
 
                         if continue_on_error:
                             return _continued(category)
@@ -537,8 +537,7 @@ def with_error_handling(
                     **error_context,
                 )
 
-                if collector_instance and hasattr(collector_instance, "_track_error"):
-                    collector_instance._track_error(ErrorCategory.TIMEOUT)
+                track_error(ErrorCategory.TIMEOUT)
 
                 if continue_on_error:
                     return _continued(ErrorCategory.TIMEOUT)

@@ -1,0 +1,11 @@
+id: collector-no-raw-gather
+language: Python
+severity: error
+message: Use ManagedTaskGroup or process_in_batches_with_errors so collector fan-out stays bounded.
+files:
+  - src/meraki_dashboard_exporter/collectors/**/*.py
+rule:
+  any:
+    - pattern: asyncio.gather
+    - kind: import_from_statement
+      regex: '^from\s+asyncio\s+import\b[\s\S]*\bgather\b'

@@ -12,8 +12,9 @@ import importlib.machinery
 import importlib.util
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any, get_args, get_origin
+from typing import Annotated, Any, TypeIs, cast, get_args, get_origin
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
@@ -119,6 +120,11 @@ def escape_markdown_table_delimiters(value: str) -> str:
     return value.replace("|", "\\|")
 
 
+def is_nested_model(annotation: object) -> TypeIs[type[BaseModel]]:
+    """Check for a nested settings model based on its actual class hierarchy."""
+    return isinstance(annotation, type) and BaseModel in annotation.__mro__
+
+
 def format_default(field_info: FieldInfo) -> Any:
     """Format default values for display."""
     if field_info.is_required():
@@ -126,11 +132,14 @@ def format_default(field_info: FieldInfo) -> Any:
 
     default = field_info.default
     if default is PydanticUndefined:
-        if field_info.default_factory is not None:
+        factory = field_info.default_factory
+        if factory is not None:
             try:
-                default = field_info.default_factory()
+                # This generator has no validated field data to give the factory.
+                default = cast("Callable[[], object]", factory)()
             except Exception:
-                default = f"{field_info.default_factory.__name__}()"
+                # Render the factory's name when a default cannot be produced without input.
+                default = f"{factory.__name__}()"  # ty: ignore[missing-attribute] - settings factories are named callables
         else:
             default = None
 
@@ -187,12 +196,9 @@ def generate_model_docs(model: type[BaseModel], prefix: str = "") -> list[dict[s
         docs.append(doc)
 
         # Recursively handle nested models
-        if (
-            field_info.annotation is not None
-            and hasattr(field_info.annotation, "__mro__")
-            and BaseModel in field_info.annotation.__mro__
-        ):
-            nested_docs = generate_model_docs(field_info.annotation, prefix=f"{env_var}__")
+        annotation = field_info.annotation
+        if is_nested_model(annotation):
+            nested_docs = generate_model_docs(annotation, prefix=f"{env_var}__")
             docs.extend(nested_docs)
 
     return docs

@@ -1,0 +1,21 @@
+id: collector-use-filtered-networks
+language: Python
+severity: error
+message: Fetch networks through OrganizationInventory.get_networks(org_id) so NetworkFilter applies.
+files:
+  - src/meraki_dashboard_exporter/collectors/**/*.py
+rule:
+  pattern: $ORGANIZATIONS.getOrganizationNetworks
+  not:
+    inside:
+      stopBy: end
+      kind: function_definition
+      has:
+        field: name
+        regex: '^_fetch_networks_direct$'
+      inside:
+        stopBy: end
+        kind: class_definition
+        has:
+          field: name
+          regex: '^AlertsCollector$'

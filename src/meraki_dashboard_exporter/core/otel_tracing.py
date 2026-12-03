@@ -7,7 +7,8 @@ import inspect
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
+from types import FunctionType
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 import grpc
 from opentelemetry import trace
@@ -519,7 +520,7 @@ def trace_method(
             async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
                 """Async wrapper with tracing."""
                 tracer = trace.get_tracer(func.__module__)
-                span_name = name or f"{func.__module__}.{func.__name__}"
+                span_name = name or f"{func.__module__}.{cast(FunctionType, func).__name__}"
 
                 with tracer.start_as_current_span(span_name) as span:
                     try:
@@ -534,14 +535,15 @@ def trace_method(
                         span.record_exception(e)
                         raise
 
-            return async_wrapper  # type: ignore[return-value]  # ParamSpec can't handle wrappers
+            # Coroutine wrapper: preserves the original callable's arguments and awaited result.
+            return cast("Callable[P, R]", async_wrapper)
         else:
 
             @functools.wraps(func)
             def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
                 """Sync wrapper with tracing."""
                 tracer = trace.get_tracer(func.__module__)
-                span_name = name or f"{func.__module__}.{func.__name__}"
+                span_name = name or f"{func.__module__}.{cast(FunctionType, func).__name__}"
 
                 with tracer.start_as_current_span(span_name) as span:
                     try:

@@ -1,0 +1,8 @@
+id: collector-use-api-facade
+valid:
+  - await facade_for(self).call('getOrganizationDevices', self.api.organizations.getOrganizationDevices, org_id)
+  - await asyncio.to_thread(cache.clear)
+invalid:
+  - self.api.organizations.getOrganizationDevices(org_id)
+  - await asyncio.to_thread(self.api.organizations.getOrganizationDevices, org_id)
+  - await loop.run_in_executor(None, self.api.organizations.getOrganizationDevices, org_id)

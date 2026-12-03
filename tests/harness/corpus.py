@@ -134,7 +134,7 @@ def load_manifest(manifest_path: Path, *, require_real: bool) -> Corpus:
             raise CorpusError(f"fixture row {index} is not an object")
         _validate_row(row, index, require_real)
         fixture_name = row["fixture"]
-        if not isinstance(fixture_name, str):  # guarded by _validate_row; narrows for mypy
+        if not isinstance(fixture_name, str):  # guarded by _validate_row; narrows the type
             raise CorpusError(f"fixture row {index} fixture must be a string")
         fixture_path = manifest_path.parent / fixture_name
         if not fixture_path.is_file():

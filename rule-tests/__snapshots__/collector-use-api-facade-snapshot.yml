@@ -1,0 +1,22 @@
+id: collector-use-api-facade
+snapshots:
+  "await asyncio.to_thread(self.api.organizations.getOrganizationDevices, org_id)":
+    labels:
+    - source: asyncio.to_thread(self.api.organizations.getOrganizationDevices, org_id)
+      style: primary
+      start: 6
+      end: 78
+  "await loop.run_in_executor(None, self.api.organizations.getOrganizationDevices, org_id)":
+    labels:
+    - source: >-
+        loop.run_in_executor(None, self.api.organizations.getOrganizationDevices,
+        org_id)
+      style: primary
+      start: 6
+      end: 87
+  self.api.organizations.getOrganizationDevices(org_id):
+    labels:
+    - source: self.api.organizations.getOrganizationDevices(org_id)
+      style: primary
+      start: 0
+      end: 53

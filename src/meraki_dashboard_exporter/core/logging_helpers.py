@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import structlog
 
@@ -66,11 +66,12 @@ def log_api_error(operation: str, error: Exception, **context: Any) -> None:
     if isinstance(error, (TimeoutError, ConnectionError)):
         logger.warning(f"API timeout/connection error: {operation}", **error_info)
     elif hasattr(error, "response") and hasattr(error.response, "status_code"):
-        if error.response.status_code == 429:
+        status = cast(int, error.response.status_code)  # requests.Response.status_code is an int
+        if status == 429:
             logger.warning(f"API rate limit hit: {operation}", **error_info)
-        elif error.response.status_code == 404:
+        elif status == 404:
             logger.debug(f"API endpoint not found: {operation}", **error_info)
-        elif 400 <= error.response.status_code < 500:
+        elif 400 <= status < 500:
             logger.warning(f"API client error: {operation}", **error_info)
         else:
             logger.error(f"API server error: {operation}", **error_info)

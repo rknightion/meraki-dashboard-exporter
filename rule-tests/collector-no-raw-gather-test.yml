@@ -1,0 +1,9 @@
+id: collector-no-raw-gather
+valid:
+  - await process_in_batches_with_errors(items, fetch)
+  - from asyncio import sleep
+  - '# await asyncio.gather(a, b)'
+invalid:
+  - await asyncio.gather(a, b)
+  - from asyncio import gather as join_tasks
+  - from asyncio import (sleep, gather)

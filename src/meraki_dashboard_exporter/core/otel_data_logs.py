@@ -49,7 +49,7 @@ from .otel_tracing import build_otel_resource, build_otlp_credentials
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from opentelemetry.sdk._logs.export import LogExporter  # noqa: PLC2701
+    from opentelemetry.sdk._logs.export import LogRecordExporter  # noqa: PLC2701
 
     from .config import Settings
 
@@ -153,7 +153,7 @@ class DataLogEmitter:
     registry : CollectorRegistry | None
         Prometheus registry for the self-observability counters. Defaults to the
         global ``REGISTRY``.
-    exporter : LogExporter | None
+    exporter : LogRecordExporter | None
         Test seam. When provided (e.g. an ``InMemoryLogRecordExporter``) it is
         wrapped in a synchronous ``SimpleLogRecordProcessor`` for deterministic
         assertions. When None and logs are enabled, a real
@@ -166,7 +166,7 @@ class DataLogEmitter:
         settings: Settings,
         *,
         registry: CollectorRegistry | None = None,
-        exporter: LogExporter | None = None,
+        exporter: LogRecordExporter | None = None,
     ) -> None:
         """Build the emitter; a cheap no-op when ``otel.logs.enabled`` is False."""
         self.settings = settings
@@ -214,7 +214,7 @@ class DataLogEmitter:
 
         self._setup_provider(exporter)
 
-    def _setup_provider(self, exporter: LogExporter | None) -> None:
+    def _setup_provider(self, exporter: LogRecordExporter | None) -> None:
         """Build the private LoggerProvider + processor (never sets the global)."""
         try:
             resource = build_otel_resource(self.settings)
