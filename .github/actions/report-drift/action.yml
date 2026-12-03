@@ -45,7 +45,7 @@ runs:
         existing=$(gh issue list --label "${INPUTS_LANE_LABEL}" --state open --json number -q '.[0].number // empty')
 
         if [ -z "$existing" ]; then
-          gh issue create --label "${INPUTS_LANE_LABEL}" --title "${INPUTS_TITLE}" --body-file "$body_file"
+          gh issue create --label "${INPUTS_LANE_LABEL}" --label needs-triage --title "${INPUTS_TITLE}" --body-file "$body_file"
           exit 0
         fi
 
