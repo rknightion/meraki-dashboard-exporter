@@ -5,6 +5,18 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [4.0.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.0.0...v4.0.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **image:** require patched Alpine runtime packages ([#1203](https://github.com/rknightion/meraki-dashboard-exporter/issues/1203)) ([9df2207](https://github.com/rknightion/meraki-dashboard-exporter/commit/9df220754e5d66c205501fae978f80a8a605541e))
+
+
+### Documentation
+
+* remove extra.js that broke mermaid diagrams ([#1238](https://github.com/rknightion/meraki-dashboard-exporter/issues/1238)) ([7df162d](https://github.com/rknightion/meraki-dashboard-exporter/commit/7df162d7178da6c6d53b606561c7aa7ff37f539e))
+
 ## [4.0.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v3.0.0...v4.0.0) (2026-11-26)
 
 
