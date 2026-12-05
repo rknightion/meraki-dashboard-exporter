@@ -45,7 +45,7 @@ dev = [
   "pytest-cov>=6",
   "pytest-timeout>=2.3",
   "ruff==0.17.6",
-  "ty==1.1.0",
+  "ty==1.2.0",
 ]
 
 [tool.ruff]
