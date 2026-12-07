@@ -55,7 +55,7 @@ repos:
 
   # Dockerfile linting
 -   repo: https://github.com/hadolint/hadolint
-    rev: v2.15.1
+    rev: v2.16.0
     hooks:
     -   id: hadolint
         # DL3008/DL3018 pin distro package versions. Deliberately off: the runtime
