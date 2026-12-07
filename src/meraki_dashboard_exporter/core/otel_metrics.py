@@ -233,8 +233,8 @@ def _translate_histogram(
                 bucket_counts=bucket_counts,
                 explicit_bounds=explicit_bounds,
                 # Prometheus has no min/max samples; the OTLP encoder omits None.
-                min=None,  # ty: ignore[invalid-argument-type] - SDK annotation says float
-                max=None,  # ty: ignore[invalid-argument-type] - SDK annotation says float
+                min=None,
+                max=None,
                 exemplars=[],
             )
         )
