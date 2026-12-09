@@ -35,6 +35,10 @@ collection continues) from a real failure (`logger.exception`). `latency_stats` 
 instead wrap their fetchers in `@with_error_handling(continue_on_error=True, ...)` and let the shared
 decorator categorise. Match the file you are in rather than unifying the two as a drive-by.
 
+`mesh` also remembers a network that answered 404 ("No MR repeaters found on this network") and
+asks it again only after `NO_REPEATERS_RECHECK_SECONDS` (24h): nearly every wireless network has no
+repeater, and the `nh_mesh` floor alone re-asked each one every hour. A 400 is not remembered.
+
 ## Fixed request parameters
 
 Connection stats must use a timespan of at least 1800 (shorter windows are unreliable). Channel utilization takes `interval`, not `resolution`.
