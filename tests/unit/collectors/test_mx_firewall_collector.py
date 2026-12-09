@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import collections
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1349,6 +1350,46 @@ class TestMXFirewallCollector:
         await firewall_collector.collect_for_network("org1", "Test Org", "N_2", "Branch")
 
         assert mock_api.appliance.getNetworkApplianceFirewallL3FirewallRules.call_count == 2
+
+    def test_first_collection_stamps_spread_due_times_across_the_interval(
+        self,
+        firewall_collector: MXFirewallCollector,
+    ) -> None:
+        """Networks first collected in one cycle must not all fall due in one later cycle."""
+        networks = [f"N_{i}" for i in range(60)]
+        with patch(
+            "meraki_dashboard_exporter.collectors.devices.mx_firewall.time.time",
+            return_value=10_000.0,
+        ):
+            for network_id in networks:
+                firewall_collector._mark_security_config_collected(network_id)
+                # Still throttled right after the first collection.
+                assert not firewall_collector._should_collect_security_config(network_id)
+
+        stamps = firewall_collector._last_security_config_collection
+        assert all(10_000.0 - 900 < stamps[n] <= 10_000.0 for n in networks)
+        due_cycles = collections.Counter(int((stamps[n] + 900 - 10_000.0) // 120) for n in networks)
+        # 60 networks over a 900s interval and 120s cycles: about 8 per cycle, not 60.
+        assert len(due_cycles) >= 7
+        assert max(due_cycles.values()) <= 15
+
+    def test_later_collections_stamp_now(
+        self,
+        firewall_collector: MXFirewallCollector,
+    ) -> None:
+        """Only a network's first stamp is backdated; later ones record the real time."""
+        with patch(
+            "meraki_dashboard_exporter.collectors.devices.mx_firewall.time.time",
+            return_value=10_000.0,
+        ):
+            firewall_collector._mark_nat_config_collected("N_1")
+        with patch(
+            "meraki_dashboard_exporter.collectors.devices.mx_firewall.time.time",
+            return_value=11_000.0,
+        ):
+            firewall_collector._mark_nat_config_collected("N_1")
+
+        assert firewall_collector._last_nat_config_collection["N_1"] == 11_000.0
 
     async def test_firewall_rules_interval_zero_disables_gating(
         self,

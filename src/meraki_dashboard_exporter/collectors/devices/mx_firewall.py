@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import time
+import zlib
 from typing import TYPE_CHECKING, Any
 
 from meraki.exceptions import APIError
@@ -107,7 +109,27 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _mark_firewall_rules_collected(self, network_id: str) -> None:
         """Record that firewall rules were just collected for this network."""
-        self._last_firewall_collection[network_id] = time.time()
+        self._last_firewall_collection[network_id] = self._collected_at(
+            self._last_firewall_collection, network_id, EndpointGroupName.MX_FIREWALL_CONFIG
+        )
+
+    def _collected_at(
+        self, stamps: dict[str, float], network_id: str, group: EndpointGroupName
+    ) -> float:
+        """Timestamp to record for a collection: now, backdated on a network's first one.
+
+        All networks are first collected in one cycle and would then fall due
+        together every interval. A stable per-network fraction of the interval
+        spreads them; backdating keeps every gap within one interval (TTL-safe).
+        """
+        now = time.time()
+        if network_id in stamps:
+            return now
+        interval = float(self.parent._group_interval(group))
+        if not (interval > 0 and math.isfinite(interval)):
+            return now
+        fraction = zlib.crc32(f"{group}:{network_id}".encode()) / 2**32
+        return now - fraction * interval
 
     def _should_collect_security_config(self, network_id: str) -> bool:
         """Return whether the mx_security_config group is due for this network (#285)."""
@@ -119,7 +141,9 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _mark_security_config_collected(self, network_id: str) -> None:
         """Record that security config was just collected for this network."""
-        self._last_security_config_collection[network_id] = time.time()
+        self._last_security_config_collection[network_id] = self._collected_at(
+            self._last_security_config_collection, network_id, EndpointGroupName.MX_SECURITY_CONFIG
+        )
 
     def _should_collect_nat_config(self, network_id: str) -> bool:
         """Return whether the mx_nat_config group is due for this network (#288)."""
@@ -131,7 +155,9 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _mark_nat_config_collected(self, network_id: str) -> None:
         """Record that NAT config was just collected for this network."""
-        self._last_nat_config_collection[network_id] = time.time()
+        self._last_nat_config_collection[network_id] = self._collected_at(
+            self._last_nat_config_collection, network_id, EndpointGroupName.MX_NAT_CONFIG
+        )
 
     def _should_collect_vlan_config(self, network_id: str) -> bool:
         """Return whether the mx_vlan_config group is due for this network (#289)."""
@@ -143,7 +169,9 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _mark_vlan_config_collected(self, network_id: str) -> None:
         """Record that VLAN/static-route config was just collected for this network."""
-        self._last_vlan_config_collection[network_id] = time.time()
+        self._last_vlan_config_collection[network_id] = self._collected_at(
+            self._last_vlan_config_collection, network_id, EndpointGroupName.MX_VLAN_CONFIG
+        )
 
     async def _deployment_mode(self, network_id: str) -> str | None:
         """Return the network's appliance deploymentMode, refreshed per mx_appliance_settings.
