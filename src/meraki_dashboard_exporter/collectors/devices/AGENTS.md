@@ -56,6 +56,9 @@ label series after a status transition are removed by the metric expiration mana
   outside routed (NAT) mode, so a failure must stay gated by the `mx_vlan_config` interval too.
   Neither is requested when `getNetworkApplianceSettings` reports `deploymentMode: passthrough`;
   that mode is read per network once per `mx_appliance_settings` interval (floor 24h).
+- **MX config spreading**: the four `mx_*_config` throttles backdate a network's first stamp by a
+  stable fraction of the interval (`_collected_at`), so the networks first collected together do
+  not fall due together every interval. Recording plain `time.time()` there brings the burst back.
 - **MT**: `MTCollector` has two constructors, `as_subcollector` (under `DeviceCollector`) and
   `as_standalone` (used by `../mt_sensor.py`), so a change to `mt.py` lands in two collectors.
   Responses can carry both `temperature` and `rawTemperature`. Only `temperature` is used;
