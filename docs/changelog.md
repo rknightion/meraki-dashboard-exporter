@@ -5,6 +5,20 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [4.0.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.0.0...v4.0.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **image:** require patched Alpine runtime packages ([#1203](https://github.com/rknightion/meraki-dashboard-exporter/issues/1203)) ([9df2207](https://github.com/rknightion/meraki-dashboard-exporter/commit/9df220754e5d66c205501fae978f80a8a605541e))
+* **mx:** spread the per-network config fan-out across its interval ([#1258](https://github.com/rknightion/meraki-dashboard-exporter/issues/1258)) ([7f52421](https://github.com/rknightion/meraki-dashboard-exporter/commit/7f52421f1a165f3ba673074e7c4489b8f7e8778d))
+* **scheduler:** stop self-paced groups the profile excludes ([#1257](https://github.com/rknightion/meraki-dashboard-exporter/issues/1257)) ([29f8943](https://github.com/rknightion/meraki-dashboard-exporter/commit/29f89430fd691fff85ba0a452e52d8943e73f30f))
+
+
+### Documentation
+
+* remove extra.js that broke mermaid diagrams ([#1238](https://github.com/rknightion/meraki-dashboard-exporter/issues/1238)) ([7df162d](https://github.com/rknightion/meraki-dashboard-exporter/commit/7df162d7178da6c6d53b606561c7aa7ff37f539e))
+
 ## [4.0.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v3.0.0...v4.0.0) (2026-11-26)
 
 

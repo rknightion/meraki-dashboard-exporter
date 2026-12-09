@@ -5,7 +5,7 @@
 # PyPI on 2026-12-05, so the name there is not ours.
 [project]
 name = "meraki-dashboard-exporter"
-version = "4.0.0"
+version = "4.0.1"
 description = "Prometheus exporter for Cisco Meraki Dashboard API metrics"
 readme = "README.md"
 requires-python = ">=3.15"
