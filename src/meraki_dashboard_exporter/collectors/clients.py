@@ -1388,6 +1388,8 @@ class ClientsCollector(MetricCollector):
         """
         if not clients:
             return
+        if not self._group_enabled(EndpointGroupName.CLIENTS_APP_USAGE):
+            return
 
         # Per-network interval gate now reads its cadence from the scheduler
         # (#617 §2 clients_app_usage) instead of the raw
@@ -1565,6 +1567,8 @@ class ClientsCollector(MetricCollector):
             )
             return
 
+        if not self._group_enabled(EndpointGroupName.CLIENTS_SIGNAL_QUALITY):
+            return
         # F-060: gate the whole per-client fan-out behind an interval, mirroring
         # application-usage collection, so we don't drain the shared org rate-limit
         # budget on every MEDIUM-tier cycle. The cadence now comes from the

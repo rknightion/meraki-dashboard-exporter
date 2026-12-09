@@ -565,6 +565,8 @@ class MSCollector(BaseDeviceCollector):
     def _should_collect_port_usage(self, serial: str) -> bool:
         if not self.settings.api.ms_port_metrics_enabled:
             return False
+        if not self.parent._group_enabled(EndpointGroupName.MS_PORT_USAGE):
+            return False
         # Interval sourced from the scheduler's solved MS_PORT_USAGE interval
         # (#617): floor 600s, stretchable, pinnable via ms_port_usage_interval.
         interval: float = self.parent._group_interval(EndpointGroupName.MS_PORT_USAGE)
@@ -578,6 +580,8 @@ class MSCollector(BaseDeviceCollector):
 
     def _should_collect_packet_stats(self, serial: str) -> bool:
         if not self.settings.api.ms_port_metrics_enabled:
+            return False
+        if not self.parent._group_enabled(EndpointGroupName.MS_PACKET_STATS):
             return False
         # Interval sourced from the scheduler's solved MS_PACKET_STATS interval
         # (#617): floor 600s, stretchable, pinnable via ms_packet_stats_interval.
@@ -1768,6 +1772,8 @@ class MSCollector(BaseDeviceCollector):
         (#617, floor 900s) rather than the raw SLOW setting, so solver
         stretching/pins apply.
         """
+        if not self.parent._group_enabled(EndpointGroupName.MS_STP):
+            return False
         interval: float = self.parent._group_interval(EndpointGroupName.MS_STP)
         if interval <= 0:
             return True

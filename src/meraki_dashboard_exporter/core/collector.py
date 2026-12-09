@@ -638,6 +638,16 @@ class MetricCollector(ABC):
             if verdict is EndpointGroupVerdict.ATTEMPTED:
                 self._mark_group_failed(group)
 
+    def _group_enabled(self, group: EndpointGroupName) -> bool:
+        """Whether the active profile, shedding and org shape enable a group.
+
+        For the self-paced per-key throttles, which never go through
+        ``_should_run_group``: checks the same profile and shedding gates without
+        recording an admission. Fails open without a scheduler.
+        """
+        is_enabled = getattr(getattr(self, "scheduler", None), "is_enabled", None)
+        return not callable(is_enabled) or is_enabled(group) is not False
+
     def _group_interval(self, group: EndpointGroupName) -> float:
         """Current solved interval for a group in seconds.
 

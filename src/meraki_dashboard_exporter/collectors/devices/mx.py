@@ -185,6 +185,10 @@ class MXCollector(BaseDeviceCollector):
         """Delegate the solved-interval lookup to the parent DeviceCollector."""
         return float(self.parent._group_interval(group))
 
+    def _group_enabled(self, group: EndpointGroupName) -> bool:
+        """Delegate the profile/shedding gate to the parent DeviceCollector."""
+        return bool(self.parent._group_enabled(group))
+
     def _group_ttl_seconds(self, group: EndpointGroupName) -> float | None:
         """Delegate the per-series TTL lookup to the parent DeviceCollector."""
         ttl = self.parent._group_ttl_seconds(group)
@@ -197,6 +201,8 @@ class MXCollector(BaseDeviceCollector):
         reading the interval from the scheduler-solved group interval (floor
         1800s) rather than a raw setting. A non-positive interval disables gating.
         """
+        if not self._group_enabled(EndpointGroupName.MX_PERFORMANCE):
+            return False
         interval = self._group_interval(EndpointGroupName.MX_PERFORMANCE)
         if interval <= 0:
             return True
@@ -213,6 +219,8 @@ class MXCollector(BaseDeviceCollector):
         Per-serial throttle for the mx_dhcp_subnets endpoint group (#286/#617),
         mirroring ``_should_collect_performance`` above.
         """
+        if not self._group_enabled(EndpointGroupName.MX_DHCP_SUBNETS):
+            return False
         interval = self._group_interval(EndpointGroupName.MX_DHCP_SUBNETS)
         if interval <= 0:
             return True

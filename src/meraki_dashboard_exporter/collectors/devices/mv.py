@@ -250,6 +250,8 @@ class MVCollector(BaseDeviceCollector):
         ``DeviceCollector``'s per-device fan-out, so this per-serial timestamp
         gate self-enforces the SLOW-class group cadence.
         """
+        if not self.parent._group_enabled(EndpointGroupName.MV_ANALYTICS):
+            return False
         interval: float = self.parent._group_interval(EndpointGroupName.MV_ANALYTICS)
         if interval <= 0:
             return True
@@ -274,6 +276,8 @@ class MVCollector(BaseDeviceCollector):
         ``collect()`` is invoked every MEDIUM-tier (300s) cycle by
         ``DeviceCollector``'s per-device fan-out.
         """
+        if not self.parent._group_enabled(EndpointGroupName.MV_SENSE_CONFIG):
+            return False
         interval: float = self.parent._group_interval(EndpointGroupName.MV_SENSE_CONFIG)
         if interval <= 0:
             return True
