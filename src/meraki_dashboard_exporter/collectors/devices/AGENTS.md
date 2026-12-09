@@ -56,6 +56,10 @@ label series after a status transition are removed by the metric expiration mana
   outside routed (NAT) mode, so a failure must stay gated by the `mx_vlan_config` interval too.
   Neither is requested when `getNetworkApplianceSettings` reports `deploymentMode: passthrough`;
   that mode is read per network once per `mx_appliance_settings` interval (floor 24h).
+- **MX malware (AMP)**: `getNetworkApplianceSecurityMalware` answers 400 "Advanced Malware
+  Protection (AMP) is not supported by this network" for a passthrough appliance, also with IDS/IPS
+  and traffic analysis enabled (observed live on vMX). `collect_security_config` skips
+  it on the same cached `deploymentMode`; content filtering and IDS/IPS are still collected.
 - **MT**: `MTCollector` has two constructors, `as_subcollector` (under `DeviceCollector`) and
   `as_standalone` (used by `../mt_sensor.py`), so a change to `mt.py` lands in two collectors.
   Responses can carry both `temperature` and `rawTemperature`. Only `temperature` is used;

@@ -149,7 +149,7 @@ class MXFirewallCollector(SubCollectorMixin):
         """Return the network's appliance deploymentMode, refreshed per mx_appliance_settings.
 
         A failed fetch keeps the last known mode (``None`` if never read), so the
-        VLAN/static-route calls fall back to being attempted.
+        VLAN/static-route and malware calls fall back to being attempted.
         """
         interval = float(self.parent._group_interval(EndpointGroupName.MX_APPLIANCE_SETTINGS))
         last = self._last_appliance_settings_collection.get(network_id)
@@ -178,7 +178,7 @@ class MXFirewallCollector(SubCollectorMixin):
             # exception message can carry request detail.
             self._last_appliance_settings_collection.pop(network_id, None)
             logger.debug(
-                "Appliance settings unavailable; VLAN/static-route calls not gated",
+                "Appliance settings unavailable; passthrough-gated calls not skipped",
                 network_id=network_id,
                 status=getattr(e, "status", None),
                 error_type=type(e).__name__,
@@ -449,7 +449,9 @@ class MXFirewallCollector(SubCollectorMixin):
         Malware Protection (AMP), and IDS/IPS (intrusion). Malware/intrusion
         return HTTP 400/404 when the network's org lacks an Advanced Security
         license -- that condition is caught locally and debug-logged, not raised,
-        so a missing license on one sub-call never blocks the others.
+        so a missing license on one sub-call never blocks the others. Malware is
+        not requested for a passthrough appliance, which answers 400 "AMP is not
+        supported by this network" even with IDS/IPS and traffic analysis enabled.
 
         Parameters
         ----------
@@ -516,48 +518,14 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
-        # Malware protection -- 400/404 without an Advanced Security license.
-        try:
-            self._track_api_call("getNetworkApplianceSecurityMalware")
-            malware_response = await facade_for(self).call(
-                "getNetworkApplianceSecurityMalware",
-                self.api.appliance.getNetworkApplianceSecurityMalware,
-                network_id,
+        if await self._deployment_mode(network_id) == "passthrough":
+            logger.debug(
+                "Skipping malware protection (appliance in passthrough mode)",
+                org_id=org_id,
+                network_id=network_id,
             )
-            malware_data = validate_response_format(
-                malware_response,
-                expected_type=dict,
-                operation="getNetworkApplianceSecurityMalware",
-            )
-            malware = ApplianceSecurityMalwareSettings.model_validate(malware_data)
-            self.parent._set_metric(
-                self._malware_protection_enabled,
-                base_labels,
-                1.0 if malware.mode == "enabled" else 0.0,
-                ttl_seconds=ttl_seconds,
-            )
-            self.parent._set_metric(
-                self._malware_allowed_urls,
-                base_labels,
-                float(len(malware.allowedUrls)),
-                ttl_seconds=ttl_seconds,
-            )
-            self.parent._set_metric(
-                self._malware_allowed_files,
-                base_labels,
-                float(len(malware.allowedFiles)),
-                ttl_seconds=ttl_seconds,
-            )
-        except APIError as e:
-            if e.status in {400, 404}:
-                logger.debug(
-                    "Malware protection not available (no Advanced Security license)",
-                    org_id=org_id,
-                    network_id=network_id,
-                    status=e.status,
-                )
-            else:
-                raise
+        else:
+            await self._collect_malware_settings(org_id, network_id, base_labels, ttl_seconds)
 
         # IDS/IPS (intrusion) -- 400/404 without an Advanced Security license.
         try:
@@ -599,6 +567,56 @@ class MXFirewallCollector(SubCollectorMixin):
                 raise
 
         self._mark_security_config_collected(network_id)
+
+    async def _collect_malware_settings(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> None:
+        """Collect Advanced Malware Protection settings; 400/404 without an Advanced Security license."""
+        try:
+            self._track_api_call("getNetworkApplianceSecurityMalware")
+            malware_response = await facade_for(self).call(
+                "getNetworkApplianceSecurityMalware",
+                self.api.appliance.getNetworkApplianceSecurityMalware,
+                network_id,
+            )
+            malware_data = validate_response_format(
+                malware_response,
+                expected_type=dict,
+                operation="getNetworkApplianceSecurityMalware",
+            )
+            malware = ApplianceSecurityMalwareSettings.model_validate(malware_data)
+            self.parent._set_metric(
+                self._malware_protection_enabled,
+                base_labels,
+                1.0 if malware.mode == "enabled" else 0.0,
+                ttl_seconds=ttl_seconds,
+            )
+            self.parent._set_metric(
+                self._malware_allowed_urls,
+                base_labels,
+                float(len(malware.allowedUrls)),
+                ttl_seconds=ttl_seconds,
+            )
+            self.parent._set_metric(
+                self._malware_allowed_files,
+                base_labels,
+                float(len(malware.allowedFiles)),
+                ttl_seconds=ttl_seconds,
+            )
+        except APIError as e:
+            if e.status in {400, 404}:
+                logger.debug(
+                    "Malware protection not available (no Advanced Security license)",
+                    org_id=org_id,
+                    network_id=network_id,
+                    status=e.status,
+                )
+            else:
+                raise
 
     @log_api_call("getNetworkApplianceFirewallPortForwardingRules")
     @with_error_handling(

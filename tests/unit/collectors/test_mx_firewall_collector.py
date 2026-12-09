@@ -1518,6 +1518,87 @@ class TestMXFirewallCollector:
         assert firewall_collector._content_filtering_blocked_categories in called_gauges
         assert firewall_collector._ids_mode in called_gauges
 
+    async def test_malware_skipped_for_passthrough_appliance(
+        self,
+        firewall_collector: MXFirewallCollector,
+        mock_api: MagicMock,
+        mock_parent: MagicMock,
+    ) -> None:
+        """A passthrough appliance does not support AMP: malware is not requested.
+
+        Content filtering and IDS/IPS are still collected, and the deployment mode
+        read is shared with the VLAN gate (one settings call for both).
+        """
+        intervals = {
+            EndpointGroupName.MX_SECURITY_CONFIG: 900,
+            EndpointGroupName.MX_VLAN_CONFIG: 900,
+            EndpointGroupName.MX_APPLIANCE_SETTINGS: 86400,
+        }
+        mock_parent._group_interval = MagicMock(side_effect=lambda g: intervals[g])
+        mock_api.appliance.getNetworkApplianceSettings = MagicMock(
+            return_value={"deploymentMode": "passthrough"}
+        )
+        mock_api.appliance.getNetworkApplianceContentFiltering = MagicMock(
+            return_value={
+                "blockedUrlCategories": [],
+                "blockedUrlPatterns": [],
+                "allowedUrlPatterns": [],
+            }
+        )
+        mock_api.appliance.getNetworkApplianceSecurityMalware = MagicMock(
+            return_value={"mode": "enabled", "allowedUrls": [], "allowedFiles": []}
+        )
+        mock_api.appliance.getNetworkApplianceSecurityIntrusion = MagicMock(
+            return_value={"mode": "prevention", "idsRulesets": "balanced"}
+        )
+
+        await firewall_collector.collect_security_config("org1", "N_1")
+        await firewall_collector.collect_vlan_config("org1", "N_1")
+
+        mock_api.appliance.getNetworkApplianceSecurityMalware.assert_not_called()
+        assert mock_api.appliance.getNetworkApplianceSettings.call_count == 1
+        called_gauges = {c[0][0] for c in mock_parent._set_metric.call_args_list}
+        assert firewall_collector._malware_protection_enabled not in called_gauges
+        assert firewall_collector._content_filtering_blocked_categories in called_gauges
+        assert firewall_collector._ids_mode in called_gauges
+
+    async def test_malware_collected_when_deployment_mode_unreadable(
+        self,
+        firewall_collector: MXFirewallCollector,
+        mock_api: MagicMock,
+        mock_parent: MagicMock,
+    ) -> None:
+        """An unreadable deployment mode must not stop malware collection."""
+        from meraki.exceptions import APIError
+
+        response = MagicMock()
+        response.status_code = 403
+        response.reason = "Forbidden"
+        response.json.return_value = {"errors": ["Forbidden"]}
+        mock_api.appliance.getNetworkApplianceSettings = MagicMock(
+            side_effect=APIError(
+                {"tags": ["appliance"], "operation": "getNetworkApplianceSettings"}, response
+            )
+        )
+        mock_api.appliance.getNetworkApplianceContentFiltering = MagicMock(
+            return_value={
+                "blockedUrlCategories": [],
+                "blockedUrlPatterns": [],
+                "allowedUrlPatterns": [],
+            }
+        )
+        mock_api.appliance.getNetworkApplianceSecurityMalware = MagicMock(
+            return_value={"mode": "enabled", "allowedUrls": [], "allowedFiles": []}
+        )
+        mock_api.appliance.getNetworkApplianceSecurityIntrusion = MagicMock(
+            return_value={"mode": "disabled", "idsRulesets": None}
+        )
+
+        await firewall_collector.collect_security_config("org1", "N_1")
+
+        calls = {c[0][0]: c[0][2] for c in mock_parent._set_metric.call_args_list}
+        assert calls[firewall_collector._malware_protection_enabled] == 1.0
+
     async def test_intrusion_404_is_debug_skip_not_error(
         self,
         firewall_collector: MXFirewallCollector,
