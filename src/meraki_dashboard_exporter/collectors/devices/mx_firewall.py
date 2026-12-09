@@ -99,6 +99,8 @@ class MXFirewallCollector(SubCollectorMixin):
         invoked every ``DeviceCollector`` cycle by
         ``_collect_mx_specific_metrics``.
         """
+        if not self.parent._group_enabled(EndpointGroupName.MX_FIREWALL_CONFIG):
+            return False
         interval = float(self.parent._group_interval(EndpointGroupName.MX_FIREWALL_CONFIG))
         if interval <= 0:
             return True
@@ -111,6 +113,8 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _should_collect_security_config(self, network_id: str) -> bool:
         """Return whether the mx_security_config group is due for this network (#285)."""
+        if not self.parent._group_enabled(EndpointGroupName.MX_SECURITY_CONFIG):
+            return False
         interval = float(self.parent._group_interval(EndpointGroupName.MX_SECURITY_CONFIG))
         if interval <= 0:
             return True
@@ -123,6 +127,8 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _should_collect_nat_config(self, network_id: str) -> bool:
         """Return whether the mx_nat_config group is due for this network (#288)."""
+        if not self.parent._group_enabled(EndpointGroupName.MX_NAT_CONFIG):
+            return False
         interval = float(self.parent._group_interval(EndpointGroupName.MX_NAT_CONFIG))
         if interval <= 0:
             return True
@@ -135,6 +141,8 @@ class MXFirewallCollector(SubCollectorMixin):
 
     def _should_collect_vlan_config(self, network_id: str) -> bool:
         """Return whether the mx_vlan_config group is due for this network (#289)."""
+        if not self.parent._group_enabled(EndpointGroupName.MX_VLAN_CONFIG):
+            return False
         interval = float(self.parent._group_interval(EndpointGroupName.MX_VLAN_CONFIG))
         if interval <= 0:
             return True

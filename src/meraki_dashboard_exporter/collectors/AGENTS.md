@@ -31,6 +31,10 @@ org summaries and configuration. These are conventions, not enforced constants;
 `core/scheduler.py::EndpointGroupName` is the list of declared groups and each coordinator's
 `get_endpoint_groups()` carries its actual floors and priorities.
 
+A `self_paced` group keeps its own per-key timestamp throttle and never calls `_should_run_group`.
+That throttle must check `_group_enabled(group)` first, or the group runs every floor interval
+whatever the collection profile excludes or the over-budget policy sheds.
+
 ## Concurrency
 
 `settings.api.concurrency_limit` bounds fan-out inside one collector.
