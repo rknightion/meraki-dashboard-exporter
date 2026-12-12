@@ -75,6 +75,12 @@ show longer effective intervals for lower-priority groups.
 | `ConfigCollector` | ~900s | Configuration/security data (SNMP, org security posture, etc.) |
 | `InsightCollector` | ~900s+ | Optional Meraki Insight WAN/application health (license-gated, off by default); its monitored-application-list group floors even higher (3600s) |
 
+For wireless mesh, the exporter waits at least 86400s after a network's mesh endpoint returns
+HTTP 404 before asking that network again. It retries on the next due mesh collection after
+that period, so metrics for a newly added repeater can take longer than 86400s to appear.
+Empty responses do not trigger this delay. Restarting the exporter clears the remembered
+responses.
+
 ## Profiles, overload, and alerting
 
 Priority 1 availability and priority 2 sensor groups keep their natural floors even when the
