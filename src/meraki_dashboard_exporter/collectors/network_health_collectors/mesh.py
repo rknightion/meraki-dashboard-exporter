@@ -7,6 +7,8 @@ all (no repeater APs configured) - for those, the endpoint returns an empty
 list or a 400/404. Both cases are logged at debug and are NOT collection
 failures, mirroring ``bluetooth.py``'s not-available handling (see
 ``network_health_collectors/CLAUDE.md`` - "error handling is not uniform").
+A network that answers 404 ("No MR repeaters found on this network") is
+asked again only after ``NO_REPEATERS_RECHECK_SECONDS``, not every pass.
 
 ⚠ Phase-6 LIVE VERIFICATION (do before freezing): the response shape here is
 coded against the OpenAPI spec (array of ``{serial, meshRoute:[serial,...],
@@ -24,6 +26,7 @@ mesh deployment is available to verify against.
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
@@ -41,6 +44,9 @@ if TYPE_CHECKING:
     pass
 
 logger = get_logger(__name__)
+
+# Repeaters are rarely added, so a network with none is re-asked once a day.
+NO_REPEATERS_RECHECK_SECONDS = 86400.0
 
 
 class MeshCollector(BaseNetworkHealthCollector):
@@ -62,6 +68,7 @@ class MeshCollector(BaseNetworkHealthCollector):
 
         """
         super().__init__(parent)
+        self._no_repeaters_at: dict[str, float] = {}
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -134,6 +141,17 @@ class MeshCollector(BaseNetworkHealthCollector):
         org_id = network.get("orgId", "")
         org_name = network.get("orgName", org_id)
 
+        no_repeaters_at = self._no_repeaters_at.get(network_id)
+        if no_repeaters_at is not None and (
+            time.time() - no_repeaters_at < NO_REPEATERS_RECHECK_SECONDS
+        ):
+            logger.debug(
+                "Skipping wireless mesh statuses (no repeaters at the last check)",
+                network_id=network_id,
+                network_name=network_name,
+            )
+            return
+
         try:
             with LogContext(network_id=network_id, network_name=network_name, org_id=org_id):
                 entries = await self._fetch_mesh_statuses(network_id)
@@ -157,6 +175,8 @@ class MeshCollector(BaseNetworkHealthCollector):
                 )
                 if not any(token in error_str for token in ("400", "404", "Bad Request")):
                     raise
+                if "404" in error_str:
+                    self._no_repeaters_at[network_id] = time.time()
                 return
             else:
                 logger.exception(
@@ -166,6 +186,7 @@ class MeshCollector(BaseNetworkHealthCollector):
                 )
                 raise
 
+        self._no_repeaters_at.pop(network_id, None)
         if not entries:
             return
 

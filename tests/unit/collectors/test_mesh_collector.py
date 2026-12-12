@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 from prometheus_client import Gauge
 
+from meraki_dashboard_exporter.collectors.network_health_collectors import mesh as mesh_module
 from meraki_dashboard_exporter.collectors.network_health_collectors.mesh import (
     MeshCollector,
 )
@@ -266,6 +267,64 @@ class TestMeshCollector:
         await collector.collect(network)
 
         mock_parent._set_metric.assert_not_called()
+
+    async def test_404_no_repeaters_is_rechecked_only_after_a_day(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A network without repeaters is not re-asked every pass, only once a day."""
+        now = [1_000_000.0]
+        monkeypatch.setattr(mesh_module.time, "time", lambda: now[0])
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=Exception("404 Not Found: No MR repeaters found on this network")
+        )
+
+        await collector.collect(network)
+        now[0] += mesh_module.NO_REPEATERS_RECHECK_SECONDS - 1
+        await collector.collect(network)
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 1
+
+        now[0] += 1
+        await collector.collect(network)
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 2
+
+    async def test_no_repeaters_memo_is_per_network_and_cleared_on_success(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+    ) -> None:
+        """Another network is still asked, and a later answer clears the memo."""
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=Exception("404 Not Found")
+        )
+        await collector.collect(network)
+        await collector.collect({**network, "id": "N_2"})
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 2
+
+        collector._no_repeaters_at["N_1"] -= mesh_module.NO_REPEATERS_RECHECK_SECONDS
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(return_value=[])
+        await collector.collect(network)
+        assert "N_1" not in collector._no_repeaters_at
+
+    async def test_400_is_not_remembered(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+    ) -> None:
+        """Only the no-repeaters 404 is remembered; a 400 is asked again next pass."""
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=Exception("400 Bad Request")
+        )
+
+        await collector.collect(network)
+        await collector.collect(network)
+
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 2
 
     async def test_generic_error_handled_gracefully(
         self,
