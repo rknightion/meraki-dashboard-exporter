@@ -1526,22 +1526,25 @@ class DeviceCollector(MetricCollector):
                 networks: list[dict[str, Any]] = []
                 if self.inventory:
                     networks = await self.inventory.get_networks(org_id)
-                # Identify unique appliance network IDs from device_lookup
-                appliance_network_ids = {
-                    info["network_id"]
-                    for info in device_lookup.values()
-                    if info.get("device_type") in {"MX", "Z3", "Z4"} and info.get("network_id")
-                }
+                vmx_only_by_network: dict[str, bool] = {}
+                for info in device_lookup.values():
+                    network_id = info.get("network_id")
+                    if not network_id or info.get("device_type") not in {"MX", "Z3", "Z4"}:
+                        continue
+                    is_vmx = str(info.get("model") or "").upper().startswith("VMX")
+                    vmx_only_by_network[network_id] = is_vmx and vmx_only_by_network.get(
+                        network_id, True
+                    )
                 network_map = {n["id"]: n.get("name", n["id"]) for n in networks}
                 async with ManagedTaskGroup(
                     name="mx_firewall_networks",
                     max_concurrency=self.settings.api.concurrency_limit,
                 ) as group:
-                    for network_id in appliance_network_ids:
+                    for network_id, vmx_only in vmx_only_by_network.items():
                         network_name = network_map.get(network_id, network_id)
                         await group.create_task(
                             self.mx_collector.firewall_collector.collect_for_network(
-                                org_id, org_name, network_id, network_name
+                                org_id, org_name, network_id, network_name, vmx_only=vmx_only
                             ),
                             name=f"fw_{network_id}",
                         )
