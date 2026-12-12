@@ -195,6 +195,12 @@ and are not migrated by it.
 
 </div>
 
+For a network where all known appliances are vMX instances and the cached deployment mode is
+`passthrough`, the exporter skips the Advanced Malware Protection request. It does not refresh
+the [malware metrics](metrics.md#mxfirewallcollector), and any existing series expire. Content
+filtering and intrusion settings are still collected. If the deployment mode has never been
+read, the exporter attempts the malware request; a failed refresh retains the last known mode.
+
 ## API Alignment
 
 The exporter is designed to work efficiently with Meraki's API:
