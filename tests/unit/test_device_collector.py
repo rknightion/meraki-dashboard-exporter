@@ -772,7 +772,8 @@ class TestDeviceCollector(BaseCollectorTest):
             {"id": "N_OTHER", "name": "Other"},
         ]
         devices = {
-            "mx": {"device_type": "MX", "network_id": "N_MX"},
+            "mx": {"device_type": "MX", "network_id": "N_MX", "model": "MX67"},
+            "vmx": {"device_type": "MX", "network_id": "N_V", "model": "vMX-S"},
             "z3": {"device_type": teleworker_type, "network_id": "N_Z3"},
             "ms": {"device_type": "MS", "network_id": "N_OTHER"},
             "empty": {"device_type": "MX", "network_id": ""},
@@ -784,9 +785,13 @@ class TestDeviceCollector(BaseCollectorTest):
         vpn.assert_awaited_once_with("ORG", "Org", due=False)
         stats.assert_awaited_once_with("ORG", "Org", due=False)
         security.assert_awaited_once_with("ORG", "Org")
-        assert firewall.await_count == 2
+        assert firewall.await_count == 3
         firewall.assert_has_awaits(
-            [call("ORG", "Org", "N_MX", "Appliance network"), call("ORG", "Org", "N_Z3", "N_Z3")],
+            [
+                call("ORG", "Org", "N_MX", "Appliance network", vmx_only=False),
+                call("ORG", "Org", "N_Z3", "N_Z3", vmx_only=False),
+                call("ORG", "Org", "N_V", "N_V", vmx_only=True),
+            ],
             any_order=True,
         )
 

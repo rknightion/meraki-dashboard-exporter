@@ -60,9 +60,9 @@ label series after a status transition are removed by the metric expiration mana
   stable fraction of the interval (`_collected_at`), so the networks first collected together do
   not fall due together every interval. Recording plain `time.time()` there brings the burst back.
 - **MX malware (AMP)**: `getNetworkApplianceSecurityMalware` answers 400 "Advanced Malware
-  Protection (AMP) is not supported by this network" for a passthrough appliance, also with IDS/IPS
-  and traffic analysis enabled (observed live on vMX). `collect_security_config` skips
-  it on the same cached `deploymentMode`; content filtering and IDS/IPS are still collected.
+  Protection (AMP) is not supported by this network" for a passthrough vMX, also with IDS/IPS
+  and traffic analysis enabled. Only skip AMP for vMX-only networks. Check
+  the cached `deploymentMode`; content filtering and IDS/IPS are still collected.
 - **MT**: `MTCollector` has two constructors, `as_subcollector` (under `DeviceCollector`) and
   `as_standalone` (used by `../mt_sensor.py`), so a change to `mt.py` lands in two collectors.
   Responses can carry both `temperature` and `rawTemperature`. Only `temperature` is used;

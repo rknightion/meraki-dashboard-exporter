@@ -1559,13 +1559,37 @@ class TestMXFirewallCollector:
         assert firewall_collector._content_filtering_blocked_categories in called_gauges
         assert firewall_collector._ids_mode in called_gauges
 
-    async def test_malware_skipped_for_passthrough_appliance(
+    async def test_physical_passthrough_keeps_malware_metrics(
+        self, firewall_collector: MXFirewallCollector, mock_api: MagicMock, mock_parent: MagicMock
+    ) -> None:
+        """Passthrough alone does not establish that AMP is unavailable."""
+        mock_api.appliance.getNetworkApplianceSettings.return_value = {
+            "deploymentMode": "passthrough"
+        }
+        mock_api.appliance.getNetworkApplianceContentFiltering.return_value = {
+            "blockedUrlCategories": [],
+            "blockedUrlPatterns": [],
+            "allowedUrlPatterns": [],
+        }
+        mock_api.appliance.getNetworkApplianceSecurityMalware.return_value = {
+            "mode": "enabled",
+            "allowedUrls": [],
+            "allowedFiles": [],
+        }
+        mock_api.appliance.getNetworkApplianceSecurityIntrusion.return_value = {"mode": "disabled"}
+
+        await firewall_collector.collect_for_network("org1", "Test Org", "N_1", "Office")
+
+        calls = {c[0][0]: c[0][2] for c in mock_parent._set_metric.call_args_list}
+        assert calls[firewall_collector._malware_protection_enabled] == 1.0
+
+    async def test_malware_skipped_for_passthrough_vmx(
         self,
         firewall_collector: MXFirewallCollector,
         mock_api: MagicMock,
         mock_parent: MagicMock,
     ) -> None:
-        """A passthrough appliance does not support AMP: malware is not requested.
+        """A passthrough vMX does not support AMP: malware is not requested.
 
         Content filtering and IDS/IPS are still collected, and the deployment mode
         read is shared with the VLAN gate (one settings call for both).
@@ -1593,7 +1617,7 @@ class TestMXFirewallCollector:
             return_value={"mode": "prevention", "idsRulesets": "balanced"}
         )
 
-        await firewall_collector.collect_security_config("org1", "N_1")
+        await firewall_collector.collect_security_config("org1", "N_1", vmx_only=True)
         await firewall_collector.collect_vlan_config("org1", "N_1")
 
         mock_api.appliance.getNetworkApplianceSecurityMalware.assert_not_called()
@@ -1635,7 +1659,7 @@ class TestMXFirewallCollector:
             return_value={"mode": "disabled", "idsRulesets": None}
         )
 
-        await firewall_collector.collect_security_config("org1", "N_1")
+        await firewall_collector.collect_security_config("org1", "N_1", vmx_only=True)
 
         calls = {c[0][0]: c[0][2] for c in mock_parent._set_metric.call_args_list}
         assert calls[firewall_collector._malware_protection_enabled] == 1.0

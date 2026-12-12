@@ -214,7 +214,7 @@ class MXFirewallCollector(SubCollectorMixin):
             # exception message can carry request detail.
             self._last_appliance_settings_collection.pop(network_id, None)
             logger.debug(
-                "Appliance settings unavailable; passthrough-gated calls not skipped",
+                "Appliance settings unavailable; using last known mode",
                 network_id=network_id,
                 status=getattr(e, "status", None),
                 error_type=type(e).__name__,
@@ -342,6 +342,8 @@ class MXFirewallCollector(SubCollectorMixin):
         org_name: str,
         network_id: str,
         network_name: str,
+        *,
+        vmx_only: bool = False,
     ) -> None:
         """Collect firewall rules, security, NAT and VLAN config for one network.
 
@@ -359,6 +361,8 @@ class MXFirewallCollector(SubCollectorMixin):
             Network ID for the appliance network.
         network_name : str
             Human-readable network name.
+        vmx_only : bool
+            Whether all known appliances on the network are virtual MXs.
 
         """
         # Phase 4 (#285/#288/#289): each family is independently gated/decorated
@@ -366,7 +370,7 @@ class MXFirewallCollector(SubCollectorMixin):
         # rules, so a failure in one config-drift domain never blocks the others
         # for this network/cycle.
         await self.collect_firewall_rules(org_id, network_id)
-        await self.collect_security_config(org_id, network_id)
+        await self.collect_security_config(org_id, network_id, vmx_only=vmx_only)
         await self.collect_nat_config(org_id, network_id)
         await self.collect_vlan_config(org_id, network_id)
 
@@ -478,7 +482,9 @@ class MXFirewallCollector(SubCollectorMixin):
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def collect_security_config(self, org_id: str, network_id: str) -> None:
+    async def collect_security_config(
+        self, org_id: str, network_id: str, *, vmx_only: bool = False
+    ) -> None:
         """Collect content-filtering, malware, and IDS/IPS config drift (#285).
 
         Fetches three per-network config endpoints: content filtering, Advanced
@@ -486,7 +492,7 @@ class MXFirewallCollector(SubCollectorMixin):
         return HTTP 400/404 when the network's org lacks an Advanced Security
         license -- that condition is caught locally and debug-logged, not raised,
         so a missing license on one sub-call never blocks the others. Malware is
-        not requested for a passthrough appliance, which answers 400 "AMP is not
+        not requested for a passthrough vMX, which answers 400 "AMP is not
         supported by this network" even with IDS/IPS and traffic analysis enabled.
 
         Parameters
@@ -495,6 +501,8 @@ class MXFirewallCollector(SubCollectorMixin):
             Organization ID.
         network_id : str
             Network ID for the appliance network.
+        vmx_only : bool
+            Whether all known appliances on the network are virtual MXs.
 
         """
         if not self._should_collect_security_config(network_id):
@@ -554,9 +562,9 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
-        if await self._deployment_mode(network_id) == "passthrough":
+        if vmx_only and await self._deployment_mode(network_id) == "passthrough":
             logger.debug(
-                "Skipping malware protection (appliance in passthrough mode)",
+                "Skipping malware protection (vMX in passthrough mode)",
                 org_id=org_id,
                 network_id=network_id,
             )
