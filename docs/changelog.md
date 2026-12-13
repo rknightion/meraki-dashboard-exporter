@@ -5,6 +5,24 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [4.1.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.0.1...v4.1.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** apply Orbit to the exporter dashboard and status views ([#1290](https://github.com/rknightion/meraki-dashboard-exporter/issues/1290)) ([96fe330](https://github.com/rknightion/meraki-dashboard-exporter/commit/96fe3306bfeba511999292858ae21d3fc0a4f8e5))
+
+
+### Bug Fixes
+
+* **mesh:** recheck a network without repeaters once a day ([#1256](https://github.com/rknightion/meraki-dashboard-exporter/issues/1256)) ([d3cd3bc](https://github.com/rknightion/meraki-dashboard-exporter/commit/d3cd3bc2cbed8bde09153f7ec35c61d8e055910e))
+* **mx:** skip malware requests on passthrough vMX networks ([#1280](https://github.com/rknightion/meraki-dashboard-exporter/issues/1280)) ([1472f5b](https://github.com/rknightion/meraki-dashboard-exporter/commit/1472f5b11a91e86dd773334e12d0566fc4d6cbee))
+
+
+### Documentation
+
+* refresh documentation for changes since v4.0.1 ([#1283](https://github.com/rknightion/meraki-dashboard-exporter/issues/1283)) ([7f60f52](https://github.com/rknightion/meraki-dashboard-exporter/commit/7f60f5232c946257be434a7f45746a1c73df1e38))
+
 ## [4.0.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.0.0...v4.0.1) (2026-12-09)
 
 
