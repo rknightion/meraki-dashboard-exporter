@@ -1,11 +1,13 @@
-(function () {
-  var btn = document.getElementById("theme-toggle");
-  if (!btn) return;
-  function current() { var set = document.documentElement.dataset.theme; return set === "light" || set === "dark" ? set : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
-  function label() { var next = current() === "dark" ? "light" : "dark"; btn.lastElementChild.textContent = next === "dark" ? "Dark" : "Light"; btn.setAttribute("aria-label", "Switch to " + next + " theme"); }
-  btn.addEventListener("click", function () { var next = current() === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = next; try { localStorage.setItem("mde-theme", next); } catch (e) {} label(); });
-  label();
-})();
+// Keep wide diagnostic tables reachable from a keyboard, including after zoom.
+function updateTableFocus() {
+  for (const box of document.querySelectorAll(".tbl-box")) {
+    if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
+    else box.removeAttribute("tabindex");
+  }
+}
+document.fonts.ready.then(updateTableFocus);
+window.addEventListener("resize", updateTableFocus);
+
 document.querySelectorAll("table.data").forEach(function (table) {
   var tbody = table.tBodies[0]; if (!tbody) return; var original = Array.prototype.slice.call(tbody.rows);
   table.querySelectorAll("th.sortable").forEach(function (th) {
