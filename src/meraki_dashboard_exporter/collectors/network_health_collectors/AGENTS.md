@@ -28,16 +28,23 @@ there is no direct-API fallback.
 
 ## Error handling is not uniform
 
-Six sub-collectors (`bluetooth`, `connection_stats`, `data_rates`, `rf_health`, `ssid_performance`,
-`mesh`) catch broadly and inspect `str(e)` for `"400"`, `"404"`, `"Bad Request"` or `"rate limit"`
+Five sub-collectors (`bluetooth`, `connection_stats`, `data_rates`, `rf_health`, `ssid_performance`)
+catch broadly and inspect `str(e)` for `"400"`, `"404"`, `"Bad Request"` or `"rate limit"`
 (case-insensitive) to separate "endpoint not available for this network" (logged at `debug`,
 collection continues) from a real failure (`logger.exception`). `latency_stats` and `air_marshal`
 instead wrap their fetchers in `@with_error_handling(continue_on_error=True, ...)` and let the shared
-decorator categorise. Match the file you are in rather than unifying the two as a drive-by.
+decorator categorise. `mesh` also catches broadly, but its `_classify_fetch_error` reads the
+structured HTTP status first (`error.status`, then `error.response.status_code`), as
+`core/error_handling.py` does. It matches whole-word `400`, `404`, `429`, `Bad Request` or
+`rate limit` in `str(e)` only when there is no status, because the SDK puts the response body in
+that text and a 400 or 500 can mention `404` (#1282). Match the file you are in rather than
+unifying the three as a drive-by.
 
-`mesh` also remembers a network that answered 404 ("No MR repeaters found on this network") and
-asks it again only after `NO_REPEATERS_RECHECK_SECONDS` (24h): nearly every wireless network has no
-repeater, and the `nh_mesh` floor alone re-asked each one every hour. A 400 is not remembered.
+`mesh` also remembers a network whose status was a genuine 404 ("No MR repeaters found on this
+network") and asks it again only after `NO_REPEATERS_RECHECK_SECONDS` (24h): nearly every wireless
+network has no repeater, and the `nh_mesh` floor alone re-asked each one every hour. Nothing else is
+remembered: a 400 is retried on the next pass, a 429 is re-raised, and any other status is logged as
+a failure and re-raised.
 
 ## Fixed request parameters
 
