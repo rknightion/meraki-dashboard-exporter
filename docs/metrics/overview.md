@@ -34,9 +34,9 @@ graph TD
     C --> G[Organization Metrics<br/>Licenses, API Usage]
     D --> H[Configuration<br/>Security Settings]
 
-    style B fill:#ff6b6b,stroke:#c92a2a
-    style C fill:#4dabf7,stroke:#339af0
-    style D fill:#69db7c,stroke:#51cf66
+    style B fill:#ff6b6b,stroke:#c92a2a,color:#102e2e
+    style C fill:#4dabf7,stroke:#339af0,color:#102e2e
+    style D fill:#69db7c,stroke:#51cf66,color:#102e2e
 ```
 
 ### ~60s floor
