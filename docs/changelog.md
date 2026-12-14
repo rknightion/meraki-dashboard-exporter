@@ -5,6 +5,19 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [4.1.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.1.0...v4.1.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **mesh:** classify HTTP status before caching 404 no-repeaters ([#1295](https://github.com/rknightion/meraki-dashboard-exporter/issues/1295)) ([c5284b4](https://github.com/rknightion/meraki-dashboard-exporter/commit/c5284b49845e624e113f3ee7cbf178ddba02ca8d))
+
+
+### Documentation
+
+* keep diagram labels readable in dark mode ([#1294](https://github.com/rknightion/meraki-dashboard-exporter/issues/1294)) ([60e2c51](https://github.com/rknightion/meraki-dashboard-exporter/commit/60e2c51e18e096097346ca5f75c193461634839e))
+* keep error page navigation inside the exporter guide ([#1292](https://github.com/rknightion/meraki-dashboard-exporter/issues/1292)) ([7cf432f](https://github.com/rknightion/meraki-dashboard-exporter/commit/7cf432ff829ae5b80704a1743856389e9a42406a))
+
 ## [4.1.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.0.1...v4.1.0) (2026-12-13)
 
 
