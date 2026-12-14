@@ -26,6 +26,7 @@ mesh deployment is available to verify against.
 
 from __future__ import annotations
 
+import re
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -160,22 +161,21 @@ class MeshCollector(BaseNetworkHealthCollector):
             # network has no repeaters, by far the common case) or the API
             # exhausted retries on a rate limit. Deliberately do NOT emit any
             # value here - absence of mesh data is the expected steady state.
-            error_str = str(e)
-            if (
-                "400" in error_str
-                or "404" in error_str
-                or "Bad Request" in error_str
-                or "rate limit" in error_str.lower()
-            ):
+            # Prefer the structured HTTP status code (e.g. meraki.APIError.status)
+            # over substring matching on str(e), which includes server response
+            # body text and could falsely treat a 400/500 mentioning "404" as a
+            # no-repeaters 404 (#1282).
+            is_400, is_404, is_rate_limit = self._classify_fetch_error(e)
+            if is_400 or is_404 or is_rate_limit:
                 logger.debug(
                     "Wireless mesh statuses API not available (no repeaters on this network)",
                     network_id=network_id,
                     network_name=network_name,
-                    error=error_str,
+                    error=str(e),
                 )
-                if not any(token in error_str for token in ("400", "404", "Bad Request")):
+                if not (is_400 or is_404):
                     raise
-                if "404" in error_str:
+                if is_404:
                     self._no_repeaters_at[network_id] = time.time()
                 return
             else:
@@ -231,6 +231,34 @@ class MeshCollector(BaseNetworkHealthCollector):
                     NetworkHealthMetricName.MR_MESH_USAGE_PERCENT.value,
                     ttl_seconds=ttl_seconds,
                 )
+
+    @staticmethod
+    def _classify_fetch_error(error: Exception) -> tuple[bool, bool, bool]:
+        """Classify a mesh fetch exception as ``(is_400, is_404, is_rate_limit)``.
+
+        Prefers a structured HTTP status code (``error.status`` on
+        ``meraki.APIError`` or ``error.response.status_code``) so response body
+        text containing ``404`` cannot misclassify a non-404 error as a
+        no-repeaters 404. Falls back to bounded token matching only when no
+        structured status code is present.
+        """
+        status_code = getattr(error, "status", None)
+        if status_code is None:
+            response = getattr(error, "response", None)
+            status_code = getattr(response, "status_code", None)
+        if isinstance(status_code, int):
+            return (
+                status_code == 400,
+                status_code == 404,
+                status_code == 429,
+            )
+
+        error_str = str(error)
+        error_lower = error_str.lower()
+        is_400 = re.search(r"\b400\b", error_str) is not None or "bad request" in error_lower
+        is_404 = not is_400 and re.search(r"\b404\b", error_str) is not None
+        is_rate_limit = re.search(r"\b429\b", error_str) is not None or "rate limit" in error_lower
+        return (is_400, is_404, is_rate_limit)
 
     @staticmethod
     def _parse_float(raw: Any) -> float | None:

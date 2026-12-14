@@ -326,6 +326,93 @@ class TestMeshCollector:
 
         assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 2
 
+    async def test_http_400_containing_404_in_message_is_not_cached(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+    ) -> None:
+        """A structured HTTP 400 whose body mentions 404 must be retried, not cached."""
+
+        class SyntheticAPIError(Exception):
+            def __init__(self, status: int, message: str) -> None:
+                super().__init__(message)
+                self.status = status
+
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=SyntheticAPIError(
+                400, "400 Bad Request: upstream returned code 404 for parameter"
+            )
+        )
+
+        await collector.collect(network)
+        await collector.collect(network)
+
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 2
+        assert network["id"] not in collector._no_repeaters_at
+
+    async def test_http_500_containing_404_in_message_propagates_and_is_not_cached(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+    ) -> None:
+        """A structured HTTP 500 mentioning 404 in its body must propagate, not be cached."""
+
+        class SyntheticAPIError(Exception):
+            def __init__(self, status: int, message: str) -> None:
+                super().__init__(message)
+                self.status = status
+
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=SyntheticAPIError(500, "500 Internal Server Error: shard 404 unavailable")
+        )
+
+        with pytest.raises(SyntheticAPIError, match="shard 404"):
+            await collector.collect(network)
+
+        assert network["id"] not in collector._no_repeaters_at
+
+    async def test_structured_http_404_is_cached(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+    ) -> None:
+        """A structured HTTP 404 is cached as no repeaters."""
+
+        class SyntheticAPIError(Exception):
+            def __init__(self, status: int, message: str) -> None:
+                super().__init__(message)
+                self.status = status
+
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=SyntheticAPIError(404, "No MR repeaters found on this network")
+        )
+
+        await collector.collect(network)
+        await collector.collect(network)
+
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 1
+        assert network["id"] in collector._no_repeaters_at
+
+    async def test_unstructured_400_mentioning_404_is_not_cached(
+        self,
+        collector: MeshCollector,
+        mock_api: MagicMock,
+        network: dict,
+    ) -> None:
+        """A plain 400 exception mentioning 404 in its message is still retried."""
+        mock_api.wireless.getNetworkWirelessMeshStatuses = MagicMock(
+            side_effect=Exception("400 Bad Request: entity 404 invalid")
+        )
+
+        await collector.collect(network)
+        await collector.collect(network)
+
+        assert mock_api.wireless.getNetworkWirelessMeshStatuses.call_count == 2
+        assert network["id"] not in collector._no_repeaters_at
+
     async def test_generic_error_handled_gracefully(
         self,
         collector: MeshCollector,
