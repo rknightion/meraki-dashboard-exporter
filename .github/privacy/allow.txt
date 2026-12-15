@@ -1,0 +1,2 @@
+# Cisco's documented placeholder Meraki network id, used in examples across its public API spec.
+L_123456789012345678
