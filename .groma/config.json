@@ -2,7 +2,7 @@
   "scanners": [
     {
       "id": "python",
-      "source": "@groma/scanner-python@0.2.3",
+      "source": "@groma/scanner-python@0.2.4",
       "include": [
         "src/**/*.py",
         "pyproject.toml"
