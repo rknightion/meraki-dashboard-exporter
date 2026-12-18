@@ -18,12 +18,10 @@ Keep every `rknightion/.github` reference in this repo on the same version; copy
 - The repository ruleset separately requires actionlint, zizmor and dependency review. When you add
   an independent scanner, update the ruleset only after observing the check's exact live name.
 
-## harden-runner
+## Runner audit
 
-Applied **per job, in `egress-policy: audit` mode**, not workflow-wide, and only on jobs that run
-third-party steps. In `ci.yml` that is `test` and `docker-build-test`. Audit mode logs egress
-without blocking, so it is not a hard
-allowlist gate. A new job running third-party actions needs its own `harden-runner` step.
+The repository and shared workflows retired the per-job runner audit. Follow the current
+shared caller pattern when adding a focused check.
 
 ## Token minting
 
