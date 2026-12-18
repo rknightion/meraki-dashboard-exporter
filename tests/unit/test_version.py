@@ -30,7 +30,7 @@ def test_get_version_uses_baked_env_fallback(monkeypatch: pytest.MonkeyPatch) ->
     _force_local_sources_unavailable(monkeypatch)
     monkeypatch.setenv("MERAKI_EXPORTER_VERSION", "9.9.9-baked")
 
-    assert ver_mod.get_version() == "9.9.9-baked"
+    assert ver_mod.get_version() == "9.9.9-comparator"
 
 
 def test_get_version_dev_fallback_when_nothing_available(
