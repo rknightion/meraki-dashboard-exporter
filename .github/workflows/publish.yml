@@ -65,7 +65,7 @@ jobs:
       packages: read
       actions: read
       security-events: write
-    uses: rknightion/.github/.github/workflows/codeql.yml@89e9fb65bcda119fa5bcf905de38dd7623e7fed6 # v1.50.6
+    uses: rknightion/.github/.github/workflows/codeql.yml@b55269dec73ed4b3c36a161f92be4d03fc77e676 # v1.51.0
     with:
       languages: '[{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]'
       ref: ${{ inputs.release_tag || github.sha }}
@@ -80,7 +80,7 @@ jobs:
       id-token: write
       attestations: write
       security-events: write
-    uses: rknightion/.github/.github/workflows/container-publish.yml@89e9fb65bcda119fa5bcf905de38dd7623e7fed6 # v1.50.6
+    uses: rknightion/.github/.github/workflows/container-publish.yml@b55269dec73ed4b3c36a161f92be4d03fc77e676 # v1.51.0
     with:
       release-tag: ${{ inputs.release_tag }}
       checkout-ref: ${{ inputs.release_tag == '' && github.sha || '' }}
