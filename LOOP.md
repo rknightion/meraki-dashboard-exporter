@@ -13,6 +13,15 @@ value in any issue, pull request or tracked file. Run `just` with stdin from `/d
 
 The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (maintainers only).
 
+## Focused red proof
+
+Dispatch the pushed comparator and fix SHAs in parallel with the same selector. Check that the
+selected test fails as expected on the comparator and passes on the fix. Required PR checks still apply.
+
+```sh
+gh workflow run red-proof.yml --repo rknightion/meraki-dashboard-exporter -f ref="$sha" -f package=tests/unit/test_version.py -f run_pattern='test_get_version_uses_baked_env_fallback'
+```
+
 ## Queue
 
 - A queue row names the issue as `#N`. A legacy board id (`MDE-0001`) resolves with `just issue <ID>`;

@@ -1,0 +1,31 @@
+name: Focused red proof
+run-name: 'Focused test of ${{ inputs.package }} at ${{ inputs.ref }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit SHA to test
+        required: true
+        type: string
+      package:
+        description: Test file or directory relative to the repository root
+        required: true
+        type: string
+      run_pattern:
+        description: pytest selection expression (-k)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  red-proof:
+    permissions:
+      contents: read
+    uses: rknightion/.github/.github/workflows/red-proof.yml@89e9fb65bcda119fa5bcf905de38dd7623e7fed6 # v1.50.6
+    with:
+      runtime: pytest
+      ref: ${{ inputs.ref }}
+      package: ${{ inputs.package }}
+      run_pattern: ${{ inputs.run_pattern }}
