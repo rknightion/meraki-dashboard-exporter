@@ -10,6 +10,21 @@
           "type": "generic",
           "path": "charts/meraki-dashboard-exporter/Chart.yaml",
           "glob": false
+        },
+        {
+          "type": "generic",
+          "path": "README.md",
+          "glob": false
+        },
+        {
+          "type": "generic",
+          "path": "docs/deployment-operations.md",
+          "glob": false
+        },
+        {
+          "type": "generic",
+          "path": "docs/development/release-process.md",
+          "glob": false
         }
       ]
     }

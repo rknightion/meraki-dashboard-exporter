@@ -25,7 +25,7 @@ helm install meraki-dashboard-exporter \
   --set meraki.apiKey=your_api_key_here
 ```
 
-Chart versions track exporter release versions (e.g. `0.31.0`); an edge chart tracking `main` is
+Chart versions track exporter release versions (e.g. `4.1.1`); an edge chart tracking `main` is <!-- x-release-please-version -->
 also published on every push, versioned `0.0.0-main.*`. The chart defaults to a hardened
 `securityContext` (non-root, read-only root filesystem) and fails render-time validation unless
 exactly one of `meraki.apiKey` / `meraki.existingSecret` is set — prefer `existingSecret` in
