@@ -8,7 +8,7 @@ image_name := "meraki-dashboard-exporter"
 registry := "ghcr.io/rknightion"
 py_version := "3.15"
 # renovate: datasource=npm depName=groma.md
-groma_version := "0.8.0"
+groma_version := "1.0.0"
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
 # Every path a scripts/generate_*.py writes. `gen-check` diffs exactly these.

@@ -1,51 +1,62 @@
-# Meraki Dashboard Exporter
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Frknightion%2Fmeraki-dashboard-exporter.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Frknightion%2Fmeraki-dashboard-exporter?ref=badge_shield)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/meraki-dashboard-exporter/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/meraki-dashboard-exporter)
+# Meraki Dashboard Exporter - Prometheus exporter for Cisco Meraki
 
-Prometheus exporter and OpenTelemetry collector for the Cisco Meraki Dashboard API. Scrapes
-device, network and MT sensor metrics into a `/metrics` endpoint and pushes native OTLP metrics.
+[![Docs](https://img.shields.io/badge/docs-m7kni.io-003f40)](https://m7kni.io/meraki-dashboard-exporter/)
+[![Release](https://img.shields.io/github/v/release/rknightion/meraki-dashboard-exporter)](https://github.com/rknightion/meraki-dashboard-exporter/releases)
+[![CI](https://github.com/rknightion/meraki-dashboard-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/rknightion/meraki-dashboard-exporter/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/rknightion/meraki-dashboard-exporter)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/meraki-dashboard-exporter/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/meraki-dashboard-exporter)
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Frknightion%2Fmeraki-dashboard-exporter.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Frknightion%2Fmeraki-dashboard-exporter?ref=badge_shield)
+
+Prometheus exporter for the Cisco Meraki Dashboard API. Collects organisation, network health,
+alert, and device metrics (MR, MS, MT, MX, MG, MV, plus opt-in Meraki Insight) behind an adaptive,
+rate-limit-aware scheduler, serves canonical `/metrics` with built-in `/status` and `/cardinality`
+UIs, and supports opt-in OpenTelemetry tracing, structured per-entity data logs, and OTLP metrics
+export. Ships as a container image and OCI Helm chart with six Grafana dashboards and starter
+alert rules (no PyPI package; Meraki Systems Manager is an explicit non-goal).
+
+Read the full documentation at [m7kni.io/meraki-dashboard-exporter](https://m7kni.io/meraki-dashboard-exporter/),
+compare design trade-offs in [Why this exporter](docs/comparison.md), and check per-device
+verification status in the [Support matrix](docs/support-matrix.md).
 
 > [!WARNING]
 > I no longer have access to a Meraki network with anything other than MT, MR & MS devices. Changes affecting other device types (MX, MG, MV) are best-effort and driven from publicly available API documentation and SDK references rather than tested against live hardware.
 > If you are willing to work with myself to boost support for other device types or add coverage please reach out! See the [Support Matrix](docs/support-matrix.md) for exactly what is collected per product line.
 
-A Prometheus exporter for Cisco Meraki Dashboard API metrics with OpenTelemetry tracing support.
+## Architecture
 
-## Features
+```mermaid
+flowchart LR
+  meraki["Cisco Meraki Dashboard API"] --> facade["Rate-limited API facade and adaptive scheduler"]
+  facade --> inv["Shared inventory cache and NetworkFilter"]
+  inv --> collectors["Collectors (Org, MR, MS, MT, MX, MG, MV, Health, Alerts)"]
+  webhooks["Meraki alert webhooks (device-down)"] --> registry["Prometheus registry and metric expiration"]
+  collectors --> registry
+  registry --> scrape["/metrics, /health, /ready, /status, /cardinality"]
+  registry -.->|"opt-in OTLP bridge"| otlp["OTLP metrics, traces and data logs"]
+  scrape --> prom["Prometheus, Grafana Alloy and Grafana dashboards"]
+  otlp -.-> otel["OpenTelemetry Collector or Grafana Cloud"]
+```
 
-### Core Capabilities
-- **Complete device coverage**: Collects metrics from all Meraki device types (MS, MR, MV, MT, MX, MG)
-- **Organization-level metrics**: API usage, licenses, device counts, network health alerts
-- **Device-specific metrics**: Status, performance, sensor readings, port statistics
-- **Webhook receiver**: Real-time event processing from Meraki Dashboard alerts
-- **Client tracking**: Optional DNS-enhanced client identification and monitoring (disabled by default)
-- **Network filtering**: Restrict scraping to specific networks by name glob, ID, or tag (inactive by default)
-- **Status dashboard**: Built-in `/status` health UI alongside `/cardinality` UI and `/api/metrics/cardinality` JSON API
+## Quick start
 
-### Performance & Reliability
-- **High-performance collection**: Parallel organization processing with bounded concurrency
-- **Shared inventory caching**: Reduces duplicate org/network/device lookups with fixed cache TTLs per kind of data
-- **Automatic metric expiration**: Prevents stale metrics for offline/removed devices
-- **Retry-aware API client**: Exponential backoff on rate limits with per-endpoint latency metrics
+Distribution is container image (`ghcr.io/rknightion/meraki-dashboard-exporter`) and OCI Helm
+chart only - there is no `pip install` package. A read-only Meraki Dashboard API key is sufficient.
 
-### Observability
-- **Prometheus metrics**: `/metrics` endpoint for scraping
-- **Distributed tracing**: Full request tracing with OpenTelemetry instrumentation
-- **Structured logging**: JSON output by default (`MERAKI_EXPORTER_LOGGING__LOG_FORMAT=logfmt` for logfmt), with trace correlation and contextual information
-- **Cardinality monitoring**: Built-in tracking and warning metrics for metric growth
-- **Health monitoring**: `/health` and `/ready` probes plus a `/status` HTML dashboard summarising collector success rates, failure streaks, and last success timestamps
+### Docker
 
-### Deployment
-- Docker support with health checks and multi-stage builds
-- Adaptive, budget-aware collection scheduling (per-endpoint-group solved intervals, no fixed tiers)
-- Environment-based configuration with validation
-- Regional API endpoint support
+```bash
+docker run -d \
+  -e MERAKI_EXPORTER_MERAKI__API_KEY=your_api_key_here \
+  -p 9099:9099 \
+  ghcr.io/rknightion/meraki-dashboard-exporter:latest
+```
 
-## Quick Start
+Metrics are served at `http://localhost:9099/metrics` and collector health at
+`http://localhost:9099/status`.
 
-### Using Docker (Recommended)
+### Docker Compose
 
-1. Copy `.env.example` to `.env` and add your Meraki API key:
+1. Copy `.env.example` to `.env` and set your Meraki API key:
    ```bash
    cp .env.example .env
    # Edit .env and set: MERAKI_EXPORTER_MERAKI__API_KEY=your_api_key_here
@@ -56,17 +67,34 @@ A Prometheus exporter for Cisco Meraki Dashboard API metrics with OpenTelemetry 
    docker compose up -d
    ```
 
-3. Access metrics at http://localhost:9099/metrics
+3. Access metrics at `http://localhost:9099/metrics`.
 
-### Building from Source
+### Helm (Kubernetes)
 
-If you need to build the Docker image from source:
+A Helm chart is published to the GHCR OCI registry alongside every release, from
+[`charts/meraki-dashboard-exporter`](charts/meraki-dashboard-exporter):
 
 ```bash
-# Build the image
+helm install meraki-dashboard-exporter \
+  oci://ghcr.io/rknightion/charts/meraki-dashboard-exporter \
+  --version <exporter-version> \
+  --set meraki.apiKey=your_api_key_here
+```
+
+Replace `<exporter-version>` with a [released version](https://github.com/rknightion/meraki-dashboard-exporter/releases)
+(chart versions track exporter releases, e.g. `4.1.1`), or use an `existingSecret` instead of <!-- x-release-please-version -->
+`meraki.apiKey` for production. See
+[`values.yaml`](charts/meraki-dashboard-exporter/values.yaml) for all configurable settings and
+[the chart's `AGENTS.md`](charts/meraki-dashboard-exporter/AGENTS.md) for implementation notes. An
+edge chart tracking `main` is also published on every push, versioned `0.0.0-main.*`.
+
+### Building from source
+
+If you need to build the Docker image locally:
+
+```bash
 docker build -t meraki-dashboard-exporter .
 
-# Run the container
 docker run -d \
   -e MERAKI_EXPORTER_MERAKI__API_KEY=your_api_key_here \
   -p 9099:9099 \
@@ -85,71 +113,70 @@ docker run -d \
 > collector has completed a successful run within the staleness threshold, so a
 > wedged exporter is restarted rather than left serving stale metrics.
 
-### Using Helm (Kubernetes)
+## Capabilities
 
-A Helm chart is published to the GHCR OCI registry alongside every release, from
-[`charts/meraki-dashboard-exporter`](charts/meraki-dashboard-exporter):
+| Area | What it provides | Reference |
+| --- | --- | --- |
+| Device and org coverage | Live-verified MR, MS and MT metrics; spec-verified MX, MG, MV, Catalyst and opt-in Meraki Insight; org API usage, licences and alerts. Systems Manager (SM) is excluded by design. | [Support matrix](docs/support-matrix.md) |
+| Adaptive rate-limit scheduling | Per-endpoint-group polling intervals solved from org size and API budget with AIMD feedback, bounded fan-out concurrency and shared `OrganizationInventory` caching. | [Scheduler architecture](docs/observability/scheduler.md) |
+| Network filtering | Single-choke-point include/exclude scoping by network name glob, ID or tag, enforced across every collector. | [Network filter](#network-filter) |
+| Lifecycle and cardinality | Automatic metric expiration for offline or removed devices, plus `/cardinality` HTML and `/api/metrics/cardinality` JSON views. | [HTTP endpoints](https://m7kni.io/meraki-dashboard-exporter/reference/endpoints/) |
+| Self-observability | `/health` (dead-man switch), `/ready`, `/status` HTML dashboard, structured JSON/logfmt logs with trace correlation and per-endpoint latency metrics. | [Deployment and operations](docs/deployment-operations.md) |
+| OpenTelemetry | Optional OTLP traces, structured per-entity data logs (avoiding unbounded Prometheus labels) and an opt-in OTLP metrics push bridge. | [OpenTelemetry](docs/observability/otel.md) |
+| Alert webhooks | `POST /api/webhooks/meraki` receiver that fast-flips `meraki_device_up=0` on `stopped_reporting` ahead of the next poll. | [Data freshness](docs/data-freshness.md) |
+| Stability contract | Published Stable vs Experimental metric tiers and a deprecation window for post-1.0 renames. | [Stability policy](docs/stability.md) |
 
-```bash
-helm install meraki-dashboard-exporter \
-  oci://ghcr.io/rknightion/charts/meraki-dashboard-exporter \
-  --version <exporter-version> \
-  --set meraki.apiKey=your_api_key_here
-```
+## Grafana dashboards and alerting
 
-Replace `<exporter-version>` with a [released version](https://github.com/rknightion/meraki-dashboard-exporter/releases)
-(chart versions track exporter releases, e.g. `0.31.0`), or use an `existingSecret` instead of
-`meraki.apiKey` for production. See
-[`values.yaml`](charts/meraki-dashboard-exporter/values.yaml) for all configurable settings and
-[the chart's `AGENTS.md`](charts/meraki-dashboard-exporter/AGENTS.md) for implementation notes. An
-edge chart tracking `main` is also published on every push, versioned `0.0.0-main.*`.
+Six pre-built, tabbed Grafana v2 dashboards ship in [`grafana/dashboards/`](grafana/dashboards):
 
-## OpenTelemetry Tracing
+- `meraki-organization.json` - organisation rollup, API usage, licences and alerts
+- `meraki-devices.json` - device metrics with per-family tabs (MR, MS, MX, MT, MV)
+- `meraki-network-health.json` - connection stats, RF, data rates, SSID performance and Bluetooth
+- `meraki-clients.json` - client counts, usage and DNS resolution health
+- `meraki-client-telemetry.json` - per-client OTLP data-log telemetry (signal quality, packet loss, webhook delivery)
+- `self-observability.json` - collector health, adaptive scheduler, API rate limiting, traces and logs
 
-The exporter provides OpenTelemetry tracing when enabled:
+Starter alert rules (~15 rules covering device down, 429 rate-limit storms, collector failures,
+cardinality shedding, sensor alerts, licence expiry and `meraki_org_has_beta_api`) ship in two
+formats:
 
-**Tracing**: Distributed tracing for all operations
-- Every Meraki API call is traced with timing and metadata
-- Automatic instrumentation of HTTP, threading, and logging
-- Configurable sampling rates for production use
-- Correlation with logs via trace IDs
+- **Prometheus Operator:** [`examples/prometheus-rules.yaml`](examples/prometheus-rules.yaml), or set `prometheusRule.enabled=true` in the Helm chart
+- **Grafana Cloud / Mimir ruler:** [`grafana/alerts/alerting-rules.yaml`](grafana/alerts/alerting-rules.yaml) and [`grafana/alerts/recording-rules.yaml`](grafana/alerts/recording-rules.yaml)
 
-**Logs**: Structured logging with trace correlation
-- Automatic trace context injection (trace_id, span_id)
-- All logs include trace context when within a span
-- Structured log fields preserved for easy parsing
-- Compatible with log aggregation systems
+See [Integration and dashboards](docs/integration-dashboards.md) for Prometheus and Grafana Alloy
+scrape examples.
 
-**Benefits**:
-- Prometheus metrics with traces and logs for correlation
-- Debug slow API calls and identify bottlenecks
-- Track request flow across the entire system
-- Compatible with Jaeger, Tempo, Datadog, New Relic, etc.
+## OpenTelemetry
+
+Prometheus `/metrics` is the canonical, default metrics surface. OpenTelemetry adds three
+independent, opt-in planes:
+
+- **Traces** - self-observability spans for collection cycles and Meraki API calls, correlated with structured logs via `trace_id` and `span_id`.
+- **Structured data logs** (`MERAKI_EXPORTER_OTEL__LOGS__ENABLED=true`) - OTLP log channel for high-cardinality per-entity telemetry (such as per-client wireless packet loss) that should not become labelled Prometheus series.
+- **OTLP metrics bridge** (`MERAKI_EXPORTER_OTEL__METRICS__ENABLED=true`) - periodic push of the Prometheus registry to an OTLP metrics endpoint for push-based pipelines without altering `/metrics`.
 
 ### Enabling OpenTelemetry
 
-Set these environment variables:
-
 ```bash
-# Enable OTEL tracing
+# Enable OTel tracing
 export MERAKI_EXPORTER_OTEL__ENABLED=true
-
-# Set the OTEL collector endpoint
 export MERAKI_EXPORTER_OTEL__ENDPOINT=http://localhost:4317
 
-# Optional: Add resource attributes
+# Optional: resource attributes and sampling rate (default: 0.1 = 10%)
 export MERAKI_EXPORTER_OTEL__RESOURCE_ATTRIBUTES='{"environment":"production","region":"us-east"}'
-
-# Optional: Configure trace sampling rate (default: 0.1 = 10%)
 export MERAKI_EXPORTER_OTEL__SAMPLING_RATE=0.1
+
+# Optional: push the Prometheus registry over OTLP metrics
+export MERAKI_EXPORTER_OTEL__METRICS__ENABLED=true
 ```
 
-### Docker Compose Example
+### Docker Compose example
 
 ```yaml
 services:
   meraki-exporter:
-    image: meraki-dashboard-exporter
+    image: ghcr.io/rknightion/meraki-dashboard-exporter:latest
     environment:
       - MERAKI_EXPORTER_MERAKI__API_KEY=${MERAKI_EXPORTER_MERAKI__API_KEY}
       - MERAKI_EXPORTER_OTEL__ENABLED=true
@@ -166,9 +193,11 @@ services:
       - "4317:4317"  # OTLP gRPC receiver
 ```
 
-See [docs/observability/otel.md](docs/observability/otel.md) for detailed OpenTelemetry configuration and [docs/observability/tracing.md](docs/observability/tracing.md) for distributed tracing documentation.
+See [docs/observability/otel.md](docs/observability/otel.md) for full OTLP, TLS/mTLS, data-log
+and bridge configuration, and [docs/observability/tracing.md](docs/observability/tracing.md) for
+tracing details.
 
-## Webhook Support
+## Webhook support
 
 The exporter can receive webhook events from Meraki Dashboard. Webhooks accelerate **device-down**
 detection only: a `stopped_reporting` event fast-flips `meraki_device_up=0` ahead of the
@@ -177,7 +206,7 @@ solved cadence (~120s by default); there is no whole-device "back online" webhoo
 a fast recovery path. See [docs/data-freshness.md](docs/data-freshness.md) for the full staleness
 picture and recommended alert `for:` durations.
 
-### Enabling Webhooks
+### Enabling webhooks
 
 ```bash
 # Enable webhook receiver
@@ -200,7 +229,7 @@ export MERAKI_EXPORTER_WEBHOOKS__MAX_PAYLOAD_SIZE=1048576
 3. Set the shared secret to match your configuration
 4. Select which alert types to send
 
-### Webhook Metrics
+### Webhook metrics
 
 - `meraki_webhook_events_received_total`: Total webhook events received by org and alert type
 - `meraki_webhook_events_processed_total`: Successfully processed webhook events
@@ -210,9 +239,11 @@ export MERAKI_EXPORTER_WEBHOOKS__MAX_PAYLOAD_SIZE=1048576
 
 ## Configuration
 
-All configuration is done via environment variables. See `.env.example` for all available options.
+All configuration is done via environment variables. See the generated
+[Configuration reference](https://m7kni.io/meraki-dashboard-exporter/config/) and `.env.example`
+for every available setting.
 
-### Key Settings
+### Key settings
 
 #### Required
 - `MERAKI_EXPORTER_MERAKI__API_KEY`: Your Meraki Dashboard API key
@@ -222,7 +253,8 @@ All configuration is done via environment variables. See `.env.example` for all 
   the only visible org, but fails fast when the API key can see multiple orgs; deploy one instance
   per org. See the [sharding recipe](docs/scaling-guide.md#scaling-out-ha).
 - `MERAKI_EXPORTER_LOGGING__LEVEL`: Logging level (default: INFO)
-- `MERAKI_EXPORTER_MERAKI__API_BASE_URL`: API base URL for regional endpoints (default: https://api.meraki.com/api/v1)
+- `MERAKI_EXPORTER_LOGGING__LOG_FORMAT`: Log format - `json` (default) or `logfmt`
+- `MERAKI_EXPORTER_MERAKI__API_BASE_URL`: API base URL for regional endpoints (default: `https://api.meraki.com/api/v1`)
 - `MERAKI_EXPORTER_API__TIMEOUT`: API request timeout in seconds (default: 30)
 - `MERAKI_EXPORTER_API__MAX_RETRIES`: Maximum API request retries (default: 3)
 - `MERAKI_EXPORTER_API__CONCURRENCY_LIMIT`: Max in-flight sub-requests within one collector's fan-out (default: 5)
@@ -232,13 +264,13 @@ All configuration is done via environment variables. See `.env.example` for all 
 - `MERAKI_EXPORTER_CLIENTS__ENABLED`: Enable client collector and DNS resolution (default: false)
 - `MERAKI_EXPORTER_WEBHOOKS__ENABLED`: Enable Meraki webhook receiver (default: false)
 - `MERAKI_EXPORTER_SERVER__API_TOKEN`: Bearer token that enables the two state-changing control POSTs (`/api/collectors/trigger`, `/api/clients/clear-dns-cache`). When unset (default), those POSTs fail closed with HTTP 401 and their UI controls are disabled. When configured, the controls are API-only and hidden from the browser. The sensitive GET UIs remain open by default; bind the exporter to a trusted network or disable them. See [security.md](docs/security.md#endpoint-authentication).
-- Beta / early-access API: the exporter never calls Meraki's beta endpoints and has no opt-in flag (they are unversioned and would undermine the v1 stability promise). It instead surfaces the risk — `meraki_org_has_beta_api` (`1`/`0` per org) plus a WARN log fire when an org is on the beta Dashboard spec, which can silently break assumed-stable collection. Alert on `meraki_org_has_beta_api == 1`. See [security.md](docs/security.md#beta--early-access-api-surface).
+- Beta / early-access API: the exporter never calls Meraki's beta endpoints and has no opt-in flag (they are unversioned and would undermine the v1 stability promise). It instead surfaces the risk - `meraki_org_has_beta_api` (`1`/`0` per org) plus a WARN log fire when an org is on the beta Dashboard spec, which can silently break assumed-stable collection. Alert on `meraki_org_has_beta_api == 1`. See [security.md](docs/security.md#beta--early-access-api-surface).
 
-### Adaptive Scheduler
+### Adaptive scheduler
 
 There is no fixed FAST/MEDIUM/SLOW tier system. Every API fetch is grouped into an endpoint
 group with its own volatility floor, and an adaptive, budget-aware scheduler solves each
-group's actual polling interval from organization size and the configured API budget,
+group's actual polling interval from organisation size and the configured API budget,
 automatically stretching lower-priority groups when demand would exceed it. See
 [Scheduler Architecture](docs/observability/scheduler.md) for the full mechanism.
 
@@ -251,7 +283,7 @@ automatically stretching lower-priority groups when demand would exceed it. See
 - `MERAKI_EXPORTER_SCHEDULER__GROUP_INTERVAL_OVERRIDES`: Per-group interval pins as a JSON object, e.g. `{"nh_connection_stats": 900}`
 - `MERAKI_EXPORTER_COLLECTORS__MAX_CONCURRENT_COLLECTORS`: Configured ceiling on collectors running concurrently (default: 5). The effective limit is `min(this, max(1, API__EXECUTOR_WORKERS // API__CONCURRENCY_LIMIT))`, which is 2 with shipped defaults
 
-### Network Filter
+### Network filter
 
 Restrict the exporter to a subset of networks. All fields are optional comma-separated lists; if every field is empty, every network in every configured organisation is scraped (the default).
 
@@ -273,11 +305,11 @@ MERAKI_EXPORTER_NETWORK_FILTER__EXCLUDE_TAGS=lab
 
 **Semantics.** If any `INCLUDE_*` field is set, a network must match at least one include rule (across name OR id OR tag) to be considered. Then any matching `EXCLUDE_*` rule drops it. Empty resolution at startup fails fast.
 
-**Devices** in excluded networks are not scraped either. **Organization-level** metrics (license counts, API usage) are unaffected.
+**Devices** in excluded networks are not scraped either. **Organization-level** metrics (licence counts, API usage) are unaffected.
 
 **Observability.** Live filter state is published as `meraki_network_filter_match{org_id,network_id}` (value 1 if included, 0 if excluded), `meraki_network_filter_resolved{org_id}`, and `meraki_network_filter_networks{org_id}` (networks discovered before filtering) so dashboards and alerts can verify filter scope.
 
-### Regional API Endpoints
+### Regional API endpoints
 
 For users in specific regions, use the appropriate API base URL:
 
@@ -292,7 +324,7 @@ Example:
 export MERAKI_EXPORTER_MERAKI__API_BASE_URL="https://api.meraki.ca/api/v1"  # For Canada region
 ```
 
-## HTTP Endpoints
+## HTTP endpoints
 
 The exporter exposes `/metrics`, health/readiness probes (`/health`, `/ready`), a
 `/status` dashboard, the client and cardinality UIs, and a few control/webhook
@@ -302,9 +334,9 @@ kept in sync via `uv run --locked python scripts/generate_endpoints_docs.py`.
 
 ## Metrics
 
-- **Organization & license metrics**: API usage, device/network counts, licenses, configuration, and alerts
+- **Organisation and licence metrics**: API usage, device/network counts, licences, configuration, and alerts
 - **Device metrics**: Availability, status info, switch port health (including per-second error rates), AP performance, camera/sensor readings, and gateway connectivity
-- **Network health metrics**: RF/channel utilization, connection stats, Bluetooth sightings, and data rates
+- **Network health metrics**: RF/channel utilisation, connection stats, Bluetooth sightings, and data rates
 - **Client metrics (optional)**: Per-client status and usage when `MERAKI_EXPORTER_CLIENTS__ENABLED=true`
 - **Webhook metrics (optional)**: Event counts, validation failures, and processing duration for `POST /api/webhooks/meraki`
 - **Infrastructure metrics**: Collector duration/error counts, parallel collection activity, API latency/counters, inventory cache hits/misses/size, and metric expiration tracking
@@ -316,12 +348,12 @@ Metric-name, label, and unit compatibility is governed by the [Metric Stability 
 
 ## Performance
 
-- **Bounded concurrency**: ManagedTaskGroup keeps each collector's fan-out within `MERAKI_EXPORTER_API__CONCURRENCY_LIMIT`; `MERAKI_EXPORTER_COLLECTORS__MAX_CONCURRENT_COLLECTORS` separately bounds how many collectors' own loops run concurrently
-- **Adaptive scheduling**: each collector runs its own group-clocked loop; the scheduler solves per-endpoint-group intervals from data volatility floors (~60s/300s/900s+ typical) and the API budget, stretching lower-priority groups automatically under pressure — see [docs/observability/scheduler.md](docs/observability/scheduler.md)
-- **Inventory-routed lookups**: Collectors fetch network/device data through the shared `OrganizationInventory` cache to suppress duplicate API calls
-- **Batch controls**: Tunable batch sizes and delays (`MERAKI_EXPORTER_API__*BATCH_SIZE`, `MERAKI_EXPORTER_API__BATCH_DELAY`)
-- **Adaptive smoothing**: Per-collector batch smoothing spreads work across the interval, capped at 30% of `MERAKI_EXPORTER_COLLECTORS__COLLECTOR_TIMEOUT` so a single collector cannot starve the run budget
-- **Metric lifecycle**: Automatic expiration cleans up stale series when devices disappear or go offline
+- **Bounded concurrency**: `ManagedTaskGroup` keeps each collector's fan-out within `MERAKI_EXPORTER_API__CONCURRENCY_LIMIT`; `MERAKI_EXPORTER_COLLECTORS__MAX_CONCURRENT_COLLECTORS` separately bounds how many collectors' own loops run concurrently
+- **Adaptive scheduling**: each collector runs its own group-clocked loop; the scheduler solves per-endpoint-group intervals from data volatility floors (~60s/300s/900s+ typical) and the API budget, stretching lower-priority groups automatically under pressure - see [docs/observability/scheduler.md](docs/observability/scheduler.md)
+- **Inventory-routed lookups**: collectors fetch network/device data through the shared `OrganizationInventory` cache to suppress duplicate API calls
+- **Batch controls**: tunable batch sizes and delays (`MERAKI_EXPORTER_API__*BATCH_SIZE`, `MERAKI_EXPORTER_API__BATCH_DELAY`)
+- **Adaptive smoothing**: per-collector batch smoothing spreads work across the interval, capped at 30% of `MERAKI_EXPORTER_COLLECTORS__COLLECTOR_TIMEOUT` so a single collector cannot starve the run budget
+- **Metric lifecycle**: automatic expiration cleans up stale series when devices disappear or go offline
 
 ## Development
 
@@ -336,6 +368,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
-
-
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Frknightion%2Fmeraki-dashboard-exporter.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Frknightion%2Fmeraki-dashboard-exporter?ref=badge_large)

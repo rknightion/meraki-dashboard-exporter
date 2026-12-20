@@ -13,13 +13,17 @@ value in any issue, pull request or tracked file. Run `just` with stdin from `/d
 
 The tracker working model is `~/repos/agent-docs/docs/github-tracker.md` (maintainers only).
 
+## Focused red proof
+
+Dispatch the pushed comparator and fix SHAs in parallel with the same selector. Check that the
+selected test fails as expected on the comparator and passes on the fix. Required PR checks still apply.
+
+```sh
+gh workflow run red-proof.yml --repo rknightion/meraki-dashboard-exporter -f ref="$sha" -f package=tests/unit/test_version.py -f run_pattern='test_get_version_uses_baked_env_fallback'
+```
+
 ## Queue
 
-- The queue is open issues labelled `ready` (`gh issue list --state open --label ready`).
-- A charter selects among ready issues by kind, area, repo-local labels and priority (`p1` to `p3`).
-  Never queue a `needs-owner` or `needs-triage` issue.
-- Only the root writes issues and labels, using `gh`. A lane returns the status and
-  the AC ticks it wants.
 - A queue row names the issue as `#N`. A legacy board id (`MDE-0001`) resolves with `just issue <ID>`;
   `.github/tracker/id-map.json` is the map.
 - An issue filed from outside enters the queue only through triage; the Renovate dashboard is never
