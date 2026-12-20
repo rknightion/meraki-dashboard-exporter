@@ -1,0 +1,3 @@
+# Cisco's public Meraki API specification, vendored unchanged (just refresh-spec).
+# Its examples hold addresses and certificate headers. Other sweep rules still apply to it.
+email,address,public-pem spec/meraki-openapi.json.gz
