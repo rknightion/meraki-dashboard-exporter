@@ -840,8 +840,14 @@ class DeviceCollector(MetricCollector):
                 if a.get("serial") and a.get("status")
             }
 
-            # Fetch network information for adding network names to devices
-            networks = await self._fetch_networks_for_poe(org_id)
+            # Networks only add names here, so a failure must not cost the device
+            # state that has already been read.
+            networks: list[dict[str, Any]] = []
+            try:
+                networks = await self._fetch_networks_for_poe(org_id)
+            except Exception as exc:
+                logger.exception("Failed to fetch networks for device names", org_id=org_id)
+                self._track_error(categorize_error(exc))
             network_map = {n["id"]: n["name"] for n in networks}
 
             # Group devices by type for batch processing
