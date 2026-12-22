@@ -148,7 +148,7 @@ class ConfigCollector(MetricCollector):
         )
 
         # SAML/SSO posture (#301). getOrganizationSamlIdps is only called when
-        # SAML is enabled; both metrics report 0 when SAML is disabled/unavailable.
+        # SAML is enabled; both metrics report 0 when SAML is disabled.
         self._org_saml_enabled = self._create_gauge(
             OrgMetricName.ORG_SAML_ENABLED,
             "Whether SAML SSO is enabled for the organization (1=enabled, 0=disabled)",
@@ -531,10 +531,8 @@ class ConfigCollector(MetricCollector):
     async def _collect_saml(self, org_id: str, org_name: str) -> None:
         """Collect SAML/SSO posture metrics (#301).
 
-        ``getOrganizationSamlIdps`` is only called when SAML is enabled; when
-        SAML is disabled the endpoint typically 400/404s, so it is skipped. A
-        400/404 on the SAML settings endpoint itself is treated as "not
-        available" (emit 0/0) rather than a failure.
+        ``getOrganizationSamlIdps`` is only called when SAML is enabled. A failed
+        request publishes nothing, because 0 would read as "disabled".
 
         Parameters
         ----------
@@ -560,28 +558,16 @@ class ConfigCollector(MetricCollector):
 
             idp_count = 0
             if enabled:
-                # Only query IdPs when SAML is enabled; the endpoint may 400/404
-                # when SAML is off, which is a benign skip rather than a failure.
-                try:
-                    with LogContext(org_id=org_id, org_name=org_name):
-                        idps = await facade_for(self).call(
-                            "getOrganizationSamlIdps",
-                            self.api.organizations.getOrganizationSamlIdps,
-                            org_id,
-                        )
-                        idps = validate_response_format(
-                            idps, expected_type=list, operation="getOrganizationSamlIdps"
-                        )
-                    idp_count = len(idps)
-                except Exception as e:
-                    if "400" in str(e) or "404" in str(e):
-                        logger.debug(
-                            "SAML IdPs not available for organization",
-                            org_id=org_id,
-                            org_name=org_name,
-                        )
-                    else:
-                        raise
+                with LogContext(org_id=org_id, org_name=org_name):
+                    idps = await facade_for(self).call(
+                        "getOrganizationSamlIdps",
+                        self.api.organizations.getOrganizationSamlIdps,
+                        org_id,
+                    )
+                    idps = validate_response_format(
+                        idps, expected_type=list, operation="getOrganizationSamlIdps"
+                    )
+                idp_count = len(idps)
 
             self._org_saml_idps.labels(org_id).set(idp_count)
 
@@ -592,25 +578,13 @@ class ConfigCollector(MetricCollector):
                 idp_count=idp_count,
             )
 
-        except Exception as e:
-            err = str(e)
-            if "400" in err or "404" in err or "Bad Request" in err:
-                logger.debug(
-                    "SAML settings API not available",
-                    org_id=org_id,
-                    org_name=org_name,
-                    error=err,
-                )
-                # Emit explicit zeros when SAML is not available for this org.
-                self._org_saml_enabled.labels(org_id).set(0)
-                self._org_saml_idps.labels(org_id).set(0)
-            else:
-                logger.exception(
-                    "Failed to collect SAML posture metrics",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                raise
+        except Exception:
+            logger.exception(
+                "Failed to collect SAML posture metrics",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            raise
 
     @log_api_call("getOrganizationConfigurationChanges")
     async def _collect_configuration_changes(self, org_id: str, org_name: str) -> None:
@@ -684,23 +658,10 @@ class ConfigCollector(MetricCollector):
             else:
                 logger.error("_configuration_changes_total metric not initialized")
 
-        except Exception as e:
-            # Log at debug level if it's just not available (400/404 errors)
-            error_str = str(e)
-            if "400" in error_str or "404" in error_str or "Bad Request" in error_str:
-                logger.debug(
-                    "Configuration changes API not available",
-                    org_id=org_id,
-                    org_name=org_name,
-                    error=error_str,
-                )
-                # Set metric to 0 when API is not available
-                if self._configuration_changes_total:
-                    self._configuration_changes_total.labels(org_id).set(0)
-            else:
-                logger.exception(
-                    "Failed to collect configuration changes",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                raise
+        except Exception:
+            logger.exception(
+                "Failed to collect configuration changes",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            raise
