@@ -1,12 +1,52 @@
 // Keep wide diagnostic tables reachable from a keyboard, including after zoom.
+function stickyHeaderFor(box) {
+  return box.querySelector(":scope > .sticky-col > thead > tr > th:first-child");
+}
+
+function syncStickyColWidth(box) {
+  const sticky = stickyHeaderFor(box);
+  if (!sticky) return;
+  const width = sticky.offsetWidth;
+  if (width > 0) box.style.setProperty("--sticky-col-width", `${width + 1}px`);
+  else box.style.removeProperty("--sticky-col-width");
+}
+
 function updateTableFocus() {
   for (const box of document.querySelectorAll(".tbl-box")) {
     if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
     else box.removeAttribute("tabindex");
+    syncStickyColWidth(box);
   }
 }
+
+document.addEventListener("focusin", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const box = target.closest(".tbl-box");
+  if (!box || target === box) return;
+  const sticky = stickyHeaderFor(box);
+  if (!sticky || target === sticky || sticky.contains(target)) return;
+  const overlap = sticky.getBoundingClientRect().right - target.getBoundingClientRect().left;
+  if (overlap > 0) {
+    const scale = box.offsetWidth > 0 ? box.getBoundingClientRect().width / box.offsetWidth : 1;
+    box.scrollLeft -= Math.ceil(overlap / scale);
+  }
+});
+
+updateTableFocus();
 document.fonts.ready.then(updateTableFocus);
 window.addEventListener("resize", updateTableFocus);
+if (typeof ResizeObserver === "function") {
+  const stickyObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const box = entry.target.closest(".tbl-box");
+      if (box) syncStickyColWidth(box);
+    }
+  });
+  for (const sticky of document.querySelectorAll(".tbl-box > .sticky-col > thead > tr > th:first-child")) {
+    stickyObserver.observe(sticky);
+  }
+}
 
 document.querySelectorAll("table.data").forEach(function (table) {
   var tbody = table.tBodies[0]; if (!tbody) return; var original = Array.prototype.slice.call(tbody.rows);

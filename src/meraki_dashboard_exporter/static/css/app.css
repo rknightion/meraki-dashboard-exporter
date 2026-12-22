@@ -206,6 +206,7 @@ th[aria-sort="descending"]::after { content: " ↓"; }
 }
 .sticky-col th:first-child { min-width: 150px; background: var(--color-bg-hover); z-index: 3; }
 .sticky-col tr:hover td:first-child { background: var(--color-bg-hover); }
+.tbl-box:has(> .sticky-col) { scroll-padding-left: var(--sticky-col-width, 172px); }
 .meter { height: 4px; margin-top: var(--space-1); background: var(--color-bg-track); }
 .meter > i { display: block; height: 100%; background: var(--color-bg-accent); }
 .taglist { padding-block: var(--space-2); gap: var(--space-1); }
