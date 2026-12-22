@@ -164,8 +164,8 @@ class TestDeviceEndpointGroups:
             cellular_count=2,
         )
         by_name = {g.name: g for g in DeviceCollector.endpoint_groups}
-        # device_availability: pages(D=1000, 500) = 2
-        assert by_name[EndpointGroupName.DEVICE_AVAILABILITY].cost_fn(shape) == 2
+        # device_availability: pages(D=1000, 1000) = 1, the default page size of the operation
+        assert by_name[EndpointGroupName.DEVICE_AVAILABILITY].cost_fn(shape) == 1
         # device_memory: pages(D=1000, 20) = 50
         assert by_name[EndpointGroupName.DEVICE_MEMORY].cost_fn(shape) == 50
         # mr_packet_loss: 2 * pages(MR=1500, 1000) = 2 * 2 = 4

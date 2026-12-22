@@ -72,7 +72,8 @@ class DeviceCollector(MetricCollector):
             name=EndpointGroupName.DEVICE_AVAILABILITY,
             priority=1,
             floor_seconds=120,
-            cost_fn=lambda s: pages(s.device_count, 500),
+            # No perPage is sent, so the page size is the endpoint's default of 1000.
+            cost_fn=lambda s: pages(s.device_count, 1000),
             enabled_fn=lambda s: s.device_count > 0,  # gate only reached when present (#789)
         ),
         EndpointGroup(
