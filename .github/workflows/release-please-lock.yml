@@ -116,7 +116,7 @@ jobs:
       # grant a tailnet join to every pull request on every rknightion repo.
       - name: Mint a scoped push token
         id: bao
-        uses: rknightion/.github/.github/actions/broker-token@81621dda098024bcc3b8ef6045fe8117327520ba # v1.58.0
+        uses: rknightion/.github/.github/actions/broker-token@6001fe94c1d4d38717d6e412712d7ff40577143f # v1.60.0
         with:
           permission-set: lockfile-meraki-dashboard-exporter
           role: lockfile-meraki-dashboard-exporter
