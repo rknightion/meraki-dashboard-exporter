@@ -788,6 +788,7 @@ class TestSchedule(DeviceBehaviour):
     @pytest.mark.parametrize(
         ("group", "operations"),
         [
+            ("device_availability", {AVAILABILITIES: 1000}),
             ("device_memory", {MEMORY: 20}),
             ("mr_wireless_clients", {"getOrganizationWirelessClientsOverviewByDevice": 1000}),
             ("mr_ssid_status", {"getOrganizationWirelessSsidsStatusesByDevice": 500}),
