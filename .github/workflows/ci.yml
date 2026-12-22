@@ -81,7 +81,15 @@ jobs:
         run: uv sync --locked
 
       - name: Gate
+        env:
+          PYTEST_ADDOPTS: --junit-xml=${{ runner.temp }}/pytest-junit.xml
         run: just check
+
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        uses: rknightion/.github/.github/actions/test-timings@fe8d004133e266da966872cb0adebffbac4003ad # v1.57.0
+        with:
+          paths: ${{ runner.temp }}/pytest-junit.xml
 
       - name: Architecture map drift
         run: just groma-check
