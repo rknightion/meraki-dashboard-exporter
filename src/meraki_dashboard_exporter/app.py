@@ -1141,6 +1141,29 @@ class ExporterApp:
                 return JSONResponse(status_code=status_code, content={"detail": detail})
             return await call_next(request)  # type: ignore[no-any-return]
 
+        def _render_error_page(
+            request: Request,
+            *,
+            status_code: int,
+            heading: str,
+            message: str | None = None,
+            headers: dict[str, str] | None = None,
+        ) -> HTMLResponse:
+            return cast(
+                HTMLResponse,
+                app.state.templates.TemplateResponse(
+                    request,
+                    "error.html",
+                    context={
+                        "heading": heading,
+                        "status_code": status_code,
+                        "message": message,
+                    },
+                    status_code=status_code,
+                    headers=headers,
+                ),
+            )
+
         @app.get("/", response_class=HTMLResponse)
         async def root(request: Request) -> HTMLResponse:
             """Root endpoint with HTML landing page."""
@@ -1200,9 +1223,11 @@ class ExporterApp:
                     wait_for_slot=False,
                 )
             except RegistryWorkSaturatedError:
-                return HTMLResponse(
-                    content="Registry work is temporarily saturated",
+                return _render_error_page(
+                    request,
                     status_code=503,
+                    heading="Service Unavailable",
+                    message="Registry work is temporarily saturated",
                     headers={"Retry-After": REGISTRY_RETRY_AFTER_SECONDS},
                 )
             scheduling = exporter.collector_manager.get_scheduling_diagnostics()
@@ -1309,10 +1334,11 @@ class ExporterApp:
 
             # Check if client collection is enabled
             if not exporter.settings.clients.enabled:
-                return HTMLResponse(
-                    content="<h1>Client data collection is disabled</h1>"
-                    "<p>Set MERAKI_EXPORTER_CLIENTS__ENABLED=true to enable.</p>",
+                return _render_error_page(
+                    request,
                     status_code=404,
+                    heading="Client data collection is disabled",
+                    message="Set MERAKI_EXPORTER_CLIENTS__ENABLED=true to enable.",
                 )
 
             # Get client store and DNS resolver from collector
@@ -1326,9 +1352,10 @@ class ExporterApp:
                 dns_resolver = getattr(clients_collector, "dns_resolver", None)
 
             if not client_store:
-                return HTMLResponse(
-                    content="<h1>Client collector not found</h1>",
+                return _render_error_page(
+                    request,
                     status_code=500,
+                    heading="Client collector not found",
                 )
 
             # The store traversal and aggregate statistics are O(n), so keep
@@ -1340,9 +1367,11 @@ class ExporterApp:
                     lambda: client_store.get_page_snapshot(page=page, page_size=page_size)
                 )
             except ClientPageWorkSaturatedError:
-                return HTMLResponse(
-                    content="Client page generation is busy; retry shortly.",
+                return _render_error_page(
+                    request,
                     status_code=503,
+                    heading="Service Unavailable",
+                    message="Client page generation is busy; retry shortly.",
                     headers={"Retry-After": REGISTRY_RETRY_AFTER_SECONDS},
                 )
 

@@ -1,0 +1,7 @@
+{% extends "_base.html" %}
+{% block title %}{{ heading }} - Meraki Dashboard Exporter{% endblock %}
+{% block h1 %}{{ heading }}{% endblock %}
+{% block lede %}HTTP {{ status_code }}{% endblock %}
+{% block content %}
+{% if message %}<div class="banner fail">{% include "_icons/x-circle.svg" %}<div><div class="t">{{ message }}</div></div></div>{% endif %}
+{% endblock %}
