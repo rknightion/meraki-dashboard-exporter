@@ -76,13 +76,23 @@ FROM python:${PY_VERSION}-alpine3.23@sha256:32f06114a111c2467804d06194c5584f1680
 # BuildKit can reuse this layer even with APK's --no-cache. Require the fixed
 # Alpine 3.23 versions so this change rebuilds the layer and a stale mirror
 # cannot leave the affected packages below the fixes.
+# sqlite-libs is listed because Python's sqlite3 module loads it.
+# GIT_COMMIT is declared above this RUN on purpose: BuildKit treats a declared ARG
+# as part of every later RUN's cache key, so each new commit reruns `apk upgrade`
+# instead of replaying a cached layer that predates a published fix.
 # The application uses its uv-built venv. Remove unused base pip so its separately
 # vendored trust store and HTTP libraries cannot remain vulnerable in the runtime.
+#
+# It also feeds meraki_exporter_build_info (MET-10, DEP-06). CI passes `github.sha`;
+# local builds without the build-arg get `unknown`.
+ARG GIT_COMMIT=unknown
+
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates \
-        'busybox>=1.37.0-r31' \
-        'busybox-binsh>=1.37.0-r31' \
-        'ssl_client>=1.37.0-r31' \
+        'busybox>=1.37.0-r34' \
+        'busybox-binsh>=1.37.0-r34' \
+        'ssl_client>=1.37.0-r34' \
+        'sqlite-libs>=3.54.1-r1' \
         'libcrypto3>=3.5.10-r0' \
         'libssl3>=3.5.10-r0' \
     && python -m pip uninstall --yes pip \
@@ -112,11 +122,6 @@ COPY --link --chown=1000:1000 docker-entrypoint.py ./
 # and the OTel service.version resource attribute. Passed via
 # `--build-arg APP_VERSION=<version>` (see CI wiring); defaults to the dev sentinel.
 ARG APP_VERSION=0.0.0+dev
-
-# Bake the build-time git commit SHA into the image for meraki_exporter_build_info
-# (MET-10). Passed via `--build-arg GIT_COMMIT=<sha>` (CI passes `github.sha`);
-# defaults to `unknown` for local builds without the build-arg (DEP-06).
-ARG GIT_COMMIT=unknown
 
 # Environment setup - use the venv Python
 # uv compiles installed packages and compileall compiles the application package
