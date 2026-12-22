@@ -146,6 +146,25 @@ class TestRootEndpointOffload:
         assert response.status_code == 200
         assert "_get_metrics_stats" in names
 
+    async def test_root_rejects_saturated_registry_work(self, exporter: ExporterApp) -> None:
+        """A saturated root request fails fast with a titled HTML 503 page."""
+        exporter._registry_work_slots = asyncio.BoundedSemaphore(1)
+        await exporter._registry_work_slots.acquire()
+        try:
+            transport = ASGITransport(app=exporter.create_app())
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.get("/")
+        finally:
+            exporter._registry_work_slots.release()
+
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "1"
+        assert "text/html" in response.headers["content-type"]
+        assert '<html lang="en"' in response.text
+        assert "<title>Service Unavailable - Meraki Dashboard Exporter</title>" in response.text
+        assert "<main>" in response.text
+        assert "Registry work is temporarily saturated" in response.text
+
 
 class TestStatusEndpointOffload:
     """GET /status bounds its Prometheus registry read like other HTTP walks."""

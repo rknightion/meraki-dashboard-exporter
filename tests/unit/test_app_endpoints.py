@@ -837,7 +837,15 @@ class TestClientsEndpoint:
 
         response = client.get("/clients")
         assert response.status_code == 404
+        assert "text/html" in response.headers["content-type"]
+        assert '<html lang="en"' in response.text
+        assert (
+            "<title>Client data collection is disabled - Meraki Dashboard Exporter</title>"
+            in response.text
+        )
+        assert "<main>" in response.text
         assert "disabled" in response.text.lower()
+        assert "MERAKI_EXPORTER_CLIENTS__ENABLED=true" in response.text
 
     def test_clients_no_collector_found(
         self, exporter_with_mock_manager: tuple[ExporterApp, MagicMock]
@@ -852,6 +860,12 @@ class TestClientsEndpoint:
 
         response = client.get("/clients")
         assert response.status_code == 500
+        assert "text/html" in response.headers["content-type"]
+        assert '<html lang="en"' in response.text
+        assert (
+            "<title>Client collector not found - Meraki Dashboard Exporter</title>" in response.text
+        )
+        assert "<main>" in response.text
         assert "not found" in response.text.lower()
 
     def test_clients_page_uses_bounded_snapshot_and_shows_navigation(
@@ -1025,6 +1039,14 @@ class TestClientsEndpoint:
                 saturated = await asyncio.wait_for(client.get("/clients"), timeout=0.25)
                 assert saturated.status_code == 503
                 assert saturated.headers["retry-after"] == "1"
+                assert "text/html" in saturated.headers["content-type"]
+                assert '<html lang="en"' in saturated.text
+                assert (
+                    "<title>Service Unavailable - Meraki Dashboard Exporter</title>"
+                    in saturated.text
+                )
+                assert "<main>" in saturated.text
+                assert "Client page generation is busy; retry shortly." in saturated.text
                 assert clients_collector.client_store.get_page_snapshot.call_count == 1
             finally:
                 release_snapshot.set()
