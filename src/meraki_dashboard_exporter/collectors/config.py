@@ -434,9 +434,15 @@ class ConfigCollector(MetricCollector):
             )
             raise
 
-    # Known values as of the M3 roadmap spec; any unrecognized value observed on an
-    # admin record is still counted (the pre-zero pass just won't have covered it).
-    _KNOWN_AUTHENTICATION_METHODS: tuple[str, ...] = ("Email", "Cisco SecureX Sign-On")
+    # The values the API reference lists for getOrganizationAdmins. Any other value on an
+    # admin record is still counted, but its series is not set back to 0 when the group empties.
+    _KNOWN_AUTHENTICATION_METHODS: tuple[str, ...] = (
+        "Cisco Customer Identity",
+        "Cisco SecureX Sign-On",
+        "Cisco Unified Identity",
+        "Email",
+        "SAML",
+    )
     _KNOWN_ACCOUNT_STATUSES: tuple[str, ...] = ("ok", "locked", "pending", "unverified")
 
     @log_api_call("getOrganizationAdmins")
