@@ -5,6 +5,20 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [4.1.2](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.1.1...v4.1.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **app:** render HTML error pages with base template ([#1369](https://github.com/rknightion/meraki-dashboard-exporter/issues/1369)) ([8a40885](https://github.com/rknightion/meraki-dashboard-exporter/commit/8a408850356aa3675c6b31529e9495c2f0ae705d))
+
+
+### Documentation
+
+* **agents:** describe mesh status-first error classification ([#1296](https://github.com/rknightion/meraki-dashboard-exporter/issues/1296)) ([047ba75](https://github.com/rknightion/meraki-dashboard-exporter/commit/047ba75e4f1cf03687d633378acb8f8377ea7fe3))
+* keep project-specific checks and remove repeated instructions ([#1306](https://github.com/rknightion/meraki-dashboard-exporter/issues/1306)) ([68bd2b9](https://github.com/rknightion/meraki-dashboard-exporter/commit/68bd2b9ba38b392b320fffb0cf43473253a646b7))
+* optimise README and visuals for GitHub discoverability ([#1337](https://github.com/rknightion/meraki-dashboard-exporter/issues/1337)) ([8c9ee96](https://github.com/rknightion/meraki-dashboard-exporter/commit/8c9ee9627079e7a100446e64242d3a0c37a9347c))
+
 ## [4.1.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.1.0...v4.1.1) (2026-12-14)
 
 
