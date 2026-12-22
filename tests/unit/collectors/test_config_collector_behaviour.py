@@ -7,14 +7,18 @@ docs/metrics/metrics.md.
 from __future__ import annotations
 
 import asyncio
+import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from meraki.exceptions import APIError
 
 from meraki_dashboard_exporter.collectors.config import ConfigCollector
+from meraki_dashboard_exporter.core import metric_expiration
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
+from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.scheduler import EndpointScheduler
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
@@ -43,6 +47,17 @@ FAMILIES = {
     "getOrganizationSaml": "meraki_org_saml_enabled",
     "getOrganizationSamlIdps": "meraki_org_saml_idps",
     "getOrganizationConfigurationChanges": "meraki_org_configuration_changes_count",
+}
+
+# Every family on the ConfigCollector part of the metrics page.
+ALL = {
+    *FAMILIES.values(),
+    *(f"{LOGIN}{name}" for name in SWITCHES.values()),
+    f"{LOGIN}account_lockout_attempts",
+    f"{LOGIN}different_passwords_count",
+    f"{LOGIN}idle_timeout_seconds",
+    f"{LOGIN}password_expiration_seconds",
+    "meraki_org_admins_two_factor_enabled",
 }
 
 
@@ -631,3 +646,44 @@ class TestStandardProfile(ScheduledConfigTest):
         assert self.sent(dashboard) == 0
         for metric in FAMILIES.values():
             assert published.series(metric) == {}
+
+
+class TestExpiry(ScheduledConfigTest):
+    """Series of an organisation that is no longer answered for."""
+
+    @pytest.fixture
+    def settings(self, monkeypatch: pytest.MonkeyPatch) -> Settings:
+        """Collect every 3000 seconds and keep a series for two intervals."""
+        monkeypatch.setenv(
+            "MERAKI_EXPORTER_SCHEDULER__GROUP_INTERVAL_OVERRIDES", json.dumps({"config_org": 3000})
+        )
+        monkeypatch.setenv("MERAKI_EXPORTER_MONITORING__METRIC_TTL_MULTIPLIER", "2")
+        return Settings()
+
+    async def test_every_family_expires_after_two_intervals(
+        self,
+        collector,
+        scheduler,
+        inventory,
+        settings,
+        dashboard,
+        published,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """METRIC_TTL_MULTIPLIER times the interval, for every metric this collector owns."""
+        dashboard.reply("getOrganizationDevices", [])
+        scheduler.resolve(await inventory.get_org_shape("1"))
+        collector.expiration_manager = manager = MetricExpirationManager(settings)
+        now = 1_000_000.0
+        monkeypatch.setattr(metric_expiration, "time", SimpleNamespace(time=lambda: now))
+
+        def families() -> set[str]:
+            return {name for name in ALL if published.series(name)}
+
+        await collector.collect()
+        now += 5900
+        await manager._cleanup_expired_metrics()
+        assert families() == ALL
+        now += 200
+        await manager._cleanup_expired_metrics()
+        assert families() == set()
