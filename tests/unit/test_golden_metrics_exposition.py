@@ -1,7 +1,7 @@
 """Golden /metrics exposition regression net, per device family (#594).
 
 This is a *contract* test. For each metric family (MR, MS, MX, MG, MV, MT,
-device-common, org, network-health, clients) it drives the family's real
+device-common, org, network-health, clients, alerts, config, insight) it drives the family's real
 coordinator collector(s) through the shared test factories + ``MockAPIBuilder``,
 renders the resulting Prometheus exposition, normalizes out everything volatile
 (sample **values**, timestamps, ``_created`` series, histogram bucket ``le``
@@ -87,6 +87,9 @@ ALL_FAMILIES = [
     "network_health",
     "org",
     "clients",
+    "alerts",
+    "config",
+    "insight",
 ]
 
 
@@ -314,8 +317,11 @@ def _clients_settings() -> Settings:
 def _build_all_families() -> dict[str, dict[str, tuple[str, str, set[tuple[str, ...]]]]]:
     """Drive every coordinator once and partition into per-family contracts."""
     # Imported lazily so registration side effects are contained to this call.
+    from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
     from meraki_dashboard_exporter.collectors.clients import ClientsCollector
+    from meraki_dashboard_exporter.collectors.config import ConfigCollector
     from meraki_dashboard_exporter.collectors.device import DeviceCollector
+    from meraki_dashboard_exporter.collectors.insight import InsightCollector
     from meraki_dashboard_exporter.collectors.mt_sensor import MTSensorCollector
     from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCollector
     from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
@@ -358,6 +364,12 @@ def _build_all_families() -> dict[str, dict[str, tuple[str, str, set[tuple[str, 
     families["network_health"] = nh_contract
     families["org"] = org_contract
     families["clients"] = clients_contract
+    for name, coordinator in (
+        ("alerts", AlertsCollector),
+        ("config", ConfigCollector),
+        ("insight", InsightCollector),
+    ):
+        families[name] = _select(_extract_contract(_run_coordinator(coordinator, base)), _included)
 
     return families
 
