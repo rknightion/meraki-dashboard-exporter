@@ -28,6 +28,14 @@ SWITCHES = {
     "enforceLoginIpRanges": "ip_ranges_enabled",
     "ipRestrictionsForKeys": "api_ip_restrictions_enabled",
 }
+# The documented values of authenticationMethod.
+METHODS = [
+    "Cisco Customer Identity",
+    "Cisco SecureX Sign-On",
+    "Cisco Unified Identity",
+    "Email",
+    "SAML",
+]
 # One family per operation, enough to see whether that operation was published.
 FAMILIES = {
     "getOrganizationLoginSecurity": f"{LOGIN}minimum_password_length",
@@ -196,16 +204,7 @@ class TestLoginSecurity(ConfigBehaviourTest):
 class TestAdmins(ConfigBehaviourTest):
     """getOrganizationAdmins."""
 
-    @pytest.mark.parametrize(
-        "method",
-        [
-            "Cisco Customer Identity",
-            "Cisco SecureX Sign-On",
-            "Cisco Unified Identity",
-            "Email",
-            "SAML",
-        ],
-    )
+    @pytest.mark.parametrize("method", METHODS)
     @pytest.mark.parametrize("status", ["locked", "ok", "pending", "unverified"])
     async def test_every_documented_group_is_counted(
         self, method, status, collector, dashboard, published
@@ -270,7 +269,7 @@ class TestAdmins(ConfigBehaviourTest):
         assert sum(published.series("meraki_org_admins").values()) == 2
         assert published.value("meraki_org_admins_two_factor_enabled", org_id="1") == 0
 
-    @pytest.mark.parametrize("method", ["Email", "Cisco SecureX Sign-On"])
+    @pytest.mark.parametrize("method", METHODS)
     async def test_an_admin_who_changes_group_leaves_the_old_one(
         self, method, collector, dashboard, published
     ) -> None:
