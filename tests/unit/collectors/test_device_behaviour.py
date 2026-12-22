@@ -258,6 +258,22 @@ class TestAvailability(DeviceBehaviour):
         assert published.series(UP) == {}
         assert published.series("meraki_exporter_collector_errors_total") == {}
 
+    async def test_failed_network_list_leaves_device_state(
+        self, collector, dashboard, published
+    ) -> None:
+        """The availabilities page gives serial and status, so device state needs no network list."""
+        serve(dashboard, [device()], [row(status="offline")])
+        dashboard.reply("getOrganizationNetworks", EXHAUSTED)
+        dashboard.reply(MEMORY, {"items": [memory(interval())]})
+        dashboard.reply(PORTS, ports(SWITCH))
+
+        await collector.collect()
+
+        assert published.value(UP, serial=SWITCH) == 0
+        assert published.value(INFO, serial=SWITCH, status="offline") == 1
+        assert published.value(TOTAL, serial=SWITCH) == 400 * 1024
+        assert published.value("meraki_ms_port_status", serial=SWITCH) == 1
+
     @pytest.mark.parametrize("answer", [EXHAUSTED, "404"], ids=["exhausted-retries", "404"])
     async def test_failed_request_is_not_an_outage(
         self, collector, dashboard, published, answer: Any
