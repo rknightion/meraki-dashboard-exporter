@@ -76,13 +76,15 @@ FROM python:${PY_VERSION}-alpine3.23@sha256:32f06114a111c2467804d06194c5584f1680
 # BuildKit can reuse this layer even with APK's --no-cache. Require the fixed
 # Alpine 3.23 versions so this change rebuilds the layer and a stale mirror
 # cannot leave the affected packages below the fixes.
+# sqlite-libs is listed because Python's sqlite3 module loads it.
 # The application uses its uv-built venv. Remove unused base pip so its separately
 # vendored trust store and HTTP libraries cannot remain vulnerable in the runtime.
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates \
-        'busybox>=1.37.0-r31' \
-        'busybox-binsh>=1.37.0-r31' \
-        'ssl_client>=1.37.0-r31' \
+        'busybox>=1.37.0-r34' \
+        'busybox-binsh>=1.37.0-r34' \
+        'ssl_client>=1.37.0-r34' \
+        'sqlite-libs>=3.54.1-r1' \
         'libcrypto3>=3.5.10-r0' \
         'libssl3>=3.5.10-r0' \
     && python -m pip uninstall --yes pip \
