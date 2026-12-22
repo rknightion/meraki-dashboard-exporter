@@ -468,6 +468,23 @@ class TestMemory(DeviceBehaviour):
         for metric in (TOTAL, USED, FREE, PERCENT):
             assert published.series(metric) == {}
 
+    @pytest.mark.parametrize("operation", [AVAILABILITIES, MEMORY])
+    async def test_failure_is_an_exporter_error(
+        self, collector, dashboard, published, operation: str
+    ) -> None:
+        """The metrics page: meraki_exporter_collector_errors_total counts collector errors."""
+        serve(dashboard, [device()])
+        dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        errors = published.value(
+            "meraki_exporter_collector_errors_total",
+            collector="DeviceCollector",
+            error_type="validation",
+        )
+        assert errors == 1
+
 
 class TestOrganisations(DeviceBehaviour):
     """Several organisations behind one key."""
