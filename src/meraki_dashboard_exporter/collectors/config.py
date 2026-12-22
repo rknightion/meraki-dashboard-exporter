@@ -25,7 +25,7 @@ from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
 
 if TYPE_CHECKING:
-    pass
+    from prometheus_client import Gauge
 
 logger = get_logger(__name__)
 
@@ -328,6 +328,15 @@ class ConfigCollector(MetricCollector):
                 {"org_id": org_id},
             )
 
+    def _set_org_metric(self, gauge: Gauge, org_id: str, value: float) -> None:
+        """Set an organization's series and let it expire with the config_org group."""
+        self._set_metric(
+            gauge,
+            {LabelName.ORG_ID: org_id},
+            value,
+            ttl_seconds=self._group_ttl_seconds(EndpointGroupName.CONFIG_ORG),
+        )
+
     @log_api_call("getOrganizationLoginSecurity")
     async def _collect_login_security(self, org_id: str, org_name: str) -> None:
         """Collect login security configuration.
@@ -356,57 +365,79 @@ class ConfigCollector(MetricCollector):
                 )
 
             # Password expiration
-            self._login_security_password_expiration_enabled.labels(org_id).set(
-                1 if security.get("enforcePasswordExpiration", False) else 0
+            self._set_org_metric(
+                self._login_security_password_expiration_enabled,
+                org_id,
+                1 if security.get("enforcePasswordExpiration", False) else 0,
             )
 
             # API value is in days; convert to seconds (x86400) for the renamed
             # meraki_org_login_security_password_expiration_seconds (issue #531).
-            self._login_security_password_expiration_days.labels(org_id).set(
-                (security.get("passwordExpirationDays") or 0) * 86400
+            self._set_org_metric(
+                self._login_security_password_expiration_days,
+                org_id,
+                (security.get("passwordExpirationDays") or 0) * 86400,
             )
 
             # Different passwords
-            self._login_security_different_passwords_enabled.labels(org_id).set(
-                1 if security.get("enforceDifferentPasswords", False) else 0
+            self._set_org_metric(
+                self._login_security_different_passwords_enabled,
+                org_id,
+                1 if security.get("enforceDifferentPasswords", False) else 0,
             )
 
-            self._login_security_different_passwords_count.labels(org_id).set(
-                security.get("numDifferentPasswords") or 0
+            self._set_org_metric(
+                self._login_security_different_passwords_count,
+                org_id,
+                security.get("numDifferentPasswords") or 0,
             )
 
-            self._login_security_minimum_password_length.labels(org_id).set(
-                security.get("minimumPasswordLength") or 0
+            self._set_org_metric(
+                self._login_security_minimum_password_length,
+                org_id,
+                security.get("minimumPasswordLength") or 0,
             )
 
             # Account lockout
-            self._login_security_account_lockout_enabled.labels(org_id).set(
-                1 if security.get("enforceAccountLockout", False) else 0
+            self._set_org_metric(
+                self._login_security_account_lockout_enabled,
+                org_id,
+                1 if security.get("enforceAccountLockout", False) else 0,
             )
 
-            self._login_security_account_lockout_attempts.labels(org_id).set(
-                security.get("accountLockoutAttempts") or 0
+            self._set_org_metric(
+                self._login_security_account_lockout_attempts,
+                org_id,
+                security.get("accountLockoutAttempts") or 0,
             )
 
             # Idle timeout
-            self._login_security_idle_timeout_enabled.labels(org_id).set(
-                1 if security.get("enforceIdleTimeout", False) else 0
+            self._set_org_metric(
+                self._login_security_idle_timeout_enabled,
+                org_id,
+                1 if security.get("enforceIdleTimeout", False) else 0,
             )
 
             # API value is in minutes; convert to seconds (x60) for the renamed
             # meraki_org_login_security_idle_timeout_seconds (issue #531).
-            self._login_security_idle_timeout_minutes.labels(org_id).set(
-                (security.get("idleTimeoutMinutes") or 0) * 60
+            self._set_org_metric(
+                self._login_security_idle_timeout_minutes,
+                org_id,
+                (security.get("idleTimeoutMinutes") or 0) * 60,
             )
 
             # Two-factor auth
-            self._login_security_two_factor_enabled.labels(org_id).set(
-                1 if security.get("enforceTwoFactorAuth", False) else 0
+            self._set_org_metric(
+                self._login_security_two_factor_enabled,
+                org_id,
+                1 if security.get("enforceTwoFactorAuth", False) else 0,
             )
 
             # IP ranges
-            self._login_security_ip_ranges_enabled.labels(org_id).set(
-                1 if security.get("enforceLoginIpRanges", False) else 0
+            self._set_org_metric(
+                self._login_security_ip_ranges_enabled,
+                org_id,
+                1 if security.get("enforceLoginIpRanges", False) else 0,
             )
 
             # API IP restrictions
@@ -414,8 +445,8 @@ class ConfigCollector(MetricCollector):
             ip_restrictions = api_auth.get("ipRestrictionsForKeys", {})
             api_ip_enabled = ip_restrictions.get("enabled", False)
 
-            self._login_security_api_ip_restrictions_enabled.labels(org_id).set(
-                1 if api_ip_enabled else 0
+            self._set_org_metric(
+                self._login_security_api_ip_restrictions_enabled, org_id, 1 if api_ip_enabled else 0
             )
 
             logger.debug(
@@ -560,7 +591,7 @@ class ConfigCollector(MetricCollector):
                 )
 
             enabled = bool(saml.get("enabled", False))
-            self._org_saml_enabled.labels(org_id).set(1 if enabled else 0)
+            self._set_org_metric(self._org_saml_enabled, org_id, 1 if enabled else 0)
 
             idp_count = 0
             if enabled:
@@ -575,7 +606,7 @@ class ConfigCollector(MetricCollector):
                     )
                 idp_count = len(idps)
 
-            self._org_saml_idps.labels(org_id).set(idp_count)
+            self._set_org_metric(self._org_saml_idps, org_id, idp_count)
 
             logger.debug(
                 "Successfully collected SAML posture metrics",
@@ -653,16 +684,12 @@ class ConfigCollector(MetricCollector):
             # Count the total number of valid changes
             change_count = len(parsed_changes)
 
-            # Set the metric
-            if self._configuration_changes_total:
-                self._configuration_changes_total.labels(org_id).set(change_count)
-                logger.debug(
-                    "Successfully collected configuration changes",
-                    org_id=org_id,
-                    change_count=change_count,
-                )
-            else:
-                logger.error("_configuration_changes_total metric not initialized")
+            self._set_org_metric(self._configuration_changes_total, org_id, change_count)
+            logger.debug(
+                "Successfully collected configuration changes",
+                org_id=org_id,
+                change_count=change_count,
+            )
 
         except Exception:
             logger.exception(
