@@ -1823,68 +1823,30 @@ class DeviceCollector(MetricCollector):
 
         """
         try:
-            # Get network names
-            networks = await self._fetch_networks_for_poe(org_id)
-            network_map = {n["id"]: n["name"] for n in networks}
+            # Watt-hours already converted to joules by the MS collector, keyed by switch.
+            energy_by_switch = {
+                (labels.get("serial"), labels.get("network_id")): value
+                for _, labels, value, *_ in self.ms_collector._switch_poe_total_power._samples()
+            }
 
-            # Group switches by network
-            network_switches: dict[str, list[str]] = {}
+            # A switch with no energy reading adds nothing, and a network where no
+            # switch has one gets no series: missing data is not a total of zero.
+            energy_by_network: dict[str, float] = {}
             for device in devices:
-                if self._get_device_type(device) == DeviceType.MS:
-                    network_id = device.get("networkId", "")
-                    if network_id:
-                        if network_id not in network_switches:
-                            network_switches[network_id] = []
-                        network_switches[network_id].append(device["serial"])
+                network_id = device.get("networkId", "")
+                energy = energy_by_switch.get((device["serial"], network_id))
+                if network_id and energy is not None:
+                    energy_by_network[network_id] = energy_by_network.get(network_id, 0.0) + energy
 
-            # Calculate total POE per network
-            for network_id, switch_serials in network_switches.items():
-                total_poe = 0.0
-                for serial in switch_serials:
-                    # Get the current value from the metric
-                    try:
-                        # Find the switch in devices list to verify it exists
-                        _ = next(d for d in devices if d["serial"] == serial)
-
-                        # Get the POE value from the already collected metric
-                        # The metric is indexed by serial, name, model, and network_id
-                        for metric_sample in self.ms_collector._switch_poe_total_power._samples():
-                            labels = metric_sample[1]
-                            if (
-                                labels.get("serial") == serial
-                                and labels.get("network_id") == network_id
-                            ):
-                                total_poe += metric_sample[2]  # Add the value
-                                break
-
-                    except StopIteration:
-                        logger.debug("Switch not found in devices list", serial=serial)
-                        continue
-                    except Exception:
-                        logger.debug(
-                            "Failed to get POE data for switch",
-                            serial=serial,
-                        )
-                        continue
-
-                # Set network-wide POE metric (ID-only labels, #534: org_name/
-                # network_name dropped, join via meraki_org_info/meraki_network_info)
-                network_name = network_map.get(network_id, network_id)
+            # ID-only labels (#534): names join via meraki_org_info/meraki_network_info.
+            for network_id, energy in energy_by_network.items():
                 self._set_metric(
                     self.ms_collector._switch_poe_network_total,
                     {
-                        "org_id": org_id,
-                        "network_id": network_id,
+                        LabelName.ORG_ID.value: org_id,
+                        LabelName.NETWORK_ID.value: network_id,
                     },
-                    total_poe,
-                )
-
-                logger.debug(
-                    "Set network POE total",
-                    network_id=network_id,
-                    network_name=network_name,
-                    total_poe=total_poe,
-                    switch_count=len(switch_serials),
+                    energy,
                 )
 
         except Exception as exc:
