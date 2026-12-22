@@ -28,7 +28,7 @@ jobs:
   changes:
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/changes.yml@571c0bfab1c6e088a482cfcaa6d4a36737136b8e # v1.54.1
+    uses: rknightion/.github/.github/workflows/changes.yml@5b30492761809aa9e6392295241874e1daa6dea8 # v1.54.2
     with:
       version-files: |
         # release-please's extra-file (the chart's x-release-please-version appVersion line) and the
@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: rknightion/.github/.github/actions/setup-uv@571c0bfab1c6e088a482cfcaa6d4a36737136b8e # v1.54.1
+        uses: rknightion/.github/.github/actions/setup-uv@5b30492761809aa9e6392295241874e1daa6dea8 # v1.54.2
 
       - name: Install the project Python
         run: uv python install
@@ -173,7 +173,7 @@ jobs:
       || contains(needs.changes.outputs.hub_workflows, '"helm-validate.yml"')
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/helm-validate.yml@571c0bfab1c6e088a482cfcaa6d4a36737136b8e # v1.54.1
+    uses: rknightion/.github/.github/workflows/helm-validate.yml@5b30492761809aa9e6392295241874e1daa6dea8 # v1.54.2
     with:
       # This chart renders CRD kinds (ServiceMonitor + PrometheusRule) that kubeconform has no
       # built-in schema for. Give it the schema rather than reaching for
@@ -195,7 +195,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@571c0bfab1c6e088a482cfcaa6d4a36737136b8e # v1.54.1
+    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@5b30492761809aa9e6392295241874e1daa6dea8 # v1.54.2
 
   # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
   zizmor:
@@ -203,7 +203,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: rknightion/.github/.github/workflows/zizmor.yml@571c0bfab1c6e088a482cfcaa6d4a36737136b8e # v1.54.1
+    uses: rknightion/.github/.github/workflows/zizmor.yml@5b30492761809aa9e6392295241874e1daa6dea8 # v1.54.2
     with:
       enforce: true
 
