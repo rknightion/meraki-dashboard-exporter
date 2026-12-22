@@ -7,7 +7,6 @@ docs/metrics/metrics.md.
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Any
 
 import pytest
@@ -383,6 +382,8 @@ class TestNetworkFilter(ConfigBehaviourTest):
 
 
 FAILURES = [
+    pytest.param(400, {"errors": ["Bad request"]}, id="400"),
+    pytest.param(404, {"errors": ["Not found"]}, id="404"),
     pytest.param(403, {"errors": ["Forbidden"]}, id="403"),
     pytest.param(200, {"errors": ["Internal error"]}, id="exhausted-retries"),
     pytest.param(200, "text", id="wrong-type"),
