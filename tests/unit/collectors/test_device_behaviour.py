@@ -1049,6 +1049,23 @@ class TestFamilies(DeviceBehaviour):
             frozenset({"org_id": "1", "network_id": "N_2"}.items()): 10 * 3600,
         }
 
+    async def test_network_poe_is_absent_when_the_request_failed(
+        self, collector, dashboard, published
+    ) -> None:
+        """No answer about energy is not zero energy.
+
+        The operation page gives energy.usage.total only in an answer. The switch's own series,
+        meraki_ms_poe_total_energy_joules, is already absent in this case.
+        """
+        serve(dashboard, [device()])
+        dashboard.reply(PORTS, ports(SWITCH))
+        dashboard.reply(USAGE, EXHAUSTED)
+
+        await collector.collect()
+
+        assert published.series("meraki_ms_poe_total_energy_joules") == {}
+        assert published.series(NETWORK_POE) == {}
+
     async def test_switch_by_switch(self, collector, dashboard, published, settings) -> None:
         """MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT=false reads each switch."""
         settings.api.ms_port_status_use_org_endpoint = False
