@@ -12,11 +12,11 @@ stale — it imported from an old `..testing.base`/`..testing.factories` path th
 longer exists (the real helpers now live under `tests/helpers/`), and it wasn't
 collected by pytest anyway (`testpaths` in `pyproject.toml` only covers `tests/` and
 `tools/apidrift/tests`). Its content is now fully superseded by
-`tests/unit/test_alerts_collector.py`, which exercises the same `AlertsCollector`
-against the current `tests.helpers.*` APIs.
+`tests/unit/collectors/test_alerts_behaviour.py`, which exercises the same
+`AlertsCollector` against the current `tests.helpers.*` APIs.
 
 For the test-writing patterns that file used to demonstrate, see `tests/AGENTS.md` and
-`tests/unit/test_alerts_collector.py` for a live, currently-passing example.
+`tests/unit/collectors/test_alerts_behaviour.py` for a live, currently-passing example.
 
 For more configuration examples, see:
 - `.env.example` at the repo root
