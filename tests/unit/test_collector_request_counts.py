@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
 from prometheus_client import Counter as PrometheusCounter
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
@@ -324,6 +325,78 @@ def isolated_attempts(monkeypatch, isolated_registry) -> None:
         "meraki_dashboard_exporter.core.api_facade.Counter",
         partial(PrometheusCounter, registry=isolated_registry),
     )
+
+
+class TestFirewallFetches(CollectorBehaviourTest):
+    """The SSID rule fetch can fail validation after a successful transport attempt."""
+
+    collector_class = DeviceCollector
+
+    @pytest.mark.parametrize(
+        "operation,layer",
+        [
+            ("getNetworkWirelessSsidFirewallL3FirewallRules", "L3"),
+            ("getNetworkWirelessSsidFirewallL7FirewallRules", "L7"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "body,status,errors",
+        [
+            pytest.param({"rules": []}, "200", 0, id="valid"),
+            pytest.param([], "200", 1, id="malformed"),
+            pytest.param({"errors": ["Reached retry limit"]}, "exception", 1, id="error"),
+        ],
+    )
+    async def test_ssid_rule_fetch_outcome(
+        self,
+        collector,
+        dashboard,
+        published,
+        force_debug_log_capture,
+        operation,
+        layer,
+        body,
+        status,
+        errors,
+    ) -> None:
+        """Count the request once, but publish a rule count only for a valid answer."""
+        serve(dashboard)
+        dashboard.reply(operation, body)
+        with capture_logs() as events:
+            await collector.collect()
+
+        assert len(dashboard.sent(operation)) == 1
+        assert counted(published)[("DeviceCollector", operation)] == 1
+        assert (
+            published.value(
+                "meraki_exporter_api_request_attempts_total", operation=operation, status=status
+            )
+            == 1
+        )
+        assert published.value(
+            "meraki_exporter_api_requests_total",
+            endpoint=operation,
+            method="GET",
+            status_code="200",
+        ) == (1 if status == "200" else None)
+        assert sum(published.series("io_m7kni_exporter_collector_errors_total").values()) == errors
+        assert published.value("meraki_mr_ssid_firewall_rules", ssid="Lab", rule_type=layer) == (
+            None if errors else 0
+        )
+        assert (
+            len([e for e in events if e["event"] == "Failed to collect SSID firewall rules"])
+            == errors
+        )
+        outcome = (
+            ("error", f"API call failed: {operation}")
+            if errors
+            else ("debug", f"API call completed: {operation}")
+        )
+        assert [
+            (e["log_level"], e["event"])
+            for e in events
+            if e.get("operation") == operation and e["event"].startswith("API call")
+        ] == [("debug", f"API call: {operation}"), outcome]
 
 
 class TestInventoryRequests(CollectorBehaviourTest):
