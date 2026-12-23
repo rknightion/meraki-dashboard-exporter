@@ -4,31 +4,139 @@ from typing import NamedTuple
 
 
 class Metric(NamedTuple):
-    """One metric as the registry defines it."""
+    """One metric as the registry defines it. The instrument is the Prometheus type."""
 
     name: str
     instrument: str
     unit: str
+    help: str
     attributes: tuple[str, ...]
 
 
-# Attribute keys, and the Prometheus labels they become
+# Attribute keys whose Prometheus label differs
 ATTR_ERROR_TYPE = "error.type"
-LABEL_ERROR_TYPE = "error_type"
 ATTR_HTTP_RESPONSE_STATUS_CODE = "http.response.status_code"
-LABEL_HTTP_RESPONSE_STATUS_CODE = "http_response_status_code"
 ATTR_IO_M7KNI_EXPORTER_COLLECTOR_NAME = "io.m7kni.exporter.collector.name"
-LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME = "io_m7kni_exporter_collector_name"
 ATTR_OTEL_COMPONENT_NAME = "otel.component.name"
-LABEL_OTEL_COMPONENT_NAME = "otel_component_name"
 ATTR_OTEL_COMPONENT_TYPE = "otel.component.type"
-LABEL_OTEL_COMPONENT_TYPE = "otel_component_type"
 ATTR_RPC_STATUS_CODE = "rpc.status_code"
-LABEL_RPC_STATUS_CODE = "rpc_status_code"
 ATTR_SERVER_ADDRESS = "server.address"
-LABEL_SERVER_ADDRESS = "server_address"
 ATTR_SERVER_PORT = "server.port"
+
+# Prometheus labels
+LABEL_ACCOUNT_STATUS = "account_status"
+LABEL_ALERT_TYPE = "alert_type"
+LABEL_APN = "apn"
+LABEL_APPLICATION_ID = "application_id"
+LABEL_AUTHENTICATION_METHOD = "authentication_method"
+LABEL_BAND = "band"
+LABEL_BLOCKED = "blocked"
+LABEL_CACHE_TYPE = "cache_type"
+LABEL_CATEGORY = "category"
+LABEL_CATEGORY_TYPE = "category_type"
+LABEL_CELL_ID = "cell_id"
+LABEL_CLIENT_ID = "client_id"
+LABEL_COMMIT = "commit"
+LABEL_CONNECTION_TYPE = "connection_type"
+LABEL_CONTROLLER_SERIAL = "controller_serial"
+LABEL_COUNTRY_CODE = "country_code"
+LABEL_DESCRIPTION = "description"
+LABEL_DEVICE_TYPE = "device_type"
+LABEL_DIRECTION = "direction"
+LABEL_DUPLEX = "duplex"
+LABEL_EID = "eid"
+LABEL_ENDPOINT = "endpoint"
+LABEL_ERROR_TYPE = "error_type"
+LABEL_EVENT = "event"
+LABEL_EVENT_TYPE = "event_type"
+LABEL_FAILURE_STEP = "failure_step"
+LABEL_FEATURE = "feature"
+LABEL_FIRMWARE = "firmware"
+LABEL_GATEWAY_SERIAL = "gateway_serial"
+LABEL_GROUP = "group"
+LABEL_HOSTNAME = "hostname"
+LABEL_HTTP_RESPONSE_STATUS_CODE = "http_response_status_code"
+LABEL_INTERFACE = "interface"
+LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME = "io_m7kni_exporter_collector_name"
+LABEL_IP = "ip"
+LABEL_IP6 = "ip6"
+LABEL_IS_ALLOWED = "is_allowed"
+LABEL_IS_DEFAULT = "is_default"
+LABEL_LAG_ID = "lag_id"
+LABEL_LICENSE_TYPE = "license_type"
+LABEL_LINK_SPEED = "link_speed"
+LABEL_MAC = "mac"
+LABEL_MANUFACTURER = "manufacturer"
+LABEL_MEDIA = "media"
+LABEL_METHOD = "method"
+LABEL_METRIC = "metric"
+LABEL_METRIC_NAME = "metric_name"
+LABEL_MODE = "mode"
+LABEL_MODEL = "model"
+LABEL_NAME = "name"
+LABEL_NAT_TYPE = "nat_type"
+LABEL_NETWORK_ID = "network_id"
+LABEL_NETWORK_NAME = "network_name"
+LABEL_OPERATION = "operation"
+LABEL_OPT_IN_ID = "opt_in_id"
+LABEL_ORG_ID = "org_id"
+LABEL_ORG_NAME = "org_name"
+LABEL_OTEL_COMPONENT_NAME = "otel_component_name"
+LABEL_OTEL_COMPONENT_TYPE = "otel_component_type"
+LABEL_PEER_NETWORK_ID = "peer_network_id"
+LABEL_PEER_TYPE = "peer_type"
+LABEL_PHASE = "phase"
+LABEL_PORT_ID = "port_id"
+LABEL_PORT_NAME = "port_name"
+LABEL_PRESS_TYPE = "press_type"
+LABEL_PRIORITY = "priority"
+LABEL_PRODUCT_TYPE = "product_type"
+LABEL_PROFILE = "profile"
+LABEL_PROFILE_ID = "profile_id"
+LABEL_PROVIDER = "provider"
+LABEL_PSU_MODEL = "psu_model"
+LABEL_PSU_SERIAL = "psu_serial"
+LABEL_QUALITY = "quality"
+LABEL_RADIO_INDEX = "radio_index"
+LABEL_RELATED_SERIAL = "related_serial"
+LABEL_RESOLUTION = "resolution"
+LABEL_RESULT = "result"
+LABEL_RETRY_REASON = "retry_reason"
+LABEL_RF_PROFILE_ID = "rf_profile_id"
+LABEL_RF_PROFILE_NAME = "rf_profile_name"
+LABEL_ROAMING_STATUS = "roaming_status"
+LABEL_ROLE = "role"
+LABEL_RPC_STATUS_CODE = "rpc_status_code"
+LABEL_RULE_TYPE = "rule_type"
+LABEL_RULESET = "ruleset"
+LABEL_SENSOR_SERIAL = "sensor_serial"
+LABEL_SERIAL = "serial"
+LABEL_SERVER_ADDRESS = "server_address"
 LABEL_SERVER_PORT = "server_port"
+LABEL_SEVERITY = "severity"
+LABEL_SIGNAL_TYPE = "signal_type"
+LABEL_SLOT = "slot"
+LABEL_SSID = "ssid"
+LABEL_STACK_ID = "stack_id"
+LABEL_STANDARD = "standard"
+LABEL_STAT = "stat"
+LABEL_STAT_TYPE = "stat_type"
+LABEL_STATE = "state"
+LABEL_STATUS = "status"
+LABEL_STATUS_CODE = "status_code"
+LABEL_SUBNET = "subnet"
+LABEL_TAC = "tac"
+LABEL_TAG = "tag"
+LABEL_THREAT_TYPE = "threat_type"
+LABEL_TRAFFIC_CLASS = "traffic_class"
+LABEL_TYPE = "type"
+LABEL_UTILIZATION_TYPE = "utilization_type"
+LABEL_VALIDATION_ERROR = "validation_error"
+LABEL_VERSION = "version"
+LABEL_VLAN = "vlan"
+LABEL_WARNING_TYPE = "warning_type"
+LABEL_ZONE_ID = "zone_id"
+LABEL_ZONE_NAME = "zone_name"
 
 # Prometheus metric names
 PROM_IO_M7KNI_EXPORTER_COLLECTOR_DURATION_SECONDS = "io_m7kni_exporter_collector_duration_seconds"
@@ -36,6 +144,29 @@ PROM_IO_M7KNI_EXPORTER_COLLECTOR_ERRORS_TOTAL = "io_m7kni_exporter_collector_err
 PROM_IO_M7KNI_EXPORTER_COLLECTOR_LAST_SUCCESS_TIMESTAMP_SECONDS = (
     "io_m7kni_exporter_collector_last_success_timestamp_seconds"
 )
+PROM_MERAKI_ALERTS_ACTIVE = "meraki_alerts_active"
+PROM_MERAKI_ALERTS_BY_NETWORK = "meraki_alerts_by_network"
+PROM_MERAKI_ALERTS_BY_SEVERITY = "meraki_alerts_by_severity"
+PROM_MERAKI_AP_CHANNEL_UTILIZATION_2_4GHZ_PERCENT = "meraki_ap_channel_utilization_2_4ghz_percent"
+PROM_MERAKI_AP_CHANNEL_UTILIZATION_5GHZ_PERCENT = "meraki_ap_channel_utilization_5ghz_percent"
+PROM_MERAKI_AP_CHANNEL_UTILIZATION_6GHZ_PERCENT = "meraki_ap_channel_utilization_6ghz_percent"
+PROM_MERAKI_CLIENT_APPLICATION_USAGE_RECV_BYTES = "meraki_client_application_usage_recv_bytes"
+PROM_MERAKI_CLIENT_APPLICATION_USAGE_SENT_BYTES = "meraki_client_application_usage_sent_bytes"
+PROM_MERAKI_CLIENT_APPLICATION_USAGE_TOTAL_BYTES = "meraki_client_application_usage_total_bytes"
+PROM_MERAKI_CLIENT_INFO = "meraki_client_info"
+PROM_MERAKI_CLIENT_STATUS = "meraki_client_status"
+PROM_MERAKI_CLIENT_USAGE_RECV_BYTES = "meraki_client_usage_recv_bytes"
+PROM_MERAKI_CLIENT_USAGE_SENT_BYTES = "meraki_client_usage_sent_bytes"
+PROM_MERAKI_CLIENT_USAGE_TOTAL_BYTES = "meraki_client_usage_total_bytes"
+PROM_MERAKI_CLIENTS_PER_SSID_COUNT = "meraki_clients_per_ssid_count"
+PROM_MERAKI_CLIENTS_PER_VLAN_COUNT = "meraki_clients_per_vlan_count"
+PROM_MERAKI_DEVICE_FIRMWARE_INFO = "meraki_device_firmware_info"
+PROM_MERAKI_DEVICE_MEMORY_FREE_BYTES = "meraki_device_memory_free_bytes"
+PROM_MERAKI_DEVICE_MEMORY_TOTAL_BYTES = "meraki_device_memory_total_bytes"
+PROM_MERAKI_DEVICE_MEMORY_USAGE_PERCENT = "meraki_device_memory_usage_percent"
+PROM_MERAKI_DEVICE_MEMORY_USED_BYTES = "meraki_device_memory_used_bytes"
+PROM_MERAKI_DEVICE_STATUS_INFO = "meraki_device_status_info"
+PROM_MERAKI_DEVICE_UP = "meraki_device_up"
 PROM_MERAKI_EXPORTER_API_RATE_LIMITER_THROTTLED_TOTAL = (
     "meraki_exporter_api_rate_limiter_throttled_total"
 )
@@ -146,6 +277,350 @@ PROM_MERAKI_EXPORTER_TASK_QUEUE_WAIT_SECONDS = "meraki_exporter_task_queue_wait_
 PROM_MERAKI_EXPORTER_TASKS_ACTIVE = "meraki_exporter_tasks_active"
 PROM_MERAKI_EXPORTER_TASKS_PENDING = "meraki_exporter_tasks_pending"
 PROM_MERAKI_EXPORTER_TOTAL_SERIES = "meraki_exporter_total_series"
+PROM_MERAKI_INSIGHT_APPLICATION_CLIENTS_COUNT = "meraki_insight_application_clients_count"
+PROM_MERAKI_INSIGHT_APPLICATION_INFO = "meraki_insight_application_info"
+PROM_MERAKI_INSIGHT_APPLICATION_LAN_LATENCY_SECONDS = (
+    "meraki_insight_application_lan_latency_seconds"
+)
+PROM_MERAKI_INSIGHT_APPLICATION_LAN_LOSS_PERCENT = "meraki_insight_application_lan_loss_percent"
+PROM_MERAKI_INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND = (
+    "meraki_insight_application_recv_bytes_per_second"
+)
+PROM_MERAKI_INSIGHT_APPLICATION_RESPONSE_DURATION_SECONDS = (
+    "meraki_insight_application_response_duration_seconds"
+)
+PROM_MERAKI_INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND = (
+    "meraki_insight_application_sent_bytes_per_second"
+)
+PROM_MERAKI_INSIGHT_APPLICATION_WAN_LATENCY_SECONDS = (
+    "meraki_insight_application_wan_latency_seconds"
+)
+PROM_MERAKI_INSIGHT_APPLICATION_WAN_LOSS_PERCENT = "meraki_insight_application_wan_loss_percent"
+PROM_MERAKI_INSIGHT_APPLICATIONS = "meraki_insight_applications"
+PROM_MERAKI_MG_CELLULAR_BANDS = "meraki_mg_cellular_bands"
+PROM_MERAKI_MG_ESIM_ACTIVE = "meraki_mg_esim_active"
+PROM_MERAKI_MG_ESIM_INFO = "meraki_mg_esim_info"
+PROM_MERAKI_MG_ESIMS = "meraki_mg_esims"
+PROM_MERAKI_MG_HA_ENABLED = "meraki_mg_ha_enabled"
+PROM_MERAKI_MG_HA_ROLE = "meraki_mg_ha_role"
+PROM_MERAKI_MG_SERVING_CELL_INFO = "meraki_mg_serving_cell_info"
+PROM_MERAKI_MG_UPLINK_ROAMING = "meraki_mg_uplink_roaming"
+PROM_MERAKI_MG_UPLINK_SIGNAL_RSRP_DBM = "meraki_mg_uplink_signal_rsrp_dbm"
+PROM_MERAKI_MG_UPLINK_SIGNAL_RSRQ_DB = "meraki_mg_uplink_signal_rsrq_db"
+PROM_MERAKI_MG_UPLINK_STATUS_INFO = "meraki_mg_uplink_status_info"
+PROM_MERAKI_MR_AGGREGATION_ENABLED = "meraki_mr_aggregation_enabled"
+PROM_MERAKI_MR_AGGREGATION_SPEED_MBPS = "meraki_mr_aggregation_speed_mbps"
+PROM_MERAKI_MR_AIR_MARSHAL_BSSIDS_BY_THREAT_TYPE_COUNT = (
+    "meraki_mr_air_marshal_bssids_by_threat_type_count"
+)
+PROM_MERAKI_MR_AIR_MARSHAL_BSSIDS_COUNT = "meraki_mr_air_marshal_bssids_count"
+PROM_MERAKI_MR_AIR_MARSHAL_CONTAINED_BSSIDS_COUNT = "meraki_mr_air_marshal_contained_bssids_count"
+PROM_MERAKI_MR_AIR_MARSHAL_SSIDS_COUNT = "meraki_mr_air_marshal_ssids_count"
+PROM_MERAKI_MR_AIR_MARSHAL_WIRED_DETECTED_COUNT = "meraki_mr_air_marshal_wired_detected_count"
+PROM_MERAKI_MR_CLIENTS_CONNECTED = "meraki_mr_clients_connected"
+PROM_MERAKI_MR_CONNECTION_STATS_COUNT = "meraki_mr_connection_stats_count"
+PROM_MERAKI_MR_CPU_LOAD_5MIN = "meraki_mr_cpu_load_5min"
+PROM_MERAKI_MR_DEVICE_LATENCY_SECONDS = "meraki_mr_device_latency_seconds"
+PROM_MERAKI_MR_MESH_ROUTE_METRIC = "meraki_mr_mesh_route_metric"
+PROM_MERAKI_MR_MESH_THROUGHPUT_BYTES_PER_SECOND = "meraki_mr_mesh_throughput_bytes_per_second"
+PROM_MERAKI_MR_MESH_USAGE_PERCENT = "meraki_mr_mesh_usage_percent"
+PROM_MERAKI_MR_NETWORK_CLIENT_LATENCY_SECONDS = "meraki_mr_network_client_latency_seconds"
+PROM_MERAKI_MR_NETWORK_PACKET_LOSS_DOWNSTREAM_PERCENT = (
+    "meraki_mr_network_packet_loss_downstream_percent"
+)
+PROM_MERAKI_MR_NETWORK_PACKET_LOSS_TOTAL_PERCENT = "meraki_mr_network_packet_loss_total_percent"
+PROM_MERAKI_MR_NETWORK_PACKET_LOSS_UPSTREAM_PERCENT = (
+    "meraki_mr_network_packet_loss_upstream_percent"
+)
+PROM_MERAKI_MR_NETWORK_PACKETS_COUNT = "meraki_mr_network_packets_count"
+PROM_MERAKI_MR_NETWORK_PACKETS_DOWNSTREAM_COUNT = "meraki_mr_network_packets_downstream_count"
+PROM_MERAKI_MR_NETWORK_PACKETS_DOWNSTREAM_LOST_COUNT = (
+    "meraki_mr_network_packets_downstream_lost_count"
+)
+PROM_MERAKI_MR_NETWORK_PACKETS_LOST_COUNT = "meraki_mr_network_packets_lost_count"
+PROM_MERAKI_MR_NETWORK_PACKETS_UPSTREAM_COUNT = "meraki_mr_network_packets_upstream_count"
+PROM_MERAKI_MR_NETWORK_PACKETS_UPSTREAM_LOST_COUNT = "meraki_mr_network_packets_upstream_lost_count"
+PROM_MERAKI_MR_PACKET_LOSS_DOWNSTREAM_PERCENT = "meraki_mr_packet_loss_downstream_percent"
+PROM_MERAKI_MR_PACKET_LOSS_TOTAL_PERCENT = "meraki_mr_packet_loss_total_percent"
+PROM_MERAKI_MR_PACKET_LOSS_UPSTREAM_PERCENT = "meraki_mr_packet_loss_upstream_percent"
+PROM_MERAKI_MR_PACKETS_COUNT = "meraki_mr_packets_count"
+PROM_MERAKI_MR_PACKETS_DOWNSTREAM_COUNT = "meraki_mr_packets_downstream_count"
+PROM_MERAKI_MR_PACKETS_DOWNSTREAM_LOST_COUNT = "meraki_mr_packets_downstream_lost_count"
+PROM_MERAKI_MR_PACKETS_LOST_COUNT = "meraki_mr_packets_lost_count"
+PROM_MERAKI_MR_PACKETS_UPSTREAM_COUNT = "meraki_mr_packets_upstream_count"
+PROM_MERAKI_MR_PACKETS_UPSTREAM_LOST_COUNT = "meraki_mr_packets_upstream_lost_count"
+PROM_MERAKI_MR_PORT_LINK_NEGOTIATION_INFO = "meraki_mr_port_link_negotiation_info"
+PROM_MERAKI_MR_PORT_LINK_NEGOTIATION_SPEED_MBPS = "meraki_mr_port_link_negotiation_speed_mbps"
+PROM_MERAKI_MR_PORT_POE_INFO = "meraki_mr_port_poe_info"
+PROM_MERAKI_MR_POWER_AC_CONNECTED = "meraki_mr_power_ac_connected"
+PROM_MERAKI_MR_POWER_INFO = "meraki_mr_power_info"
+PROM_MERAKI_MR_POWER_MODE = "meraki_mr_power_mode"
+PROM_MERAKI_MR_POWER_POE_CONNECTED = "meraki_mr_power_poe_connected"
+PROM_MERAKI_MR_RADIO_BROADCASTING = "meraki_mr_radio_broadcasting"
+PROM_MERAKI_MR_RADIO_CHANNEL = "meraki_mr_radio_channel"
+PROM_MERAKI_MR_RADIO_CHANNEL_WIDTH_MHZ = "meraki_mr_radio_channel_width_mhz"
+PROM_MERAKI_MR_RADIO_POWER_DBM = "meraki_mr_radio_power_dbm"
+PROM_MERAKI_MR_RF_PROFILE_INFO = "meraki_mr_rf_profile_info"
+PROM_MERAKI_MR_SIGNAL_RSSI_DBM = "meraki_mr_signal_rssi_dbm"
+PROM_MERAKI_MR_SIGNAL_SNR_DB = "meraki_mr_signal_snr_db"
+PROM_MERAKI_MR_SSID_ALLOW_LAN_ACCESS = "meraki_mr_ssid_allow_lan_access"
+PROM_MERAKI_MR_SSID_CLIENT_COUNT = "meraki_mr_ssid_client_count"
+PROM_MERAKI_MR_SSID_FAILED_CONNECTIONS_COUNT = "meraki_mr_ssid_failed_connections_count"
+PROM_MERAKI_MR_SSID_FIREWALL_RULES = "meraki_mr_ssid_firewall_rules"
+PROM_MERAKI_MR_SSID_USAGE_DOWNSTREAM_BYTES = "meraki_mr_ssid_usage_downstream_bytes"
+PROM_MERAKI_MR_SSID_USAGE_PERCENT = "meraki_mr_ssid_usage_percent"
+PROM_MERAKI_MR_SSID_USAGE_TOTAL_BYTES = "meraki_mr_ssid_usage_total_bytes"
+PROM_MERAKI_MR_SSID_USAGE_UPSTREAM_BYTES = "meraki_mr_ssid_usage_upstream_bytes"
+PROM_MERAKI_MR_WIRELESS_CONTROLLER_INFO = "meraki_mr_wireless_controller_info"
+PROM_MERAKI_MR_WIRELESS_CONTROLLER_JOINED_TIMESTAMP_SECONDS = (
+    "meraki_mr_wireless_controller_joined_timestamp_seconds"
+)
+PROM_MERAKI_MS_DAI_SUPPORTED = "meraki_ms_dai_supported"
+PROM_MERAKI_MS_DAI_TRUSTED_PORT_CONFIGURED = "meraki_ms_dai_trusted_port_configured"
+PROM_MERAKI_MS_DHCP_SERVERS_SEEN_COUNT = "meraki_ms_dhcp_servers_seen_count"
+PROM_MERAKI_MS_LINK_AGGREGATION_MEMBER = "meraki_ms_link_aggregation_member"
+PROM_MERAKI_MS_LINK_AGGREGATIONS = "meraki_ms_link_aggregations"
+PROM_MERAKI_MS_ORG_POE_DRAW_WATTS = "meraki_ms_org_poe_draw_watts"
+PROM_MERAKI_MS_POE_BUDGET_WATTS = "meraki_ms_poe_budget_watts"
+PROM_MERAKI_MS_POE_NETWORK_TOTAL_ENERGY_JOULES = "meraki_ms_poe_network_total_energy_joules"
+PROM_MERAKI_MS_POE_PORT_ENERGY_JOULES = "meraki_ms_poe_port_energy_joules"
+PROM_MERAKI_MS_POE_TOTAL_ENERGY_JOULES = "meraki_ms_poe_total_energy_joules"
+PROM_MERAKI_MS_PORT_8021X_ACTIVE = "meraki_ms_port_8021x_active"
+PROM_MERAKI_MS_PORT_8021X_STATUS = "meraki_ms_port_8021x_status"
+PROM_MERAKI_MS_PORT_CLIENT_COUNT = "meraki_ms_port_client_count"
+PROM_MERAKI_MS_PORT_ERROR_ACTIVE = "meraki_ms_port_error_active"
+PROM_MERAKI_MS_PORT_INFO = "meraki_ms_port_info"
+PROM_MERAKI_MS_PORT_NEIGHBOR_PRESENT = "meraki_ms_port_neighbor_present"
+PROM_MERAKI_MS_PORT_PACKETS_BROADCAST_COUNT = "meraki_ms_port_packets_broadcast_count"
+PROM_MERAKI_MS_PORT_PACKETS_COLLISIONS_COUNT = "meraki_ms_port_packets_collisions_count"
+PROM_MERAKI_MS_PORT_PACKETS_COUNT = "meraki_ms_port_packets_count"
+PROM_MERAKI_MS_PORT_PACKETS_CRCERRORS_COUNT = "meraki_ms_port_packets_crcerrors_count"
+PROM_MERAKI_MS_PORT_PACKETS_FRAGMENTS_COUNT = "meraki_ms_port_packets_fragments_count"
+PROM_MERAKI_MS_PORT_PACKETS_MULTICAST_COUNT = "meraki_ms_port_packets_multicast_count"
+PROM_MERAKI_MS_PORT_PACKETS_RATE = "meraki_ms_port_packets_rate"
+PROM_MERAKI_MS_PORT_PACKETS_RATE_BROADCAST = "meraki_ms_port_packets_rate_broadcast"
+PROM_MERAKI_MS_PORT_PACKETS_RATE_COLLISIONS = "meraki_ms_port_packets_rate_collisions"
+PROM_MERAKI_MS_PORT_PACKETS_RATE_CRCERRORS = "meraki_ms_port_packets_rate_crcerrors"
+PROM_MERAKI_MS_PORT_PACKETS_RATE_FRAGMENTS = "meraki_ms_port_packets_rate_fragments"
+PROM_MERAKI_MS_PORT_PACKETS_RATE_MULTICAST = "meraki_ms_port_packets_rate_multicast"
+PROM_MERAKI_MS_PORT_PACKETS_RATE_TOPOLOGYCHANGES = "meraki_ms_port_packets_rate_topologychanges"
+PROM_MERAKI_MS_PORT_PACKETS_TOPOLOGYCHANGES_COUNT = "meraki_ms_port_packets_topologychanges_count"
+PROM_MERAKI_MS_PORT_STATUS = "meraki_ms_port_status"
+PROM_MERAKI_MS_PORT_STP_STATE = "meraki_ms_port_stp_state"
+PROM_MERAKI_MS_PORT_TRAFFIC_BYTES_PER_SECOND = "meraki_ms_port_traffic_bytes_per_second"
+PROM_MERAKI_MS_PORT_USAGE_BYTES = "meraki_ms_port_usage_bytes"
+PROM_MERAKI_MS_PORT_WARNING_ACTIVE = "meraki_ms_port_warning_active"
+PROM_MERAKI_MS_PORTS_ACTIVE = "meraki_ms_ports_active"
+PROM_MERAKI_MS_PORTS_BY_LINK_SPEED = "meraki_ms_ports_by_link_speed"
+PROM_MERAKI_MS_PORTS_BY_MEDIA = "meraki_ms_ports_by_media"
+PROM_MERAKI_MS_PORTS_INACTIVE = "meraki_ms_ports_inactive"
+PROM_MERAKI_MS_POWER_SUPPLY_STATUS = "meraki_ms_power_supply_status"
+PROM_MERAKI_MS_POWER_USAGE_WATTS = "meraki_ms_power_usage_watts"
+PROM_MERAKI_MS_STACK_MEMBER_STATUS = "meraki_ms_stack_member_status"
+PROM_MERAKI_MS_STACK_MEMBERS = "meraki_ms_stack_members"
+PROM_MERAKI_MS_STP_PRIORITY = "meraki_ms_stp_priority"
+PROM_MERAKI_MT_ALERT_PROFILES = "meraki_mt_alert_profiles"
+PROM_MERAKI_MT_ALERTING_SENSORS_COUNT = "meraki_mt_alerting_sensors_count"
+PROM_MERAKI_MT_APPARENT_POWER_VA = "meraki_mt_apparent_power_va"
+PROM_MERAKI_MT_BATTERY_PERCENT = "meraki_mt_battery_percent"
+PROM_MERAKI_MT_BUTTON_LAST_PRESS_TIMESTAMP_SECONDS = "meraki_mt_button_last_press_timestamp_seconds"
+PROM_MERAKI_MT_CO2_PPM = "meraki_mt_co2_ppm"
+PROM_MERAKI_MT_CURRENT_AMPS = "meraki_mt_current_amps"
+PROM_MERAKI_MT_DOOR_STATUS = "meraki_mt_door_status"
+PROM_MERAKI_MT_DOWNSTREAM_POWER_ENABLED = "meraki_mt_downstream_power_enabled"
+PROM_MERAKI_MT_FREQUENCY_HZ = "meraki_mt_frequency_hz"
+PROM_MERAKI_MT_GATEWAY_LAST_CONNECTED_TIMESTAMP_SECONDS = (
+    "meraki_mt_gateway_last_connected_timestamp_seconds"
+)
+PROM_MERAKI_MT_GATEWAY_RSSI = "meraki_mt_gateway_rssi"
+PROM_MERAKI_MT_HUMIDITY_PERCENT = "meraki_mt_humidity_percent"
+PROM_MERAKI_MT_INDOOR_AIR_QUALITY_SCORE = "meraki_mt_indoor_air_quality_score"
+PROM_MERAKI_MT_NO2_PPB = "meraki_mt_no2_ppb"
+PROM_MERAKI_MT_NOISE_DB = "meraki_mt_noise_db"
+PROM_MERAKI_MT_O3_PPB = "meraki_mt_o3_ppb"
+PROM_MERAKI_MT_PM10_UG_M3 = "meraki_mt_pm10_ug_m3"
+PROM_MERAKI_MT_PM25_UG_M3 = "meraki_mt_pm25_ug_m3"
+PROM_MERAKI_MT_POWER_FACTOR_PERCENT = "meraki_mt_power_factor_percent"
+PROM_MERAKI_MT_READING_TIMESTAMP_SECONDS = "meraki_mt_reading_timestamp_seconds"
+PROM_MERAKI_MT_REAL_POWER_WATTS = "meraki_mt_real_power_watts"
+PROM_MERAKI_MT_RELATED_DEVICE_INFO = "meraki_mt_related_device_info"
+PROM_MERAKI_MT_REMOTE_LOCKOUT_STATUS = "meraki_mt_remote_lockout_status"
+PROM_MERAKI_MT_TEMPERATURE_CELSIUS = "meraki_mt_temperature_celsius"
+PROM_MERAKI_MT_TVOC_PPB = "meraki_mt_tvoc_ppb"
+PROM_MERAKI_MT_VOLTAGE_VOLTS = "meraki_mt_voltage_volts"
+PROM_MERAKI_MT_WATER_DETECTED = "meraki_mt_water_detected"
+PROM_MERAKI_MV_ANALYTICS_ZONES = "meraki_mv_analytics_zones"
+PROM_MERAKI_MV_AUDIO_RECORDING_ENABLED = "meraki_mv_audio_recording_enabled"
+PROM_MERAKI_MV_MOTION_BASED_RETENTION_ENABLED = "meraki_mv_motion_based_retention_enabled"
+PROM_MERAKI_MV_ONBOARDING_STATUS = "meraki_mv_onboarding_status"
+PROM_MERAKI_MV_PEOPLE_COUNT = "meraki_mv_people_count"
+PROM_MERAKI_MV_QUALITY_RETENTION_INFO = "meraki_mv_quality_retention_info"
+PROM_MERAKI_MV_RESTRICTED_BANDWIDTH_MODE_ENABLED = "meraki_mv_restricted_bandwidth_mode_enabled"
+PROM_MERAKI_MV_SENSE_ENABLED = "meraki_mv_sense_enabled"
+PROM_MERAKI_MV_SENSE_MQTT_BROKER_CONFIGURED = "meraki_mv_sense_mqtt_broker_configured"
+PROM_MERAKI_MV_ZONE_INFO = "meraki_mv_zone_info"
+PROM_MERAKI_MX_CONTENT_FILTERING_ALLOWED_URL_PATTERNS = (
+    "meraki_mx_content_filtering_allowed_url_patterns"
+)
+PROM_MERAKI_MX_CONTENT_FILTERING_BLOCKED_CATEGORIES = (
+    "meraki_mx_content_filtering_blocked_categories"
+)
+PROM_MERAKI_MX_CONTENT_FILTERING_BLOCKED_URL_PATTERNS = (
+    "meraki_mx_content_filtering_blocked_url_patterns"
+)
+PROM_MERAKI_MX_DHCP_SUBNET_FREE_IPS = "meraki_mx_dhcp_subnet_free_ips"
+PROM_MERAKI_MX_DHCP_SUBNET_USED_IPS = "meraki_mx_dhcp_subnet_used_ips"
+PROM_MERAKI_MX_FIREWALL_DEFAULT_POLICY = "meraki_mx_firewall_default_policy"
+PROM_MERAKI_MX_FIREWALL_RULES = "meraki_mx_firewall_rules"
+PROM_MERAKI_MX_HA_ENABLED = "meraki_mx_ha_enabled"
+PROM_MERAKI_MX_HA_MODE = "meraki_mx_ha_mode"
+PROM_MERAKI_MX_HA_ROLE = "meraki_mx_ha_role"
+PROM_MERAKI_MX_IDS_MODE = "meraki_mx_ids_mode"
+PROM_MERAKI_MX_IDS_RULESET = "meraki_mx_ids_ruleset"
+PROM_MERAKI_MX_MALWARE_ALLOWED_FILES = "meraki_mx_malware_allowed_files"
+PROM_MERAKI_MX_MALWARE_ALLOWED_URLS = "meraki_mx_malware_allowed_urls"
+PROM_MERAKI_MX_MALWARE_PROTECTION_ENABLED = "meraki_mx_malware_protection_enabled"
+PROM_MERAKI_MX_NAT_RULES = "meraki_mx_nat_rules"
+PROM_MERAKI_MX_PERFORMANCE_SCORE = "meraki_mx_performance_score"
+PROM_MERAKI_MX_PORT_FORWARDING_RULES = "meraki_mx_port_forwarding_rules"
+PROM_MERAKI_MX_SECURITY_EVENTS_BY_NETWORK_COUNT = "meraki_mx_security_events_by_network_count"
+PROM_MERAKI_MX_SECURITY_EVENTS_COUNT = "meraki_mx_security_events_count"
+PROM_MERAKI_MX_STATIC_ROUTES = "meraki_mx_static_routes"
+PROM_MERAKI_MX_STATIC_ROUTES_ENABLED = "meraki_mx_static_routes_enabled"
+PROM_MERAKI_MX_UPLINK_INFO = "meraki_mx_uplink_info"
+PROM_MERAKI_MX_UPLINK_LATENCY_SECONDS = "meraki_mx_uplink_latency_seconds"
+PROM_MERAKI_MX_UPLINK_LOSS_PERCENT = "meraki_mx_uplink_loss_percent"
+PROM_MERAKI_MX_UPLINK_RECV_BYTES = "meraki_mx_uplink_recv_bytes"
+PROM_MERAKI_MX_UPLINK_SENT_BYTES = "meraki_mx_uplink_sent_bytes"
+PROM_MERAKI_MX_UPLINK_SIGNAL_RSRP_DBM = "meraki_mx_uplink_signal_rsrp_dbm"
+PROM_MERAKI_MX_UPLINK_SIGNAL_RSRQ_DB = "meraki_mx_uplink_signal_rsrq_db"
+PROM_MERAKI_MX_UPLINKS_BY_STATUS = "meraki_mx_uplinks_by_status"
+PROM_MERAKI_MX_VLANS = "meraki_mx_vlans"
+PROM_MERAKI_MX_VPN_HUBS = "meraki_mx_vpn_hubs"
+PROM_MERAKI_MX_VPN_PEER_STATUS = "meraki_mx_vpn_peer_status"
+PROM_MERAKI_MX_VPN_PEERS = "meraki_mx_vpn_peers"
+PROM_MERAKI_MX_VPN_SITE_TO_SITE_MODE = "meraki_mx_vpn_site_to_site_mode"
+PROM_MERAKI_MX_VPN_STATS_AVG_JITTER_SECONDS = "meraki_mx_vpn_stats_avg_jitter_seconds"
+PROM_MERAKI_MX_VPN_STATS_AVG_LATENCY_SECONDS = "meraki_mx_vpn_stats_avg_latency_seconds"
+PROM_MERAKI_MX_VPN_STATS_AVG_LOSS_PERCENT = "meraki_mx_vpn_stats_avg_loss_percent"
+PROM_MERAKI_MX_VPN_STATS_AVG_MOS = "meraki_mx_vpn_stats_avg_mos"
+PROM_MERAKI_MX_VPN_SUBNETS_ADVERTISED = "meraki_mx_vpn_subnets_advertised"
+PROM_MERAKI_MX_VPN_USAGE_RECV_BYTES = "meraki_mx_vpn_usage_recv_bytes"
+PROM_MERAKI_MX_VPN_USAGE_SENT_BYTES = "meraki_mx_vpn_usage_sent_bytes"
+PROM_MERAKI_NETWORK_BLUETOOTH_CLIENTS_COUNT = "meraki_network_bluetooth_clients_count"
+PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_2_4GHZ_PERCENT = (
+    "meraki_network_channel_utilization_2_4ghz_percent"
+)
+PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_5GHZ_PERCENT = (
+    "meraki_network_channel_utilization_5ghz_percent"
+)
+PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_6GHZ_PERCENT = (
+    "meraki_network_channel_utilization_6ghz_percent"
+)
+PROM_MERAKI_NETWORK_FILTER_MATCH = "meraki_network_filter_match"
+PROM_MERAKI_NETWORK_FILTER_NETWORKS = "meraki_network_filter_networks"
+PROM_MERAKI_NETWORK_FILTER_RESOLVED = "meraki_network_filter_resolved"
+PROM_MERAKI_NETWORK_FIRMWARE_UP_TO_DATE = "meraki_network_firmware_up_to_date"
+PROM_MERAKI_NETWORK_HEALTH_ALERTS = "meraki_network_health_alerts"
+PROM_MERAKI_NETWORK_INFO = "meraki_network_info"
+PROM_MERAKI_NETWORK_TAG_INFO = "meraki_network_tag_info"
+PROM_MERAKI_NETWORK_WIRELESS_CONNECTION_STATS_COUNT = (
+    "meraki_network_wireless_connection_stats_count"
+)
+PROM_MERAKI_NETWORK_WIRELESS_DOWNLOAD_BYTES_PER_SECOND = (
+    "meraki_network_wireless_download_bytes_per_second"
+)
+PROM_MERAKI_NETWORK_WIRELESS_UPLOAD_BYTES_PER_SECOND = (
+    "meraki_network_wireless_upload_bytes_per_second"
+)
+PROM_MERAKI_ORG = "meraki_org"
+PROM_MERAKI_ORG_ADAPTIVE_POLICY_ACLS = "meraki_org_adaptive_policy_acls"
+PROM_MERAKI_ORG_ADAPTIVE_POLICY_GROUPS = "meraki_org_adaptive_policy_groups"
+PROM_MERAKI_ORG_ADAPTIVE_POLICY_POLICIES = "meraki_org_adaptive_policy_policies"
+PROM_MERAKI_ORG_ADMINS = "meraki_org_admins"
+PROM_MERAKI_ORG_ADMINS_TWO_FACTOR_ENABLED = "meraki_org_admins_two_factor_enabled"
+PROM_MERAKI_ORG_API_REQUESTS_BY_OPERATION = "meraki_org_api_requests_by_operation"
+PROM_MERAKI_ORG_API_REQUESTS_BY_STATUS = "meraki_org_api_requests_by_status"
+PROM_MERAKI_ORG_API_REQUESTS_COUNT = "meraki_org_api_requests_count"
+PROM_MERAKI_ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES = "meraki_org_application_usage_downstream_bytes"
+PROM_MERAKI_ORG_APPLICATION_USAGE_PERCENT = "meraki_org_application_usage_percent"
+PROM_MERAKI_ORG_APPLICATION_USAGE_TOTAL_BYTES = "meraki_org_application_usage_total_bytes"
+PROM_MERAKI_ORG_APPLICATION_USAGE_UPSTREAM_BYTES = "meraki_org_application_usage_upstream_bytes"
+PROM_MERAKI_ORG_CLIENTS_COUNT = "meraki_org_clients_count"
+PROM_MERAKI_ORG_CONFIG_TEMPLATES = "meraki_org_config_templates"
+PROM_MERAKI_ORG_CONFIGURATION_CHANGES_COUNT = "meraki_org_configuration_changes_count"
+PROM_MERAKI_ORG_DEVICES = "meraki_org_devices"
+PROM_MERAKI_ORG_DEVICES_AVAILABILITY = "meraki_org_devices_availability"
+PROM_MERAKI_ORG_DEVICES_AVAILABILITY_CHANGES_COUNT = "meraki_org_devices_availability_changes_count"
+PROM_MERAKI_ORG_DEVICES_BY_MODEL = "meraki_org_devices_by_model"
+PROM_MERAKI_ORG_EARLY_ACCESS_OPT_IN_INFO = "meraki_org_early_access_opt_in_info"
+PROM_MERAKI_ORG_EARLY_ACCESS_OPT_IN_SCOPED_NETWORKS = (
+    "meraki_org_early_access_opt_in_scoped_networks"
+)
+PROM_MERAKI_ORG_FIRMWARE_UPGRADES = "meraki_org_firmware_upgrades"
+PROM_MERAKI_ORG_FIRMWARE_UPGRADES_PENDING = "meraki_org_firmware_upgrades_pending"
+PROM_MERAKI_ORG_HAS_BETA_API = "meraki_org_has_beta_api"
+PROM_MERAKI_ORG_LICENSES = "meraki_org_licenses"
+PROM_MERAKI_ORG_LICENSES_EXPIRING = "meraki_org_licenses_expiring"
+PROM_MERAKI_ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ATTEMPTS = (
+    "meraki_org_login_security_account_lockout_attempts"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ENABLED = (
+    "meraki_org_login_security_account_lockout_enabled"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_API_IP_RESTRICTIONS_ENABLED = (
+    "meraki_org_login_security_api_ip_restrictions_enabled"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_COUNT = (
+    "meraki_org_login_security_different_passwords_count"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_ENABLED = (
+    "meraki_org_login_security_different_passwords_enabled"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_IDLE_TIMEOUT_ENABLED = (
+    "meraki_org_login_security_idle_timeout_enabled"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_IDLE_TIMEOUT_SECONDS = (
+    "meraki_org_login_security_idle_timeout_seconds"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_IP_RANGES_ENABLED = "meraki_org_login_security_ip_ranges_enabled"
+PROM_MERAKI_ORG_LOGIN_SECURITY_MINIMUM_PASSWORD_LENGTH = (
+    "meraki_org_login_security_minimum_password_length"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_ENABLED = (
+    "meraki_org_login_security_password_expiration_enabled"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_SECONDS = (
+    "meraki_org_login_security_password_expiration_seconds"
+)
+PROM_MERAKI_ORG_LOGIN_SECURITY_TWO_FACTOR_ENABLED = "meraki_org_login_security_two_factor_enabled"
+PROM_MERAKI_ORG_NETWORKS = "meraki_org_networks"
+PROM_MERAKI_ORG_NETWORKS_BOUND_TO_TEMPLATE = "meraki_org_networks_bound_to_template"
+PROM_MERAKI_ORG_PACKETCAPTURES = "meraki_org_packetcaptures"
+PROM_MERAKI_ORG_PACKETCAPTURES_REMAINING = "meraki_org_packetcaptures_remaining"
+PROM_MERAKI_ORG_SAML_ENABLED = "meraki_org_saml_enabled"
+PROM_MERAKI_ORG_SAML_IDPS = "meraki_org_saml_idps"
+PROM_MERAKI_ORG_TOP_CLIENT_USAGE_TOTAL_BYTES = "meraki_org_top_client_usage_total_bytes"
+PROM_MERAKI_ORG_TOP_MANUFACTURER_USAGE_TOTAL_BYTES = "meraki_org_top_manufacturer_usage_total_bytes"
+PROM_MERAKI_ORG_TOP_SSID_USAGE_TOTAL_BYTES = "meraki_org_top_ssid_usage_total_bytes"
+PROM_MERAKI_ORG_USAGE_DOWNSTREAM_BYTES = "meraki_org_usage_downstream_bytes"
+PROM_MERAKI_ORG_USAGE_TOTAL_BYTES = "meraki_org_usage_total_bytes"
+PROM_MERAKI_ORG_USAGE_UPSTREAM_BYTES = "meraki_org_usage_upstream_bytes"
+PROM_MERAKI_ORG_WEBHOOK_DELIVERIES_COUNT = "meraki_org_webhook_deliveries_count"
+PROM_MERAKI_SENSOR_ALERTS_COUNT = "meraki_sensor_alerts_count"
+PROM_MERAKI_WEBHOOK_DELIVERY_ATTEMPTS_TOTAL = "meraki_webhook_delivery_attempts_total"
+PROM_MERAKI_WEBHOOK_DEVICE_STATE_TRANSITIONS_TOTAL = "meraki_webhook_device_state_transitions_total"
+PROM_MERAKI_WEBHOOK_EVENTS_FAILED_TOTAL = "meraki_webhook_events_failed_total"
+PROM_MERAKI_WEBHOOK_EVENTS_PROCESSED_TOTAL = "meraki_webhook_events_processed_total"
+PROM_MERAKI_WEBHOOK_EVENTS_RECEIVED_TOTAL = "meraki_webhook_events_received_total"
+PROM_MERAKI_WEBHOOK_PROCESSING_DURATION_SECONDS = "meraki_webhook_processing_duration_seconds"
+PROM_MERAKI_WEBHOOK_REPLAYS_REJECTED_TOTAL = "meraki_webhook_replays_rejected_total"
+PROM_MERAKI_WEBHOOK_STALE_REJECTED_TOTAL = "meraki_webhook_stale_rejected_total"
+PROM_MERAKI_WEBHOOK_UNIQUE_ALERTS_TOTAL = "meraki_webhook_unique_alerts_total"
+PROM_MERAKI_WEBHOOK_VALIDATION_FAILURES_TOTAL = "meraki_webhook_validation_failures_total"
+PROM_MERAKI_WIRELESS_CLIENT_CAPABILITIES_COUNT = "meraki_wireless_client_capabilities_count"
+PROM_MERAKI_WIRELESS_CLIENT_RSSI = "meraki_wireless_client_rssi"
+PROM_MERAKI_WIRELESS_CLIENT_SNR = "meraki_wireless_client_snr"
 PROM_OTEL_SDK_EXPORTER_METRIC_DATA_POINT_EXPORTED_TOTAL = (
     "otel_sdk_exporter_metric_data_point_exported_total"
 )
@@ -157,6 +632,7 @@ METRICS: dict[str, Metric] = {
         "io.m7kni.exporter.collector.duration",
         "histogram",
         "s",
+        "Time one collection took, whether it succeeded or failed.",
         (
             "error.type",
             "io.m7kni.exporter.collector.name",
@@ -166,6 +642,7 @@ METRICS: dict[str, Metric] = {
         "io.m7kni.exporter.collector.errors",
         "counter",
         "{error}",
+        "Errors a collector met, including those that did not fail the whole collection.",
         (
             "error.type",
             "io.m7kni.exporter.collector.name",
@@ -175,12 +652,305 @@ METRICS: dict[str, Metric] = {
         "io.m7kni.exporter.collector.last_success.timestamp",
         "gauge",
         "s",
+        "Unix time at which the collector last finished a collection without failing.",
         ("io.m7kni.exporter.collector.name",),
+    ),
+    PROM_MERAKI_ALERTS_ACTIVE: Metric(
+        "meraki_alerts_active",
+        "gauge",
+        "{alert}",
+        "Number of active Meraki assurance alerts",
+        (
+            "alert_type",
+            "category_type",
+            "device_type",
+            "network_id",
+            "org_id",
+            "severity",
+        ),
+    ),
+    PROM_MERAKI_ALERTS_BY_NETWORK: Metric(
+        "meraki_alerts_by_network",
+        "gauge",
+        "{alert}",
+        "Number of active alerts per network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ALERTS_BY_SEVERITY: Metric(
+        "meraki_alerts_by_severity",
+        "gauge",
+        "{alert}",
+        "Number of active alerts by severity",
+        (
+            "org_id",
+            "severity",
+        ),
+    ),
+    PROM_MERAKI_AP_CHANNEL_UTILIZATION_2_4GHZ_PERCENT: Metric(
+        "meraki_ap_channel_utilization_2_4ghz_percent",
+        "gauge",
+        "%",
+        "2.4GHz channel utilization percentage per AP, 10-min bucket",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "utilization_type",
+        ),
+    ),
+    PROM_MERAKI_AP_CHANNEL_UTILIZATION_5GHZ_PERCENT: Metric(
+        "meraki_ap_channel_utilization_5ghz_percent",
+        "gauge",
+        "%",
+        "5GHz channel utilization percentage per AP, 10-min bucket",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "utilization_type",
+        ),
+    ),
+    PROM_MERAKI_AP_CHANNEL_UTILIZATION_6GHZ_PERCENT: Metric(
+        "meraki_ap_channel_utilization_6ghz_percent",
+        "gauge",
+        "%",
+        "6GHz channel utilization percentage per AP, 10-min bucket",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "utilization_type",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_APPLICATION_USAGE_RECV_BYTES: Metric(
+        "meraki_client_application_usage_recv_bytes",
+        "gauge",
+        "By",
+        "Bytes received by client per application in the last hour",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+            "type",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_APPLICATION_USAGE_SENT_BYTES: Metric(
+        "meraki_client_application_usage_sent_bytes",
+        "gauge",
+        "By",
+        "Bytes sent by client per application in the last hour",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+            "type",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_APPLICATION_USAGE_TOTAL_BYTES: Metric(
+        "meraki_client_application_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total bytes transferred by client per application in the last hour",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+            "type",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_INFO: Metric(
+        "meraki_client_info",
+        "gauge",
+        "1",
+        "Client information join metric (client_id -> mac/description/hostname/ip/ip6/ssid); value is always 1. The superseded series is removed as soon as a client's hostname/description/IP/SSID changes, so exactly one series per client is exposed.",
+        (
+            "client_id",
+            "description",
+            "hostname",
+            "ip",
+            "ip6",
+            "mac",
+            "network_id",
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_STATUS: Metric(
+        "meraki_client_status",
+        "gauge",
+        "1",
+        "Client online status (1 = online, 0 = offline)",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_USAGE_RECV_BYTES: Metric(
+        "meraki_client_usage_recv_bytes",
+        "gauge",
+        "By",
+        "Bytes received by client in the last hour",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_USAGE_SENT_BYTES: Metric(
+        "meraki_client_usage_sent_bytes",
+        "gauge",
+        "By",
+        "Bytes sent by client in the last hour",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_CLIENT_USAGE_TOTAL_BYTES: Metric(
+        "meraki_client_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total bytes transferred by client in the last hour",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_CLIENTS_PER_SSID_COUNT: Metric(
+        "meraki_clients_per_ssid_count",
+        "gauge",
+        "{client}",
+        "Count of clients per SSID, over the last hour",
+        (
+            "network_id",
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_CLIENTS_PER_VLAN_COUNT: Metric(
+        "meraki_clients_per_vlan_count",
+        "gauge",
+        "{client}",
+        "Count of clients per VLAN, over the last hour",
+        (
+            "network_id",
+            "org_id",
+            "vlan",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_FIRMWARE_INFO: Metric(
+        "meraki_device_firmware_info",
+        "gauge",
+        "1",
+        "Device firmware join metric (value 1): maps serial -> running firmware. Numeric device series join firmware via on(serial) group_left(firmware)",
+        (
+            "device_type",
+            "firmware",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_MEMORY_FREE_BYTES: Metric(
+        "meraki_device_memory_free_bytes",
+        "gauge",
+        "By",
+        "Device memory free in bytes (derived from the API's binary KiB value x1024), 5-min window",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "stat",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_MEMORY_TOTAL_BYTES: Metric(
+        "meraki_device_memory_total_bytes",
+        "gauge",
+        "By",
+        "Device memory total provisioned in bytes (derived from the API's binary KiB value x1024)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_MEMORY_USAGE_PERCENT: Metric(
+        "meraki_device_memory_usage_percent",
+        "gauge",
+        "%",
+        "Device memory usage percentage (maximum from most recent interval)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_MEMORY_USED_BYTES: Metric(
+        "meraki_device_memory_used_bytes",
+        "gauge",
+        "By",
+        "Device memory used in bytes (derived from the API's binary KiB value x1024), 5-min window",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "stat",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_STATUS_INFO: Metric(
+        "meraki_device_status_info",
+        "gauge",
+        "1",
+        "Device status information",
+        (
+            "device_type",
+            "model",
+            "name",
+            "network_id",
+            "org_id",
+            "serial",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_DEVICE_UP: Metric(
+        "meraki_device_up",
+        "gauge",
+        "1",
+        "Device online status (1 = online, 0 = offline)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
     ),
     PROM_MERAKI_EXPORTER_API_RATE_LIMITER_THROTTLED_TOTAL: Metric(
         "meraki_exporter_api_rate_limiter_throttled_total",
         "counter",
         "{request}",
+        "Total number of client-side rate limiter waits",
         (
             "endpoint",
             "org_id",
@@ -190,12 +960,14 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_api_rate_limiter_tokens",
         "gauge",
         "{token}",
+        "Estimated remaining tokens in client-side rate limiter bucket",
         ("org_id",),
     ),
     PROM_MERAKI_EXPORTER_API_RATE_LIMITER_WAIT_SECONDS: Metric(
         "meraki_exporter_api_rate_limiter_wait_seconds",
         "histogram",
         "s",
+        "Seconds spent waiting for client-side rate limiter",
         (
             "endpoint",
             "org_id",
@@ -205,6 +977,7 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_api_request_attempts_total",
         "counter",
         "{request}",
+        "Total outbound Meraki API request attempts by operation and outcome, one per page of a paginated fetch.",
         (
             "operation",
             "status",
@@ -214,6 +987,7 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_api_requests_total",
         "counter",
         "{request}",
+        "Total outbound Meraki API request attempts made by this exporter process, one per page of a paginated fetch.",
         (
             "endpoint",
             "method",
@@ -224,6 +998,7 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_api_retry_total",
         "counter",
         "{retry}",
+        "Total number of API retry attempts",
         (
             "endpoint",
             "retry_reason",
@@ -233,6 +1008,7 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_build_info",
         "gauge",
         "1",
+        "Exporter build information as a constant gauge (value always 1); the version and commit labels identify the running build. Local/dev builds without the APP_VERSION and GIT_COMMIT build-args report version='0.0.0+dev' and commit='unknown'.",
         (
             "commit",
             "version",
@@ -242,48 +1018,56 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_cardinality_analyzed_metrics",
         "gauge",
         "{metric}",
+        "Number of metrics analyzed in last run",
         (),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_DURATION_SECONDS: Metric(
         "meraki_exporter_cardinality_duration_seconds",
         "gauge",
         "s",
+        "Time taken to complete cardinality analysis",
         (),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_EXPORTER_SERIES: Metric(
         "meraki_exporter_cardinality_exporter_series",
         "gauge",
         "{series}",
+        "Exporter self-instrumentation series, excluding CardinalityMonitor self-observability",
         (),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_EXPOSED_SERIES: Metric(
         "meraki_exporter_cardinality_exposed_series",
         "gauge",
         "{series}",
+        "Total metric series exposed by the Prometheus scrape",
         (),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_LIMIT_REACHED_TOTAL: Metric(
         "meraki_exporter_cardinality_limit_reached_total",
         "counter",
         "{cleanup}",
+        "Number of times a metric family exceeded its cardinality budget (cardinality.max_series_per_family). With action=warn (default) series are kept; with action=drop the oldest series in the family are shed.",
         ("metric",),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_PRODUCT_SERIES: Metric(
         "meraki_exporter_cardinality_product_series",
         "gauge",
         "{series}",
+        "Product data series, excluding exporter self-instrumentation and CardinalityMonitor",
         (),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_SELF_SERIES: Metric(
         "meraki_exporter_cardinality_self_series",
         "gauge",
         "{series}",
+        "CardinalityMonitor self-observability series included in the scrape",
         (),
     ),
     PROM_MERAKI_EXPORTER_CARDINALITY_WARNINGS_TOTAL: Metric(
         "meraki_exporter_cardinality_warnings_total",
         "counter",
         "{warning}",
+        "Number of cardinality warnings triggered",
         (
             "metric_name",
             "severity",
@@ -293,90 +1077,105 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_client_dns_cache_expired",
         "gauge",
         "{entry}",
+        "Number of expired entries in DNS cache",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_HIT_RATIO: Metric(
         "meraki_exporter_client_dns_cache_hit_ratio",
         "gauge",
         "1",
+        "Ratio of reverse-DNS lookups served from cache (0..1), cumulative over process lifetime",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_TOTAL: Metric(
         "meraki_exporter_client_dns_cache_total",
         "gauge",
         "{entry}",
+        "Total number of entries in DNS cache",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_VALID: Metric(
         "meraki_exporter_client_dns_cache_valid",
         "gauge",
         "{entry}",
+        "Number of valid entries in DNS cache",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_CACHED_TOTAL: Metric(
         "meraki_exporter_client_dns_lookups_cached_total",
         "counter",
         "{lookup}",
+        "Total number of DNS lookups served from cache",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_FAILED_TOTAL: Metric(
         "meraki_exporter_client_dns_lookups_failed_total",
         "counter",
         "{lookup}",
+        "Total number of failed DNS lookups",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_SUCCESSFUL_TOTAL: Metric(
         "meraki_exporter_client_dns_lookups_successful_total",
         "counter",
         "{lookup}",
+        "Total number of successful DNS lookups",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_TIMEOUT_TOTAL: Metric(
         "meraki_exporter_client_dns_lookups_timeout_total",
         "counter",
         "{lookup}",
+        "Total reverse-DNS lookups that exceeded clients.dns_timeout",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_TOTAL: Metric(
         "meraki_exporter_client_dns_lookups_total",
         "counter",
         "{lookup}",
+        "Total number of DNS lookups performed",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_QUEUE_DEPTH: Metric(
         "meraki_exporter_client_dns_queue_depth",
         "gauge",
         "{entry}",
+        "Peak reverse-DNS producer backlog in the most recently started completed batch",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_QUEUE_WAIT_SECONDS: Metric(
         "meraki_exporter_client_dns_queue_wait_seconds",
         "gauge",
         "s",
+        "Mean reverse-DNS work queue wait time in seconds over the process lifetime",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_DNS_RESOLUTION_SECONDS_TOTAL: Metric(
         "meraki_exporter_client_dns_resolution_seconds_total",
         "counter",
         "s",
+        "Cumulative seconds spent performing reverse-DNS lookups (excludes cache hits)",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_STORE_NETWORKS: Metric(
         "meraki_exporter_client_store_networks",
         "gauge",
         "{network}",
+        "Total number of networks with clients",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENT_STORE_TOTAL: Metric(
         "meraki_exporter_client_store_total",
         "gauge",
         "{client}",
+        "Total number of clients in the store",
         (),
     ),
     PROM_MERAKI_EXPORTER_CLIENTS_OVER_CAP: Metric(
         "meraki_exporter_clients_over_cap",
         "gauge",
         "{client}",
+        "Clients excluded from metric emission in the most recent cycle because the per-network or global client cap was reached (0 = within caps)",
         (
             "network_id",
             "org_id",
@@ -386,36 +1185,42 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_collection_errors_expired_total",
         "counter",
         "{series}",
+        "Total number of metrics expired due to TTL",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTION_PROFILE_INFO: Metric(
         "meraki_exporter_collection_profile_info",
         "gauge",
         "1",
+        "Active collection profile (exactly one profile label has value 1).",
         ("profile",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTION_SMOOTHING_WINDOW_SECONDS: Metric(
         "meraki_exporter_collection_smoothing_window_seconds",
         "gauge",
         "s",
+        "Configured smoothing window for collector runs",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTION_UTILIZATION_RATIO: Metric(
         "meraki_exporter_collection_utilization_ratio",
         "gauge",
         "1",
+        "Fraction of the collector's cadence consumed by collector execution, excluding admission queue wait (0=instant, 1=full cadence)",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTIONS_ACTIVE: Metric(
         "meraki_exporter_collections_active",
         "gauge",
         "{collection}",
+        "Number of parallel organization collections currently active",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTOR_API_CALLS_TOTAL: Metric(
         "meraki_exporter_collector_api_calls_total",
         "counter",
         "{call}",
+        "Total number of API calls made by collectors",
         (
             "endpoint",
             "io.m7kni.exporter.collector.name",
@@ -425,48 +1230,56 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_collector_cadence_seconds",
         "gauge",
         "s",
+        "Effective cadence of a collector (smallest solved interval of its enabled endpoint groups)",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTOR_FAILURE_STREAK: Metric(
         "meraki_exporter_collector_failure_streak",
         "gauge",
         "{failure}",
+        "Consecutive failures for each collector since last success",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_COLLECTOR_START_OFFSET_SECONDS: Metric(
         "meraki_exporter_collector_start_offset_seconds",
         "gauge",
         "s",
+        "Configured collector start offset within smoothing window",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_CPU_USAGE_PERCENT: Metric(
         "meraki_exporter_cpu_usage_percent",
         "gauge",
         "%",
+        "CPU utilization percent of the exporter process itself, sampled periodically (#277).",
         (),
     ),
     PROM_MERAKI_EXPORTER_DATA_LOG_RECORDS_DROPPED_TOTAL: Metric(
         "meraki_exporter_data_log_records_dropped_total",
         "counter",
         "{record}",
+        "Data-log records dropped before entering the OTLP pipeline (emit raised), by event (#622). Best-effort: batch-queue overflow drops are logged by the SDK, not counted here.",
         ("event",),
     ),
     PROM_MERAKI_EXPORTER_DATA_LOG_RECORDS_EMITTED_TOTAL: Metric(
         "meraki_exporter_data_log_records_emitted_total",
         "counter",
         "{record}",
+        "Data-log records handed to the OTLP log pipeline, by event (#622).",
         ("event",),
     ),
     PROM_MERAKI_EXPORTER_EXPIRATION_TRACKED_METRICS: Metric(
         "meraki_exporter_expiration_tracked_metrics",
         "gauge",
         "{series}",
+        "Number of metrics currently tracked for expiration",
         ("io.m7kni.exporter.collector.name",),
     ),
     PROM_MERAKI_EXPORTER_INVENTORY_CACHE_SIZE: Metric(
         "meraki_exporter_inventory_cache_size",
         "gauge",
         "{entry}",
+        "Number of entries in inventory cache",
         (
             "cache_type",
             "org_id",
@@ -476,138 +1289,3381 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_memory_usage_bytes",
         "gauge",
         "By",
+        "Resident memory (RSS) used by the exporter process itself, in bytes (#277).",
         (),
     ),
     PROM_MERAKI_EXPORTER_ORG_COLLECTION_STATUS: Metric(
         "meraki_exporter_org_collection_status",
         "gauge",
         "1",
+        "Organization collection status (1=success, 0=failed or in backoff)",
         ("org_id",),
     ),
     PROM_MERAKI_EXPORTER_OTLP_METRICS_LAST_SUCCESS_TIMESTAMP_SECONDS: Metric(
         "meraki_exporter_otlp_metrics_last_success_timestamp_seconds",
         "gauge",
         "s",
+        "Unix timestamp of the last successful OTLP metrics export; the OTLP-only liveness heartbeat (gap 2). Absent until the first success, then always pushed regardless of include mode.",
         (),
     ),
     PROM_MERAKI_EXPORTER_OTLP_METRICS_POINTS_DROPPED_TOTAL: Metric(
         "meraki_exporter_otlp_metrics_points_dropped_total",
         "counter",
         "{data_point}",
+        "Metric data points dropped before export due to translation failures, best-effort (#339/#313).",
         (),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_BUDGET_RPS: Metric(
         "meraki_exporter_scheduler_budget_rps",
         "gauge",
         "{request}/s",
+        "Configured API budget in requests/second (rate_limit_requests_per_second x rate_limit_shared_fraction; computed schedule input)",
         (),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_BUDGET_UTILIZATION_RATIO: Metric(
         "meraki_exporter_scheduler_budget_utilization_ratio",
         "gauge",
         "1",
+        "Total estimated demand divided by the effective budget (computed schedule output, refreshed on each solver resolve)",
         (),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_EFFECTIVE_BUDGET_RPS: Metric(
         "meraki_exporter_scheduler_effective_budget_rps",
         "gauge",
         "{request}/s",
+        "AIMD-adjusted effective API budget in requests/second (computed schedule input, lowered after 429 throttling and recovered additively)",
         (),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_ESTIMATED_DEMAND_RPS: Metric(
         "meraki_exporter_scheduler_estimated_demand_rps",
         "gauge",
         "{request}/s",
+        "Estimated steady-state API demand per endpoint group in requests/second (computed schedule output, refreshed on each solver resolve; not a measured rate)",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_ATTEMPTS_TOTAL: Metric(
         "meraki_exporter_scheduler_group_attempts_total",
         "counter",
         "{attempt}",
+        "Total endpoint-group attempts admitted by the scheduler.",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_FAILURES_TOTAL: Metric(
         "meraki_exporter_scheduler_group_failures_total",
         "counter",
         "{attempt}",
+        "Total endpoint-group failures attributed by owning collectors.",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SHED: Metric(
         "meraki_exporter_scheduler_group_shed",
         "gauge",
         "1",
+        "Whether an endpoint group is currently deferred by the over-budget policy.",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SKIPS_TOTAL: Metric(
         "meraki_exporter_scheduler_group_skips_total",
         "counter",
         "{attempt}",
+        "Total endpoint-group executions deferred by over-budget shedding.",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SUCCESS_TIMESTAMP_SECONDS: Metric(
         "meraki_exporter_scheduler_group_success_timestamp_seconds",
         "gauge",
         "s",
+        "Unix timestamp of the last successful endpoint-group fetch.",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_INTERVAL_SECONDS: Metric(
         "meraki_exporter_scheduler_interval_seconds",
         "gauge",
         "s",
+        "Solved collection interval per endpoint group in seconds (computed schedule output, refreshed on each solver resolve)",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_OVER_BUDGET: Metric(
         "meraki_exporter_scheduler_over_budget",
         "gauge",
         "1",
+        "Whether the selected scheduler profile exceeds its API budget after solving (1=yes).",
         (),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_STRETCH_FACTOR: Metric(
         "meraki_exporter_scheduler_stretch_factor",
         "gauge",
         "1",
+        "Solved interval divided by the group's volatility floor; 1.0 = unstretched (computed schedule output, refreshed on each solver resolve)",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_THROTTLE_BACKOFFS_TOTAL: Metric(
         "meraki_exporter_scheduler_throttle_backoffs_total",
         "counter",
         "{backoff}",
+        "Total AIMD multiplicative-decrease backoff events (#617): each increment is one 429/Retry-After-driven halving of the effective client-side rate budget, at most one per 30s cooldown window. Computed feedback signal, not a Meraki API metric.",
         (),
     ),
     PROM_MERAKI_EXPORTER_TASK_EXPIRED_BEFORE_START_TOTAL: Metric(
         "meraki_exporter_task_expired_before_start_total",
         "counter",
         "{task}",
+        "Tasks whose admission deadline elapsed before execution began",
         ("phase",),
     ),
     PROM_MERAKI_EXPORTER_TASK_QUEUE_WAIT_SECONDS: Metric(
         "meraki_exporter_task_queue_wait_seconds",
         "histogram",
         "s",
+        "Seconds tasks wait for admission before execution starts",
         ("phase",),
     ),
     PROM_MERAKI_EXPORTER_TASKS_ACTIVE: Metric(
         "meraki_exporter_tasks_active",
         "gauge",
         "{task}",
+        "Tasks admitted for execution",
         ("phase",),
     ),
     PROM_MERAKI_EXPORTER_TASKS_PENDING: Metric(
         "meraki_exporter_tasks_pending",
         "gauge",
         "{task}",
+        "Tasks waiting for a bounded admission slot",
         ("phase",),
     ),
     PROM_MERAKI_EXPORTER_TOTAL_SERIES: Metric(
         "meraki_exporter_total_series",
         "gauge",
         "{series}",
+        "Total number of time series across all metrics",
         (),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_CLIENTS_COUNT: Metric(
+        "meraki_insight_application_clients_count",
+        "gauge",
+        "{client}",
+        "Meraki Insight application client count over the most recent complete 5-minute bucket (windowed count, not a monotonic counter)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_INFO: Metric(
+        "meraki_insight_application_info",
+        "gauge",
+        "1",
+        "Meraki Insight application info (application_id -> name); value is always 1",
+        (
+            "application_id",
+            "name",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_LAN_LATENCY_SECONDS: Metric(
+        "meraki_insight_application_lan_latency_seconds",
+        "gauge",
+        "s",
+        "Meraki Insight application LAN latency in seconds (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_LAN_LOSS_PERCENT: Metric(
+        "meraki_insight_application_lan_loss_percent",
+        "gauge",
+        "%",
+        "Meraki Insight application LAN loss percent (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND: Metric(
+        "meraki_insight_application_recv_bytes_per_second",
+        "gauge",
+        "By/s",
+        "Meraki Insight application bytes received per second (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_RESPONSE_DURATION_SECONDS: Metric(
+        "meraki_insight_application_response_duration_seconds",
+        "gauge",
+        "s",
+        "Meraki Insight application response duration in seconds (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND: Metric(
+        "meraki_insight_application_sent_bytes_per_second",
+        "gauge",
+        "By/s",
+        "Meraki Insight application bytes sent per second (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_WAN_LATENCY_SECONDS: Metric(
+        "meraki_insight_application_wan_latency_seconds",
+        "gauge",
+        "s",
+        "Meraki Insight application WAN latency in seconds (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATION_WAN_LOSS_PERCENT: Metric(
+        "meraki_insight_application_wan_loss_percent",
+        "gauge",
+        "%",
+        "Meraki Insight application WAN loss percent (most recent complete 5-minute bucket over the trailing hour)",
+        (
+            "application_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_INSIGHT_APPLICATIONS: Metric(
+        "meraki_insight_applications",
+        "gauge",
+        "{application}",
+        "Number of applications in the organization's Meraki Insight monitored set",
+        ("org_id",),
+    ),
+    PROM_MERAKI_MG_CELLULAR_BANDS: Metric(
+        "meraki_mg_cellular_bands",
+        "gauge",
+        "{band}",
+        "Count of cellular bands in a given state, per SIM slot and radio access technology",
+        (
+            "connection_type",
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "slot",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MG_ESIM_ACTIVE: Metric(
+        "meraki_mg_esim_active",
+        "gauge",
+        "1",
+        "Cellular gateway eSIM active status (1 = active)",
+        (
+            "eid",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_ESIM_INFO: Metric(
+        "meraki_mg_esim_info",
+        "gauge",
+        "1",
+        "Cellular gateway eSIM inventory info (1 = present)",
+        (
+            "eid",
+            "network_id",
+            "org_id",
+            "provider",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_ESIMS: Metric(
+        "meraki_mg_esims",
+        "gauge",
+        "{esim}",
+        "Number of eSIMs in the organization's cellular gateway eSIM inventory",
+        ("org_id",),
+    ),
+    PROM_MERAKI_MG_HA_ENABLED: Metric(
+        "meraki_mg_ha_enabled",
+        "gauge",
+        "1",
+        "Whether high availability is enabled for the cellular gateway (1 = enabled)",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_HA_ROLE: Metric(
+        "meraki_mg_ha_role",
+        "gauge",
+        "1",
+        "Cellular gateway high-availability role (1 = current role)",
+        (
+            "network_id",
+            "org_id",
+            "role",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_SERVING_CELL_INFO: Metric(
+        "meraki_mg_serving_cell_info",
+        "gauge",
+        "1",
+        "MG cellular gateway current serving cell tower info (1 = present)",
+        (
+            "cell_id",
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "tac",
+        ),
+    ),
+    PROM_MERAKI_MG_UPLINK_ROAMING: Metric(
+        "meraki_mg_uplink_roaming",
+        "gauge",
+        "1",
+        "MG cellular gateway uplink roaming status (1 = roaming, 0 = home)",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_UPLINK_SIGNAL_RSRP_DBM: Metric(
+        "meraki_mg_uplink_signal_rsrp_dbm",
+        "gauge",
+        "dBm",
+        "MG cellular gateway uplink RSRP signal strength in dBm",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_UPLINK_SIGNAL_RSRQ_DB: Metric(
+        "meraki_mg_uplink_signal_rsrq_db",
+        "gauge",
+        "dB",
+        "MG cellular gateway uplink RSRQ signal quality in dB",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MG_UPLINK_STATUS_INFO: Metric(
+        "meraki_mg_uplink_status_info",
+        "gauge",
+        "1",
+        "MG cellular gateway uplink status info (1 = present)",
+        (
+            "apn",
+            "connection_type",
+            "device_type",
+            "interface",
+            "ip",
+            "model",
+            "network_id",
+            "org_id",
+            "provider",
+            "roaming_status",
+            "serial",
+            "signal_type",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MR_AGGREGATION_ENABLED: Metric(
+        "meraki_mr_aggregation_enabled",
+        "gauge",
+        "1",
+        "Access point port aggregation enabled status (1 = enabled, 0 = disabled)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_AGGREGATION_SPEED_MBPS: Metric(
+        "meraki_mr_aggregation_speed_mbps",
+        "gauge",
+        "Mbit/s",
+        "Access point total aggregated port speed in Mbps",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_AIR_MARSHAL_BSSIDS_BY_THREAT_TYPE_COUNT: Metric(
+        "meraki_mr_air_marshal_bssids_by_threat_type_count",
+        "gauge",
+        "{bssid}",
+        "Number of Air Marshal BSSIDs observed by threat type, last hour (rogue/spoof/other; entries without a threat-type field are not counted)",
+        (
+            "network_id",
+            "org_id",
+            "threat_type",
+        ),
+    ),
+    PROM_MERAKI_MR_AIR_MARSHAL_BSSIDS_COUNT: Metric(
+        "meraki_mr_air_marshal_bssids_count",
+        "gauge",
+        "{bssid}",
+        "Total number of BSSIDs across all Air Marshal SSID entries, last hour",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_AIR_MARSHAL_CONTAINED_BSSIDS_COUNT: Metric(
+        "meraki_mr_air_marshal_contained_bssids_count",
+        "gauge",
+        "{bssid}",
+        "Number of Air Marshal BSSIDs currently contained, last hour",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_AIR_MARSHAL_SSIDS_COUNT: Metric(
+        "meraki_mr_air_marshal_ssids_count",
+        "gauge",
+        "{ssid}",
+        "Number of foreign SSID entries observed by Air Marshal over the last hour",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_AIR_MARSHAL_WIRED_DETECTED_COUNT: Metric(
+        "meraki_mr_air_marshal_wired_detected_count",
+        "gauge",
+        "{ssid}",
+        "Number of Air Marshal SSID entries also detected on the wired network, last hour",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_CLIENTS_CONNECTED: Metric(
+        "meraki_mr_clients_connected",
+        "gauge",
+        "{client}",
+        "Number of clients connected to access point",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_CONNECTION_STATS_COUNT: Metric(
+        "meraki_mr_connection_stats_count",
+        "gauge",
+        "{connection}",
+        "Wireless connection statistics over the last 30 minutes (assoc/auth/dhcp/dns/success)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "stat_type",
+        ),
+    ),
+    PROM_MERAKI_MR_CPU_LOAD_5MIN: Metric(
+        "meraki_mr_cpu_load_5min",
+        "gauge",
+        "%",
+        "Access point 5-minute load average per core, percent (100 = one runnable task per core)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_DEVICE_LATENCY_SECONDS: Metric(
+        "meraki_mr_device_latency_seconds",
+        "gauge",
+        "s",
+        "MR access point average wireless latency in seconds by traffic class, 1-h window",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+            "traffic_class",
+        ),
+    ),
+    PROM_MERAKI_MR_MESH_ROUTE_METRIC: Metric(
+        "meraki_mr_mesh_route_metric",
+        "gauge",
+        "1",
+        "Wireless mesh route quality metric from repeater to gateway AP, unitless, lower is better",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_MESH_THROUGHPUT_BYTES_PER_SECOND: Metric(
+        "meraki_mr_mesh_throughput_bytes_per_second",
+        "gauge",
+        "By/s",
+        "Wireless mesh repeater link throughput in bytes per second (API Mbps x1e6/8)",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_MESH_USAGE_PERCENT: Metric(
+        "meraki_mr_mesh_usage_percent",
+        "gauge",
+        "%",
+        "Wireless mesh link utilization percentage (0-100)",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_CLIENT_LATENCY_SECONDS: Metric(
+        "meraki_mr_network_client_latency_seconds",
+        "gauge",
+        "s",
+        "Network-wide average wireless client latency in seconds by traffic class, 1-h window",
+        (
+            "network_id",
+            "org_id",
+            "traffic_class",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKET_LOSS_DOWNSTREAM_PERCENT: Metric(
+        "meraki_mr_network_packet_loss_downstream_percent",
+        "gauge",
+        "%",
+        "Downstream packet loss percentage for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKET_LOSS_TOTAL_PERCENT: Metric(
+        "meraki_mr_network_packet_loss_total_percent",
+        "gauge",
+        "%",
+        "Total packet loss percentage for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKET_LOSS_UPSTREAM_PERCENT: Metric(
+        "meraki_mr_network_packet_loss_upstream_percent",
+        "gauge",
+        "%",
+        "Upstream packet loss percentage for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKETS_COUNT: Metric(
+        "meraki_mr_network_packets_count",
+        "gauge",
+        "{packet}",
+        "Total packets (upstream + downstream) for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKETS_DOWNSTREAM_COUNT: Metric(
+        "meraki_mr_network_packets_downstream_count",
+        "gauge",
+        "{packet}",
+        "Total downstream packets for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKETS_DOWNSTREAM_LOST_COUNT: Metric(
+        "meraki_mr_network_packets_downstream_lost_count",
+        "gauge",
+        "{packet}",
+        "Downstream packets lost for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKETS_LOST_COUNT: Metric(
+        "meraki_mr_network_packets_lost_count",
+        "gauge",
+        "{packet}",
+        "Total packets lost (upstream + downstream) for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKETS_UPSTREAM_COUNT: Metric(
+        "meraki_mr_network_packets_upstream_count",
+        "gauge",
+        "{packet}",
+        "Total upstream packets for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_NETWORK_PACKETS_UPSTREAM_LOST_COUNT: Metric(
+        "meraki_mr_network_packets_upstream_lost_count",
+        "gauge",
+        "{packet}",
+        "Upstream packets lost for network (5-minute window)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKET_LOSS_DOWNSTREAM_PERCENT: Metric(
+        "meraki_mr_packet_loss_downstream_percent",
+        "gauge",
+        "%",
+        "Downstream packet loss percentage for access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKET_LOSS_TOTAL_PERCENT: Metric(
+        "meraki_mr_packet_loss_total_percent",
+        "gauge",
+        "%",
+        "Total packet loss percentage for access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKET_LOSS_UPSTREAM_PERCENT: Metric(
+        "meraki_mr_packet_loss_upstream_percent",
+        "gauge",
+        "%",
+        "Upstream packet loss percentage for access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKETS_COUNT: Metric(
+        "meraki_mr_packets_count",
+        "gauge",
+        "{packet}",
+        "Total packets (upstream + downstream) for access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKETS_DOWNSTREAM_COUNT: Metric(
+        "meraki_mr_packets_downstream_count",
+        "gauge",
+        "{packet}",
+        "Total downstream packets transmitted by access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKETS_DOWNSTREAM_LOST_COUNT: Metric(
+        "meraki_mr_packets_downstream_lost_count",
+        "gauge",
+        "{packet}",
+        "Downstream packets lost by access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKETS_LOST_COUNT: Metric(
+        "meraki_mr_packets_lost_count",
+        "gauge",
+        "{packet}",
+        "Total packets lost (upstream + downstream) for access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKETS_UPSTREAM_COUNT: Metric(
+        "meraki_mr_packets_upstream_count",
+        "gauge",
+        "{packet}",
+        "Total upstream packets received by access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PACKETS_UPSTREAM_LOST_COUNT: Metric(
+        "meraki_mr_packets_upstream_lost_count",
+        "gauge",
+        "{packet}",
+        "Upstream packets lost by access point (5-minute window)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PORT_LINK_NEGOTIATION_INFO: Metric(
+        "meraki_mr_port_link_negotiation_info",
+        "gauge",
+        "1",
+        "Access point port link negotiation information",
+        (
+            "device_type",
+            "duplex",
+            "model",
+            "network_id",
+            "org_id",
+            "port_name",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PORT_LINK_NEGOTIATION_SPEED_MBPS: Metric(
+        "meraki_mr_port_link_negotiation_speed_mbps",
+        "gauge",
+        "Mbit/s",
+        "Access point port link negotiation speed in Mbps",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_name",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_PORT_POE_INFO: Metric(
+        "meraki_mr_port_poe_info",
+        "gauge",
+        "1",
+        "Access point port PoE information",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_name",
+            "serial",
+            "standard",
+        ),
+    ),
+    PROM_MERAKI_MR_POWER_AC_CONNECTED: Metric(
+        "meraki_mr_power_ac_connected",
+        "gauge",
+        "1",
+        "Access point AC power connection status (1 = connected, 0 = not connected)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_POWER_INFO: Metric(
+        "meraki_mr_power_info",
+        "gauge",
+        "1",
+        "Access point power information",
+        (
+            "device_type",
+            "mode",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_POWER_MODE: Metric(
+        "meraki_mr_power_mode",
+        "gauge",
+        "1",
+        "Access point current power mode (1 = the device's most recent power mode within the trailing 1-day window; one series per mode)",
+        (
+            "device_type",
+            "mode",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_POWER_POE_CONNECTED: Metric(
+        "meraki_mr_power_poe_connected",
+        "gauge",
+        "1",
+        "Access point PoE power connection status (1 = connected, 0 = not connected)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_RADIO_BROADCASTING: Metric(
+        "meraki_mr_radio_broadcasting",
+        "gauge",
+        "1",
+        "Access point radio broadcasting status (1 = broadcasting, 0 = not broadcasting)",
+        (
+            "band",
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "radio_index",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_RADIO_CHANNEL: Metric(
+        "meraki_mr_radio_channel",
+        "gauge",
+        "1",
+        "Access point radio channel number",
+        (
+            "band",
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "radio_index",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_RADIO_CHANNEL_WIDTH_MHZ: Metric(
+        "meraki_mr_radio_channel_width_mhz",
+        "gauge",
+        "MHz",
+        "Access point radio channel width in MHz",
+        (
+            "band",
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "radio_index",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_RADIO_POWER_DBM: Metric(
+        "meraki_mr_radio_power_dbm",
+        "gauge",
+        "dBm",
+        "Access point radio transmit power in dBm",
+        (
+            "band",
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "radio_index",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_RF_PROFILE_INFO: Metric(
+        "meraki_mr_rf_profile_info",
+        "gauge",
+        "1",
+        "AP RF profile assignment (join metric: serial -> rf_profile_id/name; value 1)",
+        (
+            "is_default",
+            "network_id",
+            "org_id",
+            "rf_profile_id",
+            "rf_profile_name",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_SIGNAL_RSSI_DBM: Metric(
+        "meraki_mr_signal_rssi_dbm",
+        "gauge",
+        "dBm",
+        "Access point received signal strength indicator in dBm (mean over the trailing 1-hour bucket)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_SIGNAL_SNR_DB: Metric(
+        "meraki_mr_signal_snr_db",
+        "gauge",
+        "dB",
+        "Access point signal-to-noise ratio in dB (mean over the trailing 1-hour bucket)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_ALLOW_LAN_ACCESS: Metric(
+        "meraki_mr_ssid_allow_lan_access",
+        "gauge",
+        "1",
+        "Whether wireless clients on this SSID may access the LAN (1 = allowed, 0 = blocked)",
+        (
+            "network_id",
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_CLIENT_COUNT: Metric(
+        "meraki_mr_ssid_client_count",
+        "gauge",
+        "{client}",
+        "Number of clients connected to SSID over the last day",
+        (
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_FAILED_CONNECTIONS_COUNT: Metric(
+        "meraki_mr_ssid_failed_connections_count",
+        "gauge",
+        "{connection}",
+        "Failed wireless connections by SSID and failure step over the last hour",
+        (
+            "failure_step",
+            "network_id",
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_FIREWALL_RULES: Metric(
+        "meraki_mr_ssid_firewall_rules",
+        "gauge",
+        "{rule}",
+        "Number of user-defined SSID firewall rules by type (excludes the implicit default rule)",
+        (
+            "network_id",
+            "org_id",
+            "rule_type",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_USAGE_DOWNSTREAM_BYTES: Metric(
+        "meraki_mr_ssid_usage_downstream_bytes",
+        "gauge",
+        "By",
+        "Downstream data usage in bytes by SSID over the last day",
+        (
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_USAGE_PERCENT: Metric(
+        "meraki_mr_ssid_usage_percent",
+        "gauge",
+        "%",
+        "Percentage of total organization data usage by SSID over the last day",
+        (
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_USAGE_TOTAL_BYTES: Metric(
+        "meraki_mr_ssid_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total data usage in bytes by SSID over the last day",
+        (
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_SSID_USAGE_UPSTREAM_BYTES: Metric(
+        "meraki_mr_ssid_usage_upstream_bytes",
+        "gauge",
+        "By",
+        "Upstream data usage in bytes by SSID over the last day",
+        (
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_MR_WIRELESS_CONTROLLER_INFO: Metric(
+        "meraki_mr_wireless_controller_info",
+        "gauge",
+        "1",
+        "Catalyst access point to wireless-controller association info (1 = associated)",
+        (
+            "controller_serial",
+            "country_code",
+            "mode",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MR_WIRELESS_CONTROLLER_JOINED_TIMESTAMP_SECONDS: Metric(
+        "meraki_mr_wireless_controller_joined_timestamp_seconds",
+        "gauge",
+        "s",
+        "Unix timestamp when the Catalyst access point joined its wireless controller",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_DAI_SUPPORTED: Metric(
+        "meraki_ms_dai_supported",
+        "gauge",
+        "1",
+        "Switch supports Dynamic ARP Inspection (1 = supported, 0 = not supported)",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_DAI_TRUSTED_PORT_CONFIGURED: Metric(
+        "meraki_ms_dai_trusted_port_configured",
+        "gauge",
+        "1",
+        "Switch has at least one Dynamic ARP Inspection trusted port configured (1 = configured, 0 = not configured)",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_DHCP_SERVERS_SEEN_COUNT: Metric(
+        "meraki_ms_dhcp_servers_seen_count",
+        "gauge",
+        "{server}",
+        "Number of DHCPv4 servers seen on the network by allow-list status (1-day window, resets each collection cycle)",
+        (
+            "is_allowed",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MS_LINK_AGGREGATION_MEMBER: Metric(
+        "meraki_ms_link_aggregation_member",
+        "gauge",
+        "1",
+        "Switch port is a member of a link aggregation group (value 1)",
+        (
+            "lag_id",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_LINK_AGGREGATIONS: Metric(
+        "meraki_ms_link_aggregations",
+        "gauge",
+        "{group}",
+        "Number of link aggregation (LACP) groups configured in the network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MS_ORG_POE_DRAW_WATTS: Metric(
+        "meraki_ms_org_poe_draw_watts",
+        "gauge",
+        "W",
+        "Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_MS_POE_BUDGET_WATTS: Metric(
+        "meraki_ms_poe_budget_watts",
+        "gauge",
+        "W",
+        "Total POE power budget for switch in watts",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_POE_NETWORK_TOTAL_ENERGY_JOULES: Metric(
+        "meraki_ms_poe_network_total_energy_joules",
+        "gauge",
+        "J",
+        "Total POE energy consumption for all switches in network in joules",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MS_POE_PORT_ENERGY_JOULES: Metric(
+        "meraki_ms_poe_port_energy_joules",
+        "gauge",
+        "J",
+        "Per-port POE energy consumption in joules over the last 1 hour",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_POE_TOTAL_ENERGY_JOULES: Metric(
+        "meraki_ms_poe_total_energy_joules",
+        "gauge",
+        "J",
+        "Total POE energy consumption for switch in joules",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_8021X_ACTIVE: Metric(
+        "meraki_ms_port_8021x_active",
+        "gauge",
+        "1",
+        "Switch port secure-port (802.1X) active state (1 = active, 0 = inactive)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_8021X_STATUS: Metric(
+        "meraki_ms_port_8021x_status",
+        "gauge",
+        "1",
+        "Switch port 802.1X authentication status (1 = currently active for this status)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_CLIENT_COUNT: Metric(
+        "meraki_ms_port_client_count",
+        "gauge",
+        "{client}",
+        "Number of clients connected to switch port",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_ERROR_ACTIVE: Metric(
+        "meraki_ms_port_error_active",
+        "gauge",
+        "1",
+        "Active switch port errors (1 = currently active for this error_type)",
+        (
+            "device_type",
+            "error_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_INFO: Metric(
+        "meraki_ms_port_info",
+        "gauge",
+        "1",
+        "Switch port info (value 1); join port_name via on(serial, port_id)",
+        (
+            "network_id",
+            "org_id",
+            "port_id",
+            "port_name",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_NEIGHBOR_PRESENT: Metric(
+        "meraki_ms_port_neighbor_present",
+        "gauge",
+        "1",
+        "Switch port has an advertised CDP/LLDP neighbor this cycle (value 1; series absent when no neighbor is advertised via this protocol)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+            "type",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_BROADCAST_COUNT: Metric(
+        "meraki_ms_port_packets_broadcast_count",
+        "gauge",
+        "{packet}",
+        "Broadcast packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_COLLISIONS_COUNT: Metric(
+        "meraki_ms_port_packets_collisions_count",
+        "gauge",
+        "{packet}",
+        "Collision packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_COUNT: Metric(
+        "meraki_ms_port_packets_count",
+        "gauge",
+        "{packet}",
+        "Total packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_CRCERRORS_COUNT: Metric(
+        "meraki_ms_port_packets_crcerrors_count",
+        "gauge",
+        "{packet}",
+        "CRC align error packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_FRAGMENTS_COUNT: Metric(
+        "meraki_ms_port_packets_fragments_count",
+        "gauge",
+        "{packet}",
+        "Fragment packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_MULTICAST_COUNT: Metric(
+        "meraki_ms_port_packets_multicast_count",
+        "gauge",
+        "{packet}",
+        "Multicast packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE: Metric(
+        "meraki_ms_port_packets_rate",
+        "gauge",
+        "{packet}/s",
+        "Total packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE_BROADCAST: Metric(
+        "meraki_ms_port_packets_rate_broadcast",
+        "gauge",
+        "{packet}/s",
+        "Broadcast packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE_COLLISIONS: Metric(
+        "meraki_ms_port_packets_rate_collisions",
+        "gauge",
+        "{packet}/s",
+        "Collision packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE_CRCERRORS: Metric(
+        "meraki_ms_port_packets_rate_crcerrors",
+        "gauge",
+        "{packet}/s",
+        "CRC align error packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE_FRAGMENTS: Metric(
+        "meraki_ms_port_packets_rate_fragments",
+        "gauge",
+        "{packet}/s",
+        "Fragment packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE_MULTICAST: Metric(
+        "meraki_ms_port_packets_rate_multicast",
+        "gauge",
+        "{packet}/s",
+        "Multicast packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_RATE_TOPOLOGYCHANGES: Metric(
+        "meraki_ms_port_packets_rate_topologychanges",
+        "gauge",
+        "{packet}/s",
+        "Topology change packet rate on switch port (packets per second, 5-minute average)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_PACKETS_TOPOLOGYCHANGES_COUNT: Metric(
+        "meraki_ms_port_packets_topologychanges_count",
+        "gauge",
+        "{packet}",
+        "Topology change packets on switch port (5-minute window)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_STATUS: Metric(
+        "meraki_ms_port_status",
+        "gauge",
+        "1",
+        "Switch port status (1 = connected, 0 = disconnected)",
+        (
+            "device_type",
+            "duplex",
+            "link_speed",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_STP_STATE: Metric(
+        "meraki_ms_port_stp_state",
+        "gauge",
+        "1",
+        "Switch port STP state (1 = currently active for this state)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+            "state",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_TRAFFIC_BYTES_PER_SECOND: Metric(
+        "meraki_ms_port_traffic_bytes_per_second",
+        "gauge",
+        "By/s",
+        "Switch port traffic rate in bytes per second (averaged over 1 hour)",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_USAGE_BYTES: Metric(
+        "meraki_ms_port_usage_bytes",
+        "gauge",
+        "By",
+        "Switch port data usage in bytes (Meraki KB x1024) over the last 1 hour",
+        (
+            "device_type",
+            "direction",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_PORT_WARNING_ACTIVE: Metric(
+        "meraki_ms_port_warning_active",
+        "gauge",
+        "1",
+        "Active switch port warnings (1 = currently active for this warning_type)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "port_id",
+            "serial",
+            "warning_type",
+        ),
+    ),
+    PROM_MERAKI_MS_PORTS_ACTIVE: Metric(
+        "meraki_ms_ports_active",
+        "gauge",
+        "{port}",
+        "Number of active switch ports",
+        ("org_id",),
+    ),
+    PROM_MERAKI_MS_PORTS_BY_LINK_SPEED: Metric(
+        "meraki_ms_ports_by_link_speed",
+        "gauge",
+        "{port}",
+        "Number of active switch ports by link speed",
+        (
+            "link_speed",
+            "media",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MS_PORTS_BY_MEDIA: Metric(
+        "meraki_ms_ports_by_media",
+        "gauge",
+        "{port}",
+        "Number of switch ports by media type",
+        (
+            "media",
+            "org_id",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MS_PORTS_INACTIVE: Metric(
+        "meraki_ms_ports_inactive",
+        "gauge",
+        "{port}",
+        "Number of inactive switch ports",
+        ("org_id",),
+    ),
+    PROM_MERAKI_MS_POWER_SUPPLY_STATUS: Metric(
+        "meraki_ms_power_supply_status",
+        "gauge",
+        "1",
+        "MS/rackmount power-supply module status (1 = reported this cycle)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "psu_model",
+            "psu_serial",
+            "serial",
+            "slot",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MS_POWER_USAGE_WATTS: Metric(
+        "meraki_ms_power_usage_watts",
+        "gauge",
+        "W",
+        "Switch power usage in watts",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MS_STACK_MEMBER_STATUS: Metric(
+        "meraki_ms_stack_member_status",
+        "gauge",
+        "1",
+        "Switch stack member status (1=present/online, 0=absent/offline)",
+        (
+            "network_id",
+            "org_id",
+            "role",
+            "serial",
+            "stack_id",
+        ),
+    ),
+    PROM_MERAKI_MS_STACK_MEMBERS: Metric(
+        "meraki_ms_stack_members",
+        "gauge",
+        "{member}",
+        "Number of members in switch stack",
+        (
+            "network_id",
+            "org_id",
+            "stack_id",
+        ),
+    ),
+    PROM_MERAKI_MS_STP_PRIORITY: Metric(
+        "meraki_ms_stp_priority",
+        "gauge",
+        "1",
+        "Switch STP (Spanning Tree Protocol) priority",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_ALERT_PROFILES: Metric(
+        "meraki_mt_alert_profiles",
+        "gauge",
+        "{profile}",
+        "Count of configured MT sensor alert profiles per network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MT_ALERTING_SENSORS_COUNT: Metric(
+        "meraki_mt_alerting_sensors_count",
+        "gauge",
+        "{sensor}",
+        "Count of currently-alerting MT sensors per network per metric",
+        (
+            "metric",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MT_APPARENT_POWER_VA: Metric(
+        "meraki_mt_apparent_power_va",
+        "gauge",
+        "V.A",
+        "Apparent power in volt-amperes",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_BATTERY_PERCENT: Metric(
+        "meraki_mt_battery_percent",
+        "gauge",
+        "%",
+        "Battery level percentage",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_BUTTON_LAST_PRESS_TIMESTAMP_SECONDS: Metric(
+        "meraki_mt_button_last_press_timestamp_seconds",
+        "gauge",
+        "s",
+        "Unix timestamp (seconds) of the last observed press via polling; individual presses between polls are not guaranteed to be captured - webhook sensorAlert events are the reliable path",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "press_type",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_CO2_PPM: Metric(
+        "meraki_mt_co2_ppm",
+        "gauge",
+        "[ppm]",
+        "CO2 level in parts per million",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_CURRENT_AMPS: Metric(
+        "meraki_mt_current_amps",
+        "gauge",
+        "A",
+        "Current in amperes",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_DOOR_STATUS: Metric(
+        "meraki_mt_door_status",
+        "gauge",
+        "1",
+        "Door sensor status (1 = open, 0 = closed)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_DOWNSTREAM_POWER_ENABLED: Metric(
+        "meraki_mt_downstream_power_enabled",
+        "gauge",
+        "1",
+        "Downstream power status (1 = enabled, 0 = disabled)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_FREQUENCY_HZ: Metric(
+        "meraki_mt_frequency_hz",
+        "gauge",
+        "Hz",
+        "Frequency in hertz",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_GATEWAY_LAST_CONNECTED_TIMESTAMP_SECONDS: Metric(
+        "meraki_mt_gateway_last_connected_timestamp_seconds",
+        "gauge",
+        "s",
+        "MT sensor-to-gateway last-connected Unix timestamp (seconds)",
+        (
+            "gateway_serial",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_GATEWAY_RSSI: Metric(
+        "meraki_mt_gateway_rssi",
+        "gauge",
+        "dBm",
+        "MT sensor-to-gateway RSSI (dBm)",
+        (
+            "gateway_serial",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_HUMIDITY_PERCENT: Metric(
+        "meraki_mt_humidity_percent",
+        "gauge",
+        "%",
+        "Humidity percentage",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_INDOOR_AIR_QUALITY_SCORE: Metric(
+        "meraki_mt_indoor_air_quality_score",
+        "gauge",
+        "1",
+        "Indoor air quality score (0-100)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_NO2_PPB: Metric(
+        "meraki_mt_no2_ppb",
+        "gauge",
+        "[ppb]",
+        "NO2 (nitrogen dioxide) concentration in parts per billion",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_NOISE_DB: Metric(
+        "meraki_mt_noise_db",
+        "gauge",
+        "dB",
+        "Noise level in decibels",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_O3_PPB: Metric(
+        "meraki_mt_o3_ppb",
+        "gauge",
+        "[ppb]",
+        "O3 (ozone) concentration in parts per billion",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_PM10_UG_M3: Metric(
+        "meraki_mt_pm10_ug_m3",
+        "gauge",
+        "ug/m3",
+        "PM10 particulate matter in micrograms per cubic meter",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_PM25_UG_M3: Metric(
+        "meraki_mt_pm25_ug_m3",
+        "gauge",
+        "ug/m3",
+        "PM2.5 particulate matter in micrograms per cubic meter",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_POWER_FACTOR_PERCENT: Metric(
+        "meraki_mt_power_factor_percent",
+        "gauge",
+        "%",
+        "Power factor percentage",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_READING_TIMESTAMP_SECONDS: Metric(
+        "meraki_mt_reading_timestamp_seconds",
+        "gauge",
+        "s",
+        "Unix timestamp (seconds) of the latest reading the API holds for this sensor and metric; alert on time() minus this value to detect a sensor that stopped reporting",
+        (
+            "device_type",
+            "metric",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_REAL_POWER_WATTS: Metric(
+        "meraki_mt_real_power_watts",
+        "gauge",
+        "W",
+        "Real power in watts",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_RELATED_DEVICE_INFO: Metric(
+        "meraki_mt_related_device_info",
+        "gauge",
+        "1",
+        "MT sensor to related-device link info (1 = present)",
+        (
+            "network_id",
+            "org_id",
+            "product_type",
+            "related_serial",
+            "sensor_serial",
+        ),
+    ),
+    PROM_MERAKI_MT_REMOTE_LOCKOUT_STATUS: Metric(
+        "meraki_mt_remote_lockout_status",
+        "gauge",
+        "1",
+        "Remote lockout switch status (1 = locked, 0 = unlocked)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_TEMPERATURE_CELSIUS: Metric(
+        "meraki_mt_temperature_celsius",
+        "gauge",
+        "Cel",
+        "Temperature reading in Celsius",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_TVOC_PPB: Metric(
+        "meraki_mt_tvoc_ppb",
+        "gauge",
+        "[ppb]",
+        "Total volatile organic compounds in parts per billion",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_VOLTAGE_VOLTS: Metric(
+        "meraki_mt_voltage_volts",
+        "gauge",
+        "V",
+        "Voltage in volts",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MT_WATER_DETECTED: Metric(
+        "meraki_mt_water_detected",
+        "gauge",
+        "1",
+        "Water detection status (1 = detected, 0 = not detected)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_ANALYTICS_ZONES: Metric(
+        "meraki_mv_analytics_zones",
+        "gauge",
+        "{zone}",
+        "Number of configured analytics zones on the MV camera",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_AUDIO_RECORDING_ENABLED: Metric(
+        "meraki_mv_audio_recording_enabled",
+        "gauge",
+        "1",
+        "Whether audio recording is enabled (1 = enabled)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_MOTION_BASED_RETENTION_ENABLED: Metric(
+        "meraki_mv_motion_based_retention_enabled",
+        "gauge",
+        "1",
+        "Whether motion-based retention is enabled (1 = enabled)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_ONBOARDING_STATUS: Metric(
+        "meraki_mv_onboarding_status",
+        "gauge",
+        "1",
+        "MV camera onboarding status (1 = current status; bounded enum, unknown values normalize to 'other')",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MV_PEOPLE_COUNT: Metric(
+        "meraki_mv_people_count",
+        "gauge",
+        "{person}",
+        "Current person count reported by MV camera analytics zone",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "zone_id",
+        ),
+    ),
+    PROM_MERAKI_MV_QUALITY_RETENTION_INFO: Metric(
+        "meraki_mv_quality_retention_info",
+        "gauge",
+        "1",
+        "MV camera quality and retention configuration info (1 = present)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "profile_id",
+            "quality",
+            "resolution",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_RESTRICTED_BANDWIDTH_MODE_ENABLED: Metric(
+        "meraki_mv_restricted_bandwidth_mode_enabled",
+        "gauge",
+        "1",
+        "Whether restricted bandwidth mode is enabled (1 = enabled)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_SENSE_ENABLED: Metric(
+        "meraki_mv_sense_enabled",
+        "gauge",
+        "1",
+        "Whether MV Sense is enabled on the camera (1 = enabled)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_SENSE_MQTT_BROKER_CONFIGURED: Metric(
+        "meraki_mv_sense_mqtt_broker_configured",
+        "gauge",
+        "1",
+        "Whether an MQTT broker is configured for MV Sense (1 = configured)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MV_ZONE_INFO: Metric(
+        "meraki_mv_zone_info",
+        "gauge",
+        "1",
+        "MV camera analytics zone ID to zone name mapping (1 = present)",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+            "zone_id",
+            "zone_name",
+        ),
+    ),
+    PROM_MERAKI_MX_CONTENT_FILTERING_ALLOWED_URL_PATTERNS: Metric(
+        "meraki_mx_content_filtering_allowed_url_patterns",
+        "gauge",
+        "{pattern}",
+        "Number of allowed URL patterns configured for content filtering",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_CONTENT_FILTERING_BLOCKED_CATEGORIES: Metric(
+        "meraki_mx_content_filtering_blocked_categories",
+        "gauge",
+        "{category}",
+        "Number of blocked URL categories configured for content filtering",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_CONTENT_FILTERING_BLOCKED_URL_PATTERNS: Metric(
+        "meraki_mx_content_filtering_blocked_url_patterns",
+        "gauge",
+        "{pattern}",
+        "Number of blocked URL patterns configured for content filtering",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_DHCP_SUBNET_FREE_IPS: Metric(
+        "meraki_mx_dhcp_subnet_free_ips",
+        "gauge",
+        "{address}",
+        "Number of free IPs within a DHCP-served subnet on this MX",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "subnet",
+            "vlan",
+        ),
+    ),
+    PROM_MERAKI_MX_DHCP_SUBNET_USED_IPS: Metric(
+        "meraki_mx_dhcp_subnet_used_ips",
+        "gauge",
+        "{address}",
+        "Number of IPs in use within a DHCP-served subnet on this MX",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "subnet",
+            "vlan",
+        ),
+    ),
+    PROM_MERAKI_MX_FIREWALL_DEFAULT_POLICY: Metric(
+        "meraki_mx_firewall_default_policy",
+        "gauge",
+        "1",
+        "Firewall default policy for L3 rules (1=allow, 0=deny)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_FIREWALL_RULES: Metric(
+        "meraki_mx_firewall_rules",
+        "gauge",
+        "{rule}",
+        "Number of user-defined firewall rules by type (excludes default rule)",
+        (
+            "network_id",
+            "org_id",
+            "rule_type",
+        ),
+    ),
+    PROM_MERAKI_MX_HA_ENABLED: Metric(
+        "meraki_mx_ha_enabled",
+        "gauge",
+        "1",
+        "Whether MX warm spare high availability is enabled for a network (1 = enabled)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_HA_MODE: Metric(
+        "meraki_mx_ha_mode",
+        "gauge",
+        "1",
+        "MX warm spare high availability mode info (1 = present)",
+        (
+            "mode",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_HA_ROLE: Metric(
+        "meraki_mx_ha_role",
+        "gauge",
+        "1",
+        "MX warm spare designation priority for a device",
+        (
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_IDS_MODE: Metric(
+        "meraki_mx_ids_mode",
+        "gauge",
+        "1",
+        "IDS/IPS mode one-hot indicator (1=active mode for this network)",
+        (
+            "mode",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_IDS_RULESET: Metric(
+        "meraki_mx_ids_ruleset",
+        "gauge",
+        "1",
+        "IDS/IPS ruleset one-hot indicator (1=active ruleset for this network)",
+        (
+            "network_id",
+            "org_id",
+            "ruleset",
+        ),
+    ),
+    PROM_MERAKI_MX_MALWARE_ALLOWED_FILES: Metric(
+        "meraki_mx_malware_allowed_files",
+        "gauge",
+        "{file}",
+        "Number of files excluded from Advanced Malware Protection scanning",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_MALWARE_ALLOWED_URLS: Metric(
+        "meraki_mx_malware_allowed_urls",
+        "gauge",
+        "{url}",
+        "Number of URLs excluded from Advanced Malware Protection scanning",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_MALWARE_PROTECTION_ENABLED: Metric(
+        "meraki_mx_malware_protection_enabled",
+        "gauge",
+        "1",
+        "Advanced Malware Protection enablement (1=enabled, 0=disabled)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_NAT_RULES: Metric(
+        "meraki_mx_nat_rules",
+        "gauge",
+        "{rule}",
+        "Number of NAT rules configured for a network by type",
+        (
+            "nat_type",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_PERFORMANCE_SCORE: Metric(
+        "meraki_mx_performance_score",
+        "gauge",
+        "1",
+        "MX appliance performance score (0-100)",
+        (
+            "device_type",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_PORT_FORWARDING_RULES: Metric(
+        "meraki_mx_port_forwarding_rules",
+        "gauge",
+        "{rule}",
+        "Number of port forwarding rules configured for a network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_SECURITY_EVENTS_BY_NETWORK_COUNT: Metric(
+        "meraki_mx_security_events_by_network_count",
+        "gauge",
+        "{event}",
+        "Security events per appliance network by type, IPS outcome (blocked) and priority in the current collection window (not a monotonic total)",
+        (
+            "blocked",
+            "event_type",
+            "network_id",
+            "org_id",
+            "priority",
+        ),
+    ),
+    PROM_MERAKI_MX_SECURITY_EVENTS_COUNT: Metric(
+        "meraki_mx_security_events_count",
+        "gauge",
+        "{event}",
+        "Security events by type in the current collection window (not a monotonic total)",
+        (
+            "event_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_STATIC_ROUTES: Metric(
+        "meraki_mx_static_routes",
+        "gauge",
+        "{route}",
+        "Total number of static routes configured for a network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_STATIC_ROUTES_ENABLED: Metric(
+        "meraki_mx_static_routes_enabled",
+        "gauge",
+        "{route}",
+        "Number of enabled static routes configured for a network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_INFO: Metric(
+        "meraki_mx_uplink_info",
+        "gauge",
+        "1",
+        "MX appliance uplink status info (1 = present)",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_LATENCY_SECONDS: Metric(
+        "meraki_mx_uplink_latency_seconds",
+        "gauge",
+        "s",
+        "MX per-uplink WAN latency in seconds (worst-case across monitored destinations, latest sample)",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_LOSS_PERCENT: Metric(
+        "meraki_mx_uplink_loss_percent",
+        "gauge",
+        "%",
+        "MX per-uplink WAN loss percent (worst-case across monitored destinations, latest sample)",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_RECV_BYTES: Metric(
+        "meraki_mx_uplink_recv_bytes",
+        "gauge",
+        "By",
+        "MX per-uplink WAN bytes received (last 5 minutes)",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_SENT_BYTES: Metric(
+        "meraki_mx_uplink_sent_bytes",
+        "gauge",
+        "By",
+        "MX per-uplink WAN bytes sent (last 5 minutes)",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_SIGNAL_RSRP_DBM: Metric(
+        "meraki_mx_uplink_signal_rsrp_dbm",
+        "gauge",
+        "dBm",
+        "MX cellular uplink RSRP signal strength in dBm",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINK_SIGNAL_RSRQ_DB: Metric(
+        "meraki_mx_uplink_signal_rsrq_db",
+        "gauge",
+        "dB",
+        "MX cellular uplink RSRQ signal quality in dB",
+        (
+            "device_type",
+            "interface",
+            "model",
+            "network_id",
+            "org_id",
+            "serial",
+        ),
+    ),
+    PROM_MERAKI_MX_UPLINKS_BY_STATUS: Metric(
+        "meraki_mx_uplinks_by_status",
+        "gauge",
+        "{uplink}",
+        "Number of MX appliance uplinks by status across the organization (point-in-time snapshot)",
+        (
+            "org_id",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_MX_VLANS: Metric(
+        "meraki_mx_vlans",
+        "gauge",
+        "{vlan}",
+        "Number of VLANs configured for a network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_HUBS: Metric(
+        "meraki_mx_vpn_hubs",
+        "gauge",
+        "{hub}",
+        "Number of configured VPN hubs for a network (spoke mode)",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_PEER_STATUS: Metric(
+        "meraki_mx_vpn_peer_status",
+        "gauge",
+        "1",
+        "VPN peer reachability status (1=reachable, 0=unreachable)",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+            "peer_type",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_PEERS: Metric(
+        "meraki_mx_vpn_peers",
+        "gauge",
+        "{peer}",
+        "Number of VPN peers configured for a network",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_SITE_TO_SITE_MODE: Metric(
+        "meraki_mx_vpn_site_to_site_mode",
+        "gauge",
+        "1",
+        "Site-to-site VPN mode one-hot indicator (1=active mode for this network)",
+        (
+            "mode",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_STATS_AVG_JITTER_SECONDS: Metric(
+        "meraki_mx_vpn_stats_avg_jitter_seconds",
+        "gauge",
+        "s",
+        "Average VPN jitter in seconds to a peer network (15-min avg), averaged across all sender/receiver uplink combinations",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_STATS_AVG_LATENCY_SECONDS: Metric(
+        "meraki_mx_vpn_stats_avg_latency_seconds",
+        "gauge",
+        "s",
+        "Average VPN latency in seconds to a peer network (15-min avg), averaged across all sender/receiver uplink combinations",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_STATS_AVG_LOSS_PERCENT: Metric(
+        "meraki_mx_vpn_stats_avg_loss_percent",
+        "gauge",
+        "%",
+        "Average VPN packet loss in percent (0-100) to a peer network (15-min avg), averaged across all sender/receiver uplink combinations",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_STATS_AVG_MOS: Metric(
+        "meraki_mx_vpn_stats_avg_mos",
+        "gauge",
+        "1",
+        "Average VPN mean opinion score (1-5) to a peer network (15-min avg), averaged across all sender/receiver uplink combinations",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_SUBNETS_ADVERTISED: Metric(
+        "meraki_mx_vpn_subnets_advertised",
+        "gauge",
+        "{subnet}",
+        "Number of local subnets advertised to the site-to-site VPN",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_USAGE_RECV_BYTES: Metric(
+        "meraki_mx_vpn_usage_recv_bytes",
+        "gauge",
+        "By",
+        "VPN usage received in bytes over the last 15 minutes, per peer network",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+        ),
+    ),
+    PROM_MERAKI_MX_VPN_USAGE_SENT_BYTES: Metric(
+        "meraki_mx_vpn_usage_sent_bytes",
+        "gauge",
+        "By",
+        "VPN usage sent in bytes over the last 15 minutes, per peer network",
+        (
+            "network_id",
+            "org_id",
+            "peer_network_id",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_BLUETOOTH_CLIENTS_COUNT: Metric(
+        "meraki_network_bluetooth_clients_count",
+        "gauge",
+        "{client}",
+        "Number of Bluetooth clients detected by MR devices in the last 5 minutes",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_2_4GHZ_PERCENT: Metric(
+        "meraki_network_channel_utilization_2_4ghz_percent",
+        "gauge",
+        "%",
+        "Network-wide average 2.4GHz channel utilization percentage, 10-min bucket",
+        (
+            "network_id",
+            "org_id",
+            "utilization_type",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_5GHZ_PERCENT: Metric(
+        "meraki_network_channel_utilization_5ghz_percent",
+        "gauge",
+        "%",
+        "Network-wide average 5GHz channel utilization percentage, 10-min bucket",
+        (
+            "network_id",
+            "org_id",
+            "utilization_type",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_6GHZ_PERCENT: Metric(
+        "meraki_network_channel_utilization_6ghz_percent",
+        "gauge",
+        "%",
+        "Network-wide average 6GHz channel utilization percentage, 10-min bucket",
+        (
+            "network_id",
+            "org_id",
+            "utilization_type",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_FILTER_MATCH: Metric(
+        "meraki_network_filter_match",
+        "gauge",
+        "1",
+        "1 if the network passes the configured network filter, 0 otherwise.",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_FILTER_NETWORKS: Metric(
+        "meraki_network_filter_networks",
+        "gauge",
+        "{network}",
+        "Number of networks discovered before filtering.",
+        ("org_id",),
+    ),
+    PROM_MERAKI_NETWORK_FILTER_RESOLVED: Metric(
+        "meraki_network_filter_resolved",
+        "gauge",
+        "{network}",
+        "Number of networks included by the configured network filter.",
+        ("org_id",),
+    ),
+    PROM_MERAKI_NETWORK_FIRMWARE_UP_TO_DATE: Metric(
+        "meraki_network_firmware_up_to_date",
+        "gauge",
+        "1",
+        "Whether the network's switches and access points have no firmware upgrade in flight (1=no upgrade scheduled or started, 0=at least one upgrade is scheduled or started). Not emitted for networks with no switch or access point",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_HEALTH_ALERTS: Metric(
+        "meraki_network_health_alerts",
+        "gauge",
+        "{alert}",
+        "Number of active network health alerts by category and severity",
+        (
+            "category",
+            "network_id",
+            "org_id",
+            "severity",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_INFO: Metric(
+        "meraki_network_info",
+        "gauge",
+        "1",
+        "Network information (join metric: network_id -> network_name)",
+        (
+            "network_id",
+            "network_name",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_TAG_INFO: Metric(
+        "meraki_network_tag_info",
+        "gauge",
+        "1",
+        "Network tag membership (one series per network and tag)",
+        (
+            "network_id",
+            "org_id",
+            "tag",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_WIRELESS_CONNECTION_STATS_COUNT: Metric(
+        "meraki_network_wireless_connection_stats_count",
+        "gauge",
+        "{connection}",
+        "Network-wide wireless connection statistics over the last 30 minutes (assoc/auth/dhcp/dns/success)",
+        (
+            "network_id",
+            "org_id",
+            "stat_type",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_WIRELESS_DOWNLOAD_BYTES_PER_SECOND: Metric(
+        "meraki_network_wireless_download_bytes_per_second",
+        "gauge",
+        "By/s",
+        "Network-wide wireless download bandwidth in bytes per second, 5-min bucket",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_NETWORK_WIRELESS_UPLOAD_BYTES_PER_SECOND: Metric(
+        "meraki_network_wireless_upload_bytes_per_second",
+        "gauge",
+        "By/s",
+        "Network-wide wireless upload bandwidth in bytes per second, 5-min bucket",
+        (
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG: Metric(
+        "meraki_org",
+        "info",
+        "1",
+        "Organization information",
+        (
+            "org_id",
+            "org_name",
+        ),
+    ),
+    PROM_MERAKI_ORG_ADAPTIVE_POLICY_ACLS: Metric(
+        "meraki_org_adaptive_policy_acls",
+        "gauge",
+        "{acl}",
+        "Number of adaptive policy custom ACLs in the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_ADAPTIVE_POLICY_GROUPS: Metric(
+        "meraki_org_adaptive_policy_groups",
+        "gauge",
+        "{group}",
+        "Number of adaptive policy groups in the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_ADAPTIVE_POLICY_POLICIES: Metric(
+        "meraki_org_adaptive_policy_policies",
+        "gauge",
+        "{policy}",
+        "Number of adaptive policies in the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_ADMINS: Metric(
+        "meraki_org_admins",
+        "gauge",
+        "{admin}",
+        "Number of org dashboard admins by authentication method and account status",
+        (
+            "account_status",
+            "authentication_method",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_ADMINS_TWO_FACTOR_ENABLED: Metric(
+        "meraki_org_admins_two_factor_enabled",
+        "gauge",
+        "{admin}",
+        "Number of org dashboard admins with two-factor auth enabled",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_API_REQUESTS_BY_OPERATION: Metric(
+        "meraki_org_api_requests_by_operation",
+        "gauge",
+        "{request}",
+        "API requests by Meraki operation and HTTP status code in the last hour",
+        (
+            "endpoint",
+            "org_id",
+            "status_code",
+        ),
+    ),
+    PROM_MERAKI_ORG_API_REQUESTS_BY_STATUS: Metric(
+        "meraki_org_api_requests_by_status",
+        "gauge",
+        "{request}",
+        "API requests by HTTP status code in the last hour",
+        (
+            "org_id",
+            "status_code",
+        ),
+    ),
+    PROM_MERAKI_ORG_API_REQUESTS_COUNT: Metric(
+        "meraki_org_api_requests_count",
+        "gauge",
+        "{request}",
+        "Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES: Metric(
+        "meraki_org_application_usage_downstream_bytes",
+        "gauge",
+        "By",
+        "Downstream application usage in bytes by category over the trailing 1-day window",
+        (
+            "category",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_APPLICATION_USAGE_PERCENT: Metric(
+        "meraki_org_application_usage_percent",
+        "gauge",
+        "%",
+        "Application usage percent by category over the trailing 1-day window",
+        (
+            "category",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_APPLICATION_USAGE_TOTAL_BYTES: Metric(
+        "meraki_org_application_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total application usage in bytes by category over the trailing 1-day window",
+        (
+            "category",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_APPLICATION_USAGE_UPSTREAM_BYTES: Metric(
+        "meraki_org_application_usage_upstream_bytes",
+        "gauge",
+        "By",
+        "Upstream application usage in bytes by category over the trailing 1-day window",
+        (
+            "category",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_CLIENTS_COUNT: Metric(
+        "meraki_org_clients_count",
+        "gauge",
+        "{client}",
+        "Number of active clients in the organization in the last hour",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_CONFIG_TEMPLATES: Metric(
+        "meraki_org_config_templates",
+        "gauge",
+        "{template}",
+        "Number of configuration templates defined in the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_CONFIGURATION_CHANGES_COUNT: Metric(
+        "meraki_org_configuration_changes_count",
+        "gauge",
+        "{change}",
+        "Number of configuration changes observed in the last 24 hours (fetch timespan=86400s)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_DEVICES: Metric(
+        "meraki_org_devices",
+        "gauge",
+        "{device}",
+        "Number of devices in the organization",
+        (
+            "device_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_DEVICES_AVAILABILITY: Metric(
+        "meraki_org_devices_availability",
+        "gauge",
+        "{device}",
+        "Number of devices by availability status and product type",
+        (
+            "org_id",
+            "product_type",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_ORG_DEVICES_AVAILABILITY_CHANGES_COUNT: Metric(
+        "meraki_org_devices_availability_changes_count",
+        "gauge",
+        "{change}",
+        "Number of device availability transitions observed in the collection window (tied to the configured MEDIUM update interval, default 300s) by product type and new status",
+        (
+            "org_id",
+            "product_type",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_ORG_DEVICES_BY_MODEL: Metric(
+        "meraki_org_devices_by_model",
+        "gauge",
+        "{device}",
+        "Number of devices by specific model",
+        (
+            "model",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_EARLY_ACCESS_OPT_IN_INFO: Metric(
+        "meraki_org_early_access_opt_in_info",
+        "gauge",
+        "1",
+        "Early Access feature opt-in inventory join carrier (value 1): one series per active org opt-in, labelled by feature (shortName) and opt_in_id. Per #534 the mutable feature string lives only here",
+        (
+            "feature",
+            "opt_in_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_EARLY_ACCESS_OPT_IN_SCOPED_NETWORKS: Metric(
+        "meraki_org_early_access_opt_in_scoped_networks",
+        "gauge",
+        "{network}",
+        "Number of networks an Early Access opt-in is scope-limited to (0 = org-wide / not scoped), by feature (shortName)",
+        (
+            "feature",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_FIRMWARE_UPGRADES: Metric(
+        "meraki_org_firmware_upgrades",
+        "gauge",
+        "{upgrade}",
+        "Number of firmware upgrade events by product type and status",
+        (
+            "org_id",
+            "product_type",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_ORG_FIRMWARE_UPGRADES_PENDING: Metric(
+        "meraki_org_firmware_upgrades_pending",
+        "gauge",
+        "{upgrade}",
+        "Number of pending/in-flight firmware upgrade events by product type",
+        (
+            "org_id",
+            "product_type",
+        ),
+    ),
+    PROM_MERAKI_ORG_HAS_BETA_API: Metric(
+        "meraki_org_has_beta_api",
+        "gauge",
+        "1",
+        "Whether the organization has opted into the Meraki beta API spec (1 = has_beta_api opt-in present, 0 = absent). Emitted for every org so absence is queryable rather than a missing series",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LICENSES: Metric(
+        "meraki_org_licenses",
+        "gauge",
+        "{license}",
+        "Number of licenses",
+        (
+            "license_type",
+            "org_id",
+            "status",
+        ),
+    ),
+    PROM_MERAKI_ORG_LICENSES_EXPIRING: Metric(
+        "meraki_org_licenses_expiring",
+        "gauge",
+        "{license}",
+        "Number of licenses expiring within the configured warning window (default 30 days)",
+        (
+            "license_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ATTEMPTS: Metric(
+        "meraki_org_login_security_account_lockout_attempts",
+        "gauge",
+        "{attempt}",
+        "Number of failed login attempts before lockout (0 if not set)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ENABLED: Metric(
+        "meraki_org_login_security_account_lockout_enabled",
+        "gauge",
+        "1",
+        "Whether account lockout is enforced (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_API_IP_RESTRICTIONS_ENABLED: Metric(
+        "meraki_org_login_security_api_ip_restrictions_enabled",
+        "gauge",
+        "1",
+        "Whether API key IP restrictions are enabled (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_COUNT: Metric(
+        "meraki_org_login_security_different_passwords_count",
+        "gauge",
+        "{password}",
+        "Number of different passwords required (0 if not set)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_ENABLED: Metric(
+        "meraki_org_login_security_different_passwords_enabled",
+        "gauge",
+        "1",
+        "Whether different passwords are enforced (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_IDLE_TIMEOUT_ENABLED: Metric(
+        "meraki_org_login_security_idle_timeout_enabled",
+        "gauge",
+        "1",
+        "Whether idle timeout is enforced (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_IDLE_TIMEOUT_SECONDS: Metric(
+        "meraki_org_login_security_idle_timeout_seconds",
+        "gauge",
+        "s",
+        "Seconds before idle timeout (0 if not set)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_IP_RANGES_ENABLED: Metric(
+        "meraki_org_login_security_ip_ranges_enabled",
+        "gauge",
+        "1",
+        "Whether login IP ranges are enforced (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_MINIMUM_PASSWORD_LENGTH: Metric(
+        "meraki_org_login_security_minimum_password_length",
+        "gauge",
+        "{character}",
+        "Minimum password length required",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_ENABLED: Metric(
+        "meraki_org_login_security_password_expiration_enabled",
+        "gauge",
+        "1",
+        "Whether password expiration is enforced (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_SECONDS: Metric(
+        "meraki_org_login_security_password_expiration_seconds",
+        "gauge",
+        "s",
+        "Seconds before password expires (0 if not set)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_LOGIN_SECURITY_TWO_FACTOR_ENABLED: Metric(
+        "meraki_org_login_security_two_factor_enabled",
+        "gauge",
+        "1",
+        "Whether two-factor authentication is enforced (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_NETWORKS: Metric(
+        "meraki_org_networks",
+        "gauge",
+        "{network}",
+        "Number of networks in the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_NETWORKS_BOUND_TO_TEMPLATE: Metric(
+        "meraki_org_networks_bound_to_template",
+        "gauge",
+        "{network}",
+        "Number of NetworkFilter-visible networks bound to a configuration template (counts only networks within the configured NetworkFilter, not the whole org)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_PACKETCAPTURES: Metric(
+        "meraki_org_packetcaptures",
+        "gauge",
+        "{capture}",
+        "Number of packet captures in the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_PACKETCAPTURES_REMAINING: Metric(
+        "meraki_org_packetcaptures_remaining",
+        "gauge",
+        "{capture}",
+        "Number of remaining packet captures to process",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_SAML_ENABLED: Metric(
+        "meraki_org_saml_enabled",
+        "gauge",
+        "1",
+        "Whether SAML SSO is enabled for the organization (1=enabled, 0=disabled)",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_SAML_IDPS: Metric(
+        "meraki_org_saml_idps",
+        "gauge",
+        "{provider}",
+        "Number of SAML IdPs configured for the organization",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_TOP_CLIENT_USAGE_TOTAL_BYTES: Metric(
+        "meraki_org_top_client_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total bytes used by each top-N client over the trailing 1-day window (labelled by client_id only per #533; join client_id -> name via meraki_client_info, which may miss clients on untracked networks)",
+        (
+            "client_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_TOP_MANUFACTURER_USAGE_TOTAL_BYTES: Metric(
+        "meraki_org_top_manufacturer_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total bytes used by each top-N client-device manufacturer over the trailing 1-day window",
+        (
+            "manufacturer",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_ORG_TOP_SSID_USAGE_TOTAL_BYTES: Metric(
+        "meraki_org_top_ssid_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total bytes used by each top-N SSID over the trailing 1-day window",
+        (
+            "org_id",
+            "ssid",
+        ),
+    ),
+    PROM_MERAKI_ORG_USAGE_DOWNSTREAM_BYTES: Metric(
+        "meraki_org_usage_downstream_bytes",
+        "gauge",
+        "By",
+        "Downstream data usage in bytes for the 1-hour window",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_USAGE_TOTAL_BYTES: Metric(
+        "meraki_org_usage_total_bytes",
+        "gauge",
+        "By",
+        "Total data usage in bytes for the 1-hour window",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_USAGE_UPSTREAM_BYTES: Metric(
+        "meraki_org_usage_upstream_bytes",
+        "gauge",
+        "By",
+        "Upstream data usage in bytes for the 1-hour window",
+        ("org_id",),
+    ),
+    PROM_MERAKI_ORG_WEBHOOK_DELIVERIES_COUNT: Metric(
+        "meraki_org_webhook_deliveries_count",
+        "gauge",
+        "{delivery}",
+        'Number of Meraki webhook delivery attempts in the trailing 1-hour window by HTTP response status code (windowed count, resets each cycle; failures are status_code!~"2..")',
+        (
+            "org_id",
+            "status_code",
+        ),
+    ),
+    PROM_MERAKI_SENSOR_ALERTS_COUNT: Metric(
+        "meraki_sensor_alerts_count",
+        "gauge",
+        "{alert}",
+        "Number of sensor alerts in the last hour by metric type",
+        (
+            "metric",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_DELIVERY_ATTEMPTS_TOTAL: Metric(
+        "meraki_webhook_delivery_attempts_total",
+        "counter",
+        "{delivery}",
+        "Authenticated webhook delivery attempts, including Meraki retries",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_DEVICE_STATE_TRANSITIONS_TOTAL: Metric(
+        "meraki_webhook_device_state_transitions_total",
+        "counter",
+        "{transition}",
+        "Webhook-driven meraki_device_up fast-path transitions, by direction (down/up) and result (applied = series flipped; unknown_serial = serial not poll-known)",
+        (
+            "direction",
+            "result",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_EVENTS_FAILED_TOTAL: Metric(
+        "meraki_webhook_events_failed_total",
+        "counter",
+        "{event}",
+        "Total webhook events that failed processing",
+        ("error_type",),
+    ),
+    PROM_MERAKI_WEBHOOK_EVENTS_PROCESSED_TOTAL: Metric(
+        "meraki_webhook_events_processed_total",
+        "counter",
+        "{event}",
+        "Total webhook events successfully processed",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_EVENTS_RECEIVED_TOTAL: Metric(
+        "meraki_webhook_events_received_total",
+        "counter",
+        "{event}",
+        "Total webhook events received by the active WebhookHandler request pipeline (POST /api/webhooks/meraki), labeled by org_id and alert_type",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_PROCESSING_DURATION_SECONDS: Metric(
+        "meraki_webhook_processing_duration_seconds",
+        "histogram",
+        "s",
+        "Time spent processing webhook events",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_REPLAYS_REJECTED_TOTAL: Metric(
+        "meraki_webhook_replays_rejected_total",
+        "counter",
+        "{delivery}",
+        "Authenticated duplicate webhook deliveries suppressed by the per-process cache",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_STALE_REJECTED_TOTAL: Metric(
+        "meraki_webhook_stale_rejected_total",
+        "counter",
+        "{delivery}",
+        "Authenticated webhook deliveries acknowledged outside the freshness window",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_UNIQUE_ALERTS_TOTAL: Metric(
+        "meraki_webhook_unique_alerts_total",
+        "counter",
+        "{alert}",
+        "Unique authenticated webhook alerts accepted for processing",
+        (
+            "alert_type",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WEBHOOK_VALIDATION_FAILURES_TOTAL: Metric(
+        "meraki_webhook_validation_failures_total",
+        "counter",
+        "{failure}",
+        "Total webhook validation failures",
+        ("validation_error",),
+    ),
+    PROM_MERAKI_WIRELESS_CLIENT_CAPABILITIES_COUNT: Metric(
+        "meraki_wireless_client_capabilities_count",
+        "gauge",
+        "{client}",
+        "Count of wireless clients by capability, over the last hour",
+        (
+            "network_id",
+            "org_id",
+            "type",
+        ),
+    ),
+    PROM_MERAKI_WIRELESS_CLIENT_RSSI: Metric(
+        "meraki_wireless_client_rssi",
+        "gauge",
+        "dBm",
+        "Wireless client RSSI (Received Signal Strength Indicator) in dBm, most recent 5-min sample; collected only when MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED=true",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+        ),
+    ),
+    PROM_MERAKI_WIRELESS_CLIENT_SNR: Metric(
+        "meraki_wireless_client_snr",
+        "gauge",
+        "dB",
+        "Wireless client SNR (Signal-to-Noise Ratio) in dB, most recent 5-min sample; collected only when MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED=true",
+        (
+            "client_id",
+            "network_id",
+            "org_id",
+        ),
     ),
     PROM_OTEL_SDK_EXPORTER_METRIC_DATA_POINT_EXPORTED_TOTAL: Metric(
         "otel.sdk.exporter.metric_data_point.exported",
         "counter",
         "{data_point}",
+        "The number of metric data points for which the export has finished, either successful or failed.",
         (
             "error.type",
             "otel.component.name",
@@ -620,6 +4676,7 @@ METRICS: dict[str, Metric] = {
         "otel.sdk.exporter.operation.duration",
         "histogram",
         "s",
+        "The duration of exporting a batch of telemetry records.",
         (
             "error.type",
             "http.response.status_code",

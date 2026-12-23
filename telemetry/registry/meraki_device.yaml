@@ -1,0 +1,126 @@
+file_format: definition/2
+
+# Metrics common to every device type. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_device_firmware_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Device firmware join metric (value 1): maps serial -> running firmware. Numeric device series join firmware via on(serial) group_left(firmware)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: firmware
+        requirement_level: required
+  - name: meraki_device_memory_free_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Device memory free in bytes (derived from the API's binary KiB value x1024), 5-min window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: stat
+        requirement_level: required
+  - name: meraki_device_memory_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Device memory total provisioned in bytes (derived from the API's binary KiB value x1024)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_device_memory_usage_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Device memory usage percentage (maximum from most recent interval)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_device_memory_used_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Device memory used in bytes (derived from the API's binary KiB value x1024), 5-min window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: stat
+        requirement_level: required
+  - name: meraki_device_status_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Device status information"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: name
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_device_up
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Device online status (1 = online, 0 = offline)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
