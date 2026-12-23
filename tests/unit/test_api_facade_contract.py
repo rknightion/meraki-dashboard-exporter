@@ -608,8 +608,11 @@ async def test_inventory_error_body_retry_reason(
 ) -> None:
     """A decoded throttle body is not an HTTP 429, even without page capture."""
     monkeypatch.setattr("asyncio.sleep", AsyncMock())
-    api = MockAPIBuilder().build()
-    api.organizations.getOrganizationDevices.side_effect = [{"errors": ["throttled"]}, []]
+    api = (
+        MockAPIBuilder()
+        .with_side_effect("getOrganizationDevices", [{"errors": ["throttled"]}, []])
+        .build()
+    )
     inventory = OrganizationInventory(api, metric_facade._settings, metric_facade._rate_limiter)
     assert await inventory.get_devices("org-id") == []
     retries = AsyncMerakiClient._api_retry_attempts

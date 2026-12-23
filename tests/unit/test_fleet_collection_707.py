@@ -102,9 +102,11 @@ def _fleet_api(network_clients: Callable[..., list[dict[str, object]]]) -> tuple
     api = MagicMock()
     api.organizations = MagicMock()
     api.networks = MagicMock()
-    api.organizations.getOrganizations = MagicMock(return_value=fleet.organizations)
+    api.organizations.getOrganizations = MagicMock(
+        __name__="getOrganizations", return_value=fleet.organizations
+    )
     api.organizations.getOrganizationNetworks = MagicMock(
-        return_value=fleet.networks_by_org[org_id]
+        __name__="getOrganizationNetworks", return_value=fleet.networks_by_org[org_id]
     )
     api.networks.getNetworkClients = MagicMock(side_effect=network_clients)
     return api, fleet.network_count

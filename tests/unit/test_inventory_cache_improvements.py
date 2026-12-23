@@ -91,13 +91,8 @@ async def _fetch_cache(
 def mock_api():
     """Create a mock Meraki API client."""
     api = MagicMock()
-    api.organizations = MagicMock()
-    api.organizations.getOrganizations = MagicMock()
-    api.organizations.getOrganizationNetworks = MagicMock()
-    api.organizations.getOrganizationDevices = MagicMock()
-    api.organizations.getOrganizationDevicesAvailabilities = MagicMock()
-    api.organizations.getOrganizationLicensesOverview = MagicMock()
-    api.organizations.getOrganizationLicenses = MagicMock()
+    for _, _, operation, _, _ in _CACHE_CASES:
+        setattr(api.organizations, operation, MagicMock(__name__=operation))
     return api
 
 

@@ -14,7 +14,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable, Set
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypedDict, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 import structlog
 from meraki.exceptions import APIError
@@ -23,7 +23,7 @@ from prometheus_client import Gauge
 from ..api.client import AsyncMerakiClient
 from ..core.api_facade import facade_for
 from ..core.constants.metrics_constants import CollectorMetricName, NetworkMetricName
-from ..core.error_handling import ErrorCategory, categorize_error, validate_response_format
+from ..core.error_handling import ErrorCategory, categorize_error
 from ..core.network_filter import NetworkFilter
 from ..core.scheduler import OrgShape
 
@@ -31,8 +31,6 @@ if TYPE_CHECKING:
     from meraki import DashboardAPI
 
     from ..core.config import Settings
-
-T = TypeVar("T")
 
 logger = structlog.get_logger(__name__)
 
@@ -335,43 +333,23 @@ class OrganizationInventory:
             self._cache_size.labels(org_id=org_id, cache_type=cache.name).set(size)
             return entry.value
 
-    async def _make_api_call(
+    async def _make_api_call[Value](
         self,
-        endpoint: str,
-        api_func: Callable[..., T],
+        api_func: Callable[..., Value],
         *args: Any,
+        expect: type[list] | type[dict],
         **kwargs: Any,
-    ) -> T:
-        """Make an API call with metric instrumentation.
-
-        Parameters
-        ----------
-        endpoint : str
-            The API endpoint name for metric labeling.
-        api_func : Callable
-            The API function to call.
-        *args : Any
-            Positional arguments to pass to the API function.
-        **kwargs : Any
-            Keyword arguments to pass to the API function.
-
-        Returns
-        -------
-        T
-            The result from the API call.
-
-        Raises
-        ------
-        APIError
-            Re-raised from the Meraki SDK with metric recorded.
-        Exception
-            Any other exception with metric recorded as "error".
-
-        """
+    ) -> Value:
+        """Record authentication after API error detection but before schema validation."""
         try:
-            result = await facade_for(self).call(endpoint, api_func, *args, **kwargs)
-            AsyncMerakiClient.record_auth_outcome(True)
-            return cast(T, result)
+            result = await facade_for(self).call(
+                api_func,
+                *args,
+                expect=expect,
+                on_success=lambda: AsyncMerakiClient.record_auth_outcome(True),
+                **kwargs,
+            )
+            return cast(Value, result)
         except APIError as e:
             if e.status == 401:
                 AsyncMerakiClient.record_auth_outcome(False)
@@ -405,14 +383,9 @@ class OrganizationInventory:
                 org_id = self.settings.meraki.org_id
                 try:
                     org_result = await self._make_api_call(
-                        "getOrganization",
-                        self.api.organizations.getOrganization,
-                        org_id,
+                        self.api.organizations.getOrganization, org_id, expect=dict
                     )
-                    org_result = validate_response_format(
-                        org_result, expected_type=dict, operation="getOrganization"
-                    )
-                    organizations = [cast(dict[str, Any], org_result)]
+                    organizations = [org_result]
                 except Exception as exc:
                     # Log the type only: the exception text can carry request detail.
                     logger.warning(
@@ -429,15 +402,9 @@ class OrganizationInventory:
                     )
             else:
                 # Multi-org mode
-                orgs_result = await self._make_api_call(
-                    "getOrganizations",
-                    self.api.organizations.getOrganizations,
-                    total_pages="all",
+                organizations = await self._make_api_call(
+                    self.api.organizations.getOrganizations, expect=list, total_pages="all"
                 )
-                orgs_result = validate_response_format(
-                    orgs_result, expected_type=list, operation="getOrganizations"
-                )
-                organizations = cast(list[dict[str, Any]], orgs_result)
 
             logger.info("Updated organization cache", org_count=len(organizations))
             return _CacheEntry(organizations)
@@ -473,16 +440,12 @@ class OrganizationInventory:
         """
 
         async def fetch() -> _CacheEntry[_Rows]:
-            networks_result = await self._make_api_call(
-                "getOrganizationNetworks",
+            networks = await self._make_api_call(
                 self.api.organizations.getOrganizationNetworks,
                 org_id,
+                expect=list,
                 total_pages="all",
             )
-            networks_result = validate_response_format(
-                networks_result, expected_type=list, operation="getOrganizationNetworks"
-            )
-            networks = cast(list[dict[str, Any]], networks_result)
 
             self._emit_filter_metrics(org_id, networks)
 
@@ -565,17 +528,11 @@ class OrganizationInventory:
         """
 
         async def fetch() -> _CacheEntry[_Rows]:
-            result = await self._make_api_call(
-                "getOrganizationDevices",
+            devices = await self._make_api_call(
                 self.api.organizations.getOrganizationDevices,
                 org_id,
+                expect=list,
                 total_pages="all",
-            )
-            devices = cast(
-                _Rows,
-                validate_response_format(
-                    result, expected_type=list, operation="getOrganizationDevices"
-                ),
             )
             logger.info("Updated device cache", org_id=org_id, device_count=len(devices))
             return _CacheEntry(devices)
@@ -632,17 +589,11 @@ class OrganizationInventory:
         """
 
         async def fetch() -> _CacheEntry[_Rows]:
-            result = await self._make_api_call(
-                "getOrganizationDevicesAvailabilities",
+            availabilities = await self._make_api_call(
                 self.api.organizations.getOrganizationDevicesAvailabilities,
                 org_id,
+                expect=list,
                 total_pages="all",
-            )
-            availabilities = cast(
-                _Rows,
-                validate_response_format(
-                    result, expected_type=list, operation="getOrganizationDevicesAvailabilities"
-                ),
             )
             logger.info(
                 "Updated device availabilities cache",
@@ -909,16 +860,11 @@ class OrganizationInventory:
         """
 
         async def fetch() -> _CacheEntry[dict[str, Any]]:
-            result = await self._make_api_call(
-                "getOrganizationLicensesOverview",
-                self.api.organizations.getOrganizationLicensesOverview,
-                org_id,
-            )
-            overview = validate_response_format(
-                result, expected_type=dict, operation="getOrganizationLicensesOverview"
+            overview = await self._make_api_call(
+                self.api.organizations.getOrganizationLicensesOverview, org_id, expect=dict
             )
             logger.info("Updated licenses overview cache", org_id=org_id)
-            return _CacheEntry(cast(dict[str, Any], overview))
+            return _CacheEntry(overview)
 
         try:
             return await self._get_cached(self._licenses_overview, org_id, force_refresh, fetch)
@@ -958,17 +904,11 @@ class OrganizationInventory:
         """
 
         async def fetch() -> _CacheEntry[_Rows]:
-            result = await self._make_api_call(
-                "getOrganizationLicenses",
+            licenses = await self._make_api_call(
                 self.api.organizations.getOrganizationLicenses,
                 org_id,
+                expect=list,
                 total_pages="all",
-            )
-            licenses = cast(
-                _Rows,
-                validate_response_format(
-                    result, expected_type=list, operation="getOrganizationLicenses"
-                ),
             )
             logger.info("Updated licenses cache", org_id=org_id, license_count=len(licenses))
             return _CacheEntry(licenses)
