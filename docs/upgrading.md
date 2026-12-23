@@ -230,6 +230,14 @@ A network health request that is refused with a 402 no longer counts as a collec
 channel utilisation request, and a refusal such as a 403 whose text happened to mention 400 or 404,
 now do.
 
+### Sensor failures are reported
+
+A failed sensor readings request no longer stops the gateway connection request, so
+`meraki_mt_gateway_rssi` stays current. A sensor alert run in which every request failed used to
+count as a success. It now counts as a failed run, and an endpoint group whose requests all failed
+is tried again sooner. `meraki_mt_water_detected` used to read `0` when a reading carried no value,
+and now keeps its last value until it expires.
+
 ## Changes after 2.3.0
 
 Device-down alerts no longer fire for devices Meraki reports as dormant or alerting. To alert on
