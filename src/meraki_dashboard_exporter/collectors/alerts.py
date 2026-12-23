@@ -10,10 +10,7 @@ from ..core.api_facade import facade_for
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import AlertMetricName
-from ..core.error_handling import (
-    validate_response_format,
-    with_error_handling,
-)
+from ..core.error_handling import with_error_handling
 from ..core.label_helpers import create_network_labels
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call, log_batch_operation
@@ -196,16 +193,13 @@ class AlertsCollector(MetricCollector):
         with LogContext(org_id=org_id, org_name=org_name):
             # Get all active alerts
             alerts = await facade_for(self).call(
-                "getOrganizationAssuranceAlerts",
                 self.api.organizations.getOrganizationAssuranceAlerts,
                 org_id,
+                expect=list,
                 total_pages="all",
                 # Endpoint max is 300 (SDK default is 30) -- requesting the max
                 # cuts page count ~10x per cycle at scale (#548).
                 perPage=300,
-            )
-            alerts = validate_response_format(
-                alerts, expected_type=list, operation="getOrganizationAssuranceAlerts"
             )
 
             # NB: do NOT clear the gauges here. Organizations are processed
@@ -479,15 +473,11 @@ class AlertsCollector(MetricCollector):
         with LogContext(network_id=network_id, network_name=network_name, org_id=org_id):
             # Get sensor alerts for the last hour
             overview = await facade_for(self).call(
-                "getNetworkSensorAlertsOverviewByMetric",
                 self.api.sensor.getNetworkSensorAlertsOverviewByMetric,
                 network_id,
+                expect=list,
                 timespan=3600,
                 interval=3600,
-            )
-
-            overview = validate_response_format(
-                overview, expected_type=list, operation="getNetworkSensorAlertsOverviewByMetric"
             )
 
             if not overview:
