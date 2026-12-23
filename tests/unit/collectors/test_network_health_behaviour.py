@@ -229,6 +229,16 @@ class NetworkHealthBehaviour(CollectorBehaviourTest):
 class TestScope(NetworkHealthBehaviour):
     """Which networks are asked."""
 
+    async def test_every_request_is_paced_as_its_organisation(
+        self, collector, rate_limiter
+    ) -> None:
+        """The client-side budget is per organisation, not one shared bucket (F-170)."""
+        await collector.collect()
+
+        charged = {(call.args[1], call.args[0]) for call in rate_limiter.acquire.await_args_list}
+        assert {org for operation, org in charged if operation in PER_NETWORK} == {"1"}
+        assert {operation for operation, _ in charged} >= set(PER_NETWORK)
+
     async def test_only_wireless_networks_are_asked(self, collector, dashboard) -> None:
         """Every operation here is a wireless one, and N_3 has a switch only."""
         await collector.collect()
