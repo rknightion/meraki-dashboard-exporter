@@ -402,13 +402,15 @@ class MTSensorAlertsCollector(MetricCollector):
         Returns
         -------
         bool
-            False when the request failed.
+            False when the request failed. A 402 or 404 is an answer: there is nothing to ask for.
 
         """
         network_id = network.get("id", "")
         org_id = network.get("orgId", "")
 
         raw_overview = await self._fetch_network_alerts_overview(network_id)
+        if isinstance(raw_overview, ErrorCategory):
+            return raw_overview is ErrorCategory.API_NOT_AVAILABLE
         if raw_overview is None:
             return False
 
@@ -455,13 +457,15 @@ class MTSensorAlertsCollector(MetricCollector):
         Returns
         -------
         bool
-            False when the request failed.
+            False when the request failed. A 402 or 404 is an answer: there is nothing to ask for.
 
         """
         network_id = network.get("id", "")
         org_id = network.get("orgId", "")
 
         profiles = await self._fetch_network_alert_profiles(network_id)
+        if isinstance(profiles, ErrorCategory):
+            return profiles is ErrorCategory.API_NOT_AVAILABLE
         if profiles is None:
             return False
 
@@ -497,13 +501,15 @@ class MTSensorAlertsCollector(MetricCollector):
         Returns
         -------
         bool
-            False when the request failed.
+            False when the request failed. A 402 or 404 is an answer: there is nothing to ask for.
 
         """
         network_id = network.get("id", "")
         org_id = network.get("orgId", "")
 
         raw_entries = await self._fetch_network_sensor_relationships(network_id)
+        if isinstance(raw_entries, ErrorCategory):
+            return raw_entries is ErrorCategory.API_NOT_AVAILABLE
         if raw_entries is None:
             return False
 
@@ -585,9 +591,12 @@ class MTSensorAlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Fetch network sensor alerts overview",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _fetch_network_alerts_overview(self, network_id: str) -> dict[str, Any] | None:
+    async def _fetch_network_alerts_overview(
+        self, network_id: str
+    ) -> dict[str, Any] | ErrorCategory | None:
         """Fetch the currently-alerting sensor overview for a network.
 
         Parameters
@@ -617,9 +626,12 @@ class MTSensorAlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Fetch network sensor alert profiles",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _fetch_network_alert_profiles(self, network_id: str) -> list[dict[str, Any]] | None:
+    async def _fetch_network_alert_profiles(
+        self, network_id: str
+    ) -> list[dict[str, Any]] | ErrorCategory | None:
         """Fetch the configured sensor alert profiles for a network (#302).
 
         Parameters
@@ -650,11 +662,12 @@ class MTSensorAlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Fetch network sensor relationships",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
     async def _fetch_network_sensor_relationships(
         self, network_id: str
-    ) -> list[dict[str, Any]] | None:
+    ) -> list[dict[str, Any]] | ErrorCategory | None:
         """Fetch MT sensor <-> related-device relationships for a network (#308).
 
         Parameters
