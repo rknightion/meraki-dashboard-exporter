@@ -22,6 +22,7 @@ from ...core.error_handling import (
 from ...core.label_helpers import create_network_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
+from ...core.logging_helpers import LogContext
 from ...core.metrics import LabelName
 from ...core.scheduler import EndpointGroupName
 from .base import BaseNetworkHealthCollector
@@ -169,7 +170,9 @@ class AirMarshalCollector(BaseNetworkHealthCollector):
         org_id = network.get("orgId", "")
         org_name = network.get("orgName", org_id)
 
-        entries = await self._fetch_air_marshal(network_id)
+        # The context carries the org to the rate limiter, which keys its budget by it (F-170).
+        with LogContext(org_id=org_id):
+            entries = await self._fetch_air_marshal(network_id)
         if isinstance(entries, ErrorCategory):
             if entries != ErrorCategory.API_NOT_AVAILABLE:
                 raise CollectorError("Failed to collect Air Marshal data", entries)

@@ -16,6 +16,7 @@ from ...core.error_handling import (
 from ...core.label_helpers import create_network_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
+from ...core.logging_helpers import LogContext
 from ...core.metrics import LabelName
 from ...core.scheduler import EndpointGroupName
 from .base import BaseNetworkHealthCollector
@@ -174,7 +175,9 @@ class LatencyStatsCollector(BaseNetworkHealthCollector):
         # 3600s-windowed series must not flap under a stretched interval.
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.NH_LATENCY_STATS)
 
-        device_rows = await self._fetch_device_latency_stats(network_id)
+        # The context carries the org to the rate limiter, which keys its budget by it (F-170).
+        with LogContext(org_id=org_id):
+            device_rows = await self._fetch_device_latency_stats(network_id)
         if device_rows and not isinstance(device_rows, ErrorCategory):
             for row in device_rows:
                 serial = row.get("serial", "")
@@ -196,7 +199,8 @@ class LatencyStatsCollector(BaseNetworkHealthCollector):
                         ttl_seconds=ttl_seconds,
                     )
 
-        client_rows = await self._fetch_client_latency_stats(network_id)
+        with LogContext(org_id=org_id):
+            client_rows = await self._fetch_client_latency_stats(network_id)
         if client_rows and not isinstance(client_rows, ErrorCategory):
             per_class_values: dict[str, list[float]] = {tc: [] for tc in _TRAFFIC_CLASS_KEYS}
 
