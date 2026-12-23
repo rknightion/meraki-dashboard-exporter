@@ -8,6 +8,7 @@ Tests verify that MetricExpirationManager correctly:
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -54,6 +55,14 @@ def _track(manager: MetricExpirationManager, **label_overrides: str) -> None:
         metric_name=_METRIC,
         label_values=labels,
     )
+
+
+def _enforce(mgr: MetricExpirationManager, *, max_series: int, action: str = "warn") -> int:
+    """Run the cleanup loop's budget pass under this budget; return the series shed."""
+    mgr.settings.cardinality = SimpleNamespace(max_series_per_family=max_series, action=action)
+    before = len(mgr._metric_timestamps)
+    mgr._enforce_cardinality_budgets()
+    return before - len(mgr._metric_timestamps)
 
 
 # ---------------------------------------------------------------------------
@@ -371,8 +380,8 @@ class TestPerSeriesTTLOverride:
             self._track_with_ttl(expiration_manager, ttl_seconds=900.0)
 
         # A very high budget so nothing sheds; this exercises the timestamp
-        # unpacking in _enforce_cardinality_budgets / check_family_cardinality.
-        shed = expiration_manager.check_family_cardinality(_METRIC, max_series=1000)
+        # unpacking in _enforce_cardinality_budgets.
+        shed = _enforce(expiration_manager, max_series=1000)
         assert shed == 0
         assert len(expiration_manager._metric_timestamps) == 1
 
@@ -641,9 +650,7 @@ class TestRealSeriesRemoval:
                 )
 
         # Shed down to 2 — the 3 oldest series should be removed from the Gauge.
-        shed = expiration_manager.check_family_cardinality(
-            "meraki_test_cardinality_shed", max_series=2, action="drop"
-        )
+        shed = _enforce(expiration_manager, max_series=2, action="drop")
         assert shed == 3
         assert ("o1", "s0") not in gauge._metrics
         assert ("o1", "s1") not in gauge._metrics

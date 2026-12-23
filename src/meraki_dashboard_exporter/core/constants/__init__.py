@@ -24,17 +24,11 @@ from .api_constants import (
     RFBand,
 )
 from .config_constants import (
-    DEFAULT_API_CONFIG,
-    DEFAULT_API_TIMEOUT,
-    DEFAULT_MAX_RETRIES,
     MERAKI_API_BASE_URL,
     MERAKI_API_BASE_URL_CANADA,
     MERAKI_API_BASE_URL_CHINA,
     MERAKI_API_BASE_URL_INDIA,
     MERAKI_API_BASE_URL_US_FED,
-    APIConfig,
-    MerakiAPIConfig,
-    RegionalURLs,
 )
 from .device_constants import (
     DeviceStatus,
@@ -95,12 +89,6 @@ __all__ = [
     "SensorMetricType",
     "SensorDataField",
     # Config constants
-    "APIConfig",
-    "MerakiAPIConfig",
-    "RegionalURLs",
-    "DEFAULT_API_CONFIG",
-    "DEFAULT_API_TIMEOUT",
-    "DEFAULT_MAX_RETRIES",
     "MERAKI_API_BASE_URL",
     "MERAKI_API_BASE_URL_CANADA",
     "MERAKI_API_BASE_URL_CHINA",

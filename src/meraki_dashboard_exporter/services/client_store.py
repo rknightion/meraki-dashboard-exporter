@@ -241,27 +241,6 @@ class ClientStore:
             total_clients=len(network_clients),
         )
 
-    def get_client(self, network_id: str, client_id: str) -> ClientData | None:
-        """Get a specific client.
-
-        Parameters
-        ----------
-        network_id : str
-            Network ID.
-        client_id : str
-            Client ID.
-
-        Returns
-        -------
-        ClientData | None
-            Client data or None if not found.
-
-        """
-        if network_id not in self._clients:
-            return None
-
-        return self._clients[network_id].get(client_id)
-
     def get_network_clients(self, network_id: str) -> list[ClientData]:
         """Get all clients for a network.
 
@@ -280,20 +259,6 @@ class ClientStore:
             return []
 
         return list(self._clients[network_id].values())
-
-    def get_all_clients(self) -> list[ClientData]:
-        """Get all clients across all networks.
-
-        Returns
-        -------
-        list[ClientData]
-            List of all clients.
-
-        """
-        clients: list[ClientData] = []
-        for network_clients in self._clients.values():
-            clients.extend(network_clients.values())
-        return clients
 
     def get_page_snapshot(self, *, page: int, page_size: int) -> ClientPageSnapshot:
         """Return one bounded client page with aggregate store statistics.
@@ -371,48 +336,6 @@ class ClientStore:
             page=current_page,
             total_pages=total_pages,
         )
-
-    def get_client_by_mac(self, mac: str) -> ClientData | None:
-        """Find a client by MAC address.
-
-        Parameters
-        ----------
-        mac : str
-            MAC address to search for.
-
-        Returns
-        -------
-        ClientData | None
-            Client data or None if not found.
-
-        """
-        mac_lower = mac.lower()
-        for network_clients in self._clients.values():
-            for client in network_clients.values():
-                if client.mac.lower() == mac_lower:
-                    return client
-        return None
-
-    def get_clients_by_ip(self, ip: str) -> list[ClientData]:
-        """Find clients by IP address.
-
-        Parameters
-        ----------
-        ip : str
-            IP address to search for.
-
-        Returns
-        -------
-        list[ClientData]
-            List of clients with this IP.
-
-        """
-        clients: list[ClientData] = []
-        for network_clients in self._clients.values():
-            for client in network_clients.values():
-                if client.ip == ip:
-                    clients.append(client)
-        return clients
 
     def is_network_stale(self, network_id: str) -> bool:
         """Check if network data is stale.

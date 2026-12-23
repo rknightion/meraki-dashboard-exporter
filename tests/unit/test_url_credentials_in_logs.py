@@ -10,6 +10,7 @@ from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.__main__ import _print_redacted_summary  # noqa: PLC2701
 from meraki_dashboard_exporter.core.config import Settings
+from meraki_dashboard_exporter.core.config_logger import log_startup_summary
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter
 from meraki_dashboard_exporter.core.otel_metrics import OTelMetricsBridge
@@ -168,21 +169,25 @@ async def test_api_client_creation_log_omits_base_url_credentials() -> None:
     assert SENTINEL not in repr(logs)
 
 
-def test_settings_summary_omits_url_credentials() -> None:
-    """Settings.to_summary, documented as safe for logging, masks URL settings."""
-    settings = Settings(
-        meraki=MerakiSettings(
-            api_key=SecretStr(KEY),
-            api_base_url=_url("meraki-proxy.example/api/v1"),
-            allow_custom_api_base_url=True,
-        ),
-        api={"requests_proxy": "tokensentinel" + "@proxy.example:3128"},
-        otel={"endpoint": _url("otlp.example:4317")},
-    )
-    summary = settings.to_summary()
+def test_startup_summary_omits_url_credentials(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The start-up summary masks every URL setting, from the env dump and from settings."""
+    for key, value in {
+        "MERAKI_EXPORTER_MERAKI__API_KEY": KEY,
+        "MERAKI_EXPORTER_MERAKI__API_BASE_URL": _url("meraki-proxy.example/api/v1"),
+        "MERAKI_EXPORTER_MERAKI__ALLOW_CUSTOM_API_BASE_URL": "true",
+        "MERAKI_EXPORTER_API__REQUESTS_PROXY": "tokensentinel" + "@proxy.example:3128",
+        "MERAKI_EXPORTER_OTEL__ENABLED": "true",
+        "MERAKI_EXPORTER_OTEL__ENDPOINT": _url("otlp.example:4317"),
+    }.items():
+        monkeypatch.setenv(key, value)
 
-    assert summary["meraki"]["api_base_url"] == "https://***@meraki-proxy.example/api/v1"
-    assert summary["api"]["requests_proxy"] == "***@proxy.example:3128"
-    assert summary["otel"]["endpoint"] == "https://***@otlp.example:4317"
-    assert SENTINEL not in repr(summary)
-    assert "tokensentinel" not in repr(summary)
+    log_startup_summary(Settings())
+
+    out = capsys.readouterr().out
+    assert "https://***@meraki-proxy.example/api/v1" in out
+    assert "***@proxy.example:3128" in out
+    assert "https://***@otlp.example:4317" in out
+    assert SENTINEL not in out
+    assert "tokensentinel" not in out

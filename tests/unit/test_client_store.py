@@ -37,6 +37,16 @@ def _make_client(client_id: str, ip: str, status: str = "Online") -> NetworkClie
     )
 
 
+def _stored(store: ClientStore, network_id: str, client_id: str):
+    """Return one stored client through the per-network read, or None."""
+    return next((c for c in store.get_network_clients(network_id) if c.id == client_id), None)
+
+
+def _stored_count(store: ClientStore) -> int:
+    """Count stored clients across every network."""
+    return store.get_statistics()["total_clients"]
+
+
 def test_update_and_retrieve_client(store):
     """Verify clients can be added, updated and retrieved."""
 
@@ -45,20 +55,17 @@ def test_update_and_retrieve_client(store):
         "N1", [c1], network_name="Net1", org_id="O1", hostnames={"10.0.0.1": "host1"}
     )
 
-    retrieved = store.get_client("N1", "c1")
+    retrieved = _stored(store, "N1", "c1")
     assert retrieved is not None
     assert retrieved.hostname == "host1"
-    assert store.get_client_by_mac(c1.mac) == retrieved
-    assert store.get_clients_by_ip("10.0.0.1") == [retrieved]
     assert store.get_network_clients("N1") == [retrieved]
-    assert store.get_all_clients() == [retrieved]
     assert store.get_network_names() == {"N1": "Net1"}
     assert store.is_network_stale("N1") is False
 
     # update existing client
     updated = _make_client("c1", "10.0.0.2", status="Offline")
     store.update_clients("N1", [updated])
-    retrieved2 = store.get_client("N1", "c1")
+    retrieved2 = _stored(store, "N1", "c1")
     assert retrieved2.ip == "10.0.0.2"
     assert retrieved2.status == "Offline"
 
@@ -108,18 +115,18 @@ def test_global_cap_blocks_new_clients_but_updates_existing(store):
     c2 = _make_client("c2", "10.0.0.2")
     store.update_clients("N_A", [c1, c2], network_name="NetA", org_id="O1")
 
-    assert store.get_client("N_A", "c1") is not None
-    assert store.get_client("N_A", "c2") is not None
-    assert len(store.get_all_clients()) == 2
+    assert _stored(store, "N_A", "c1") is not None
+    assert _stored(store, "N_A", "c2") is not None
+    assert _stored_count(store) == 2
 
     c3 = _make_client("c3", "10.0.1.1")
     c4 = _make_client("c4", "10.0.1.2")
     with capture_logs() as caps:
         store.update_clients("N_B", [c3, c4], network_name="NetB", org_id="O1")
 
-    assert store.get_client("N_B", "c3") is None
-    assert store.get_client("N_B", "c4") is None
-    assert len(store.get_all_clients()) == 2
+    assert _stored(store, "N_B", "c3") is None
+    assert _stored(store, "N_B", "c4") is None
+    assert _stored_count(store) == 2
 
     cap_events = [e for e in caps if "cap" in e.get("event", "").lower()]
     assert cap_events, f"expected a global-cap warning event, got: {caps}"
@@ -127,7 +134,7 @@ def test_global_cap_blocks_new_clients_but_updates_existing(store):
 
     updated_c1 = _make_client("c1", "10.0.0.1", status="Offline")
     store.update_clients("N_A", [updated_c1])
-    retrieved = store.get_client("N_A", "c1")
+    retrieved = _stored(store, "N_A", "c1")
     assert retrieved.status == "Offline"
 
 
@@ -195,7 +202,7 @@ def test_existing_client_refreshes_api_owned_identity_and_display_fields(store):
         complete_snapshot=True,
     )
 
-    client = store.get_client("N1", "c1")
+    client = _stored(store, "N1", "c1")
     assert client is not None
     assert client.mac == "ff:ee:dd:cc:bb:aa"
     assert client.description == "New description"

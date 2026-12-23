@@ -133,7 +133,9 @@ class TestMRCollector:
 
         # Verify the online client count was actually emitted for the AP.
         ap_calls = [
-            c for c in mock_parent._set_metric.call_args_list if c[0][0] is mr_collector._ap_clients
+            c
+            for c in mock_parent._set_metric.call_args_list
+            if c[0][0] is mr_collector.clients._ap_clients
         ]
         assert len(ap_calls) == 1
         _, labels, value = ap_calls[0][0]
@@ -175,7 +177,9 @@ class TestMRCollector:
 
         # Verify the online client count was emitted with the parsed value.
         ap_calls = [
-            c for c in mock_parent._set_metric.call_args_list if c[0][0] is mr_collector._ap_clients
+            c
+            for c in mock_parent._set_metric.call_args_list
+            if c[0][0] is mr_collector.clients._ap_clients
         ]
         assert len(ap_calls) == 1
         _, labels, value = ap_calls[0][0]
@@ -225,7 +229,7 @@ class TestMRCollector:
 
         assert [c[0][2] for c in mock_set.call_args_list] == [10, 0]
         # Only total counters are cached.
-        assert not any("_lost" in key for key in mr_collector._packet_value_cache)
+        assert not any("_lost" in key for key in mr_collector.performance._packet_value_cache)
 
     @staticmethod
     def _device_packet_row(serial: str, total: int) -> dict:
@@ -249,7 +253,7 @@ class TestMRCollector:
     ) -> None:
         """A removed access point or network loses its retained values (#979)."""
         performance = mr_collector.performance
-        cache = mr_collector._packet_value_cache
+        cache = mr_collector.performance._packet_value_cache
         performance._fetch_network_packet_loss = AsyncMock(
             side_effect=[
                 [self._network_packet_row("net1", 100), self._network_packet_row("net2", 100)],
@@ -273,8 +277,8 @@ class TestMRCollector:
         assert not any("network_id=net2" in key for key in cache)
         assert any("serial=Q-A" in key for key in cache)
         assert any("network_id=net1" in key for key in cache)
-        # Pruned in place: MRCollector shares the same dict object.
-        assert mr_collector._packet_value_cache is performance._packet_value_cache
+        # Pruned in place: a reference taken earlier still sees the live dict.
+        assert cache is performance._packet_value_cache
 
     @pytest.mark.parametrize("failed", ["network", "device"])
     async def test_packet_value_cache_kept_when_a_fetch_fails(
@@ -282,7 +286,7 @@ class TestMRCollector:
     ) -> None:
         """A failed fetch touches none of its keys, so nothing is pruned (#979)."""
         performance = mr_collector.performance
-        cache = mr_collector._packet_value_cache
+        cache = mr_collector.performance._packet_value_cache
         ok_network = [self._network_packet_row("net1", 100), self._network_packet_row("net2", 100)]
         ok_device = [self._device_packet_row("Q-A", 500), self._device_packet_row("Q-B", 700)]
         second_network = None if failed == "network" else [self._network_packet_row("net1", 100)]
@@ -352,7 +356,7 @@ class TestMRCollector:
         stat_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._ap_connection_stats
+            if c[0][0] is mr_collector.clients._ap_connection_stats
         ]
         # 2 networks * 2 devices * 5 stat types
         assert len(stat_calls) == 20
@@ -418,7 +422,7 @@ class TestMRCollector:
         total_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._ssid_usage_total_mb
+            if c[0][0] is mr_collector.wireless._ssid_usage_total_mb
         ]
         assert len(total_calls) == 2
         by_ssid = {c[0][1]["ssid"]: c[0] for c in total_calls}
@@ -434,7 +438,7 @@ class TestMRCollector:
         client_calls = {
             c[0][1]["ssid"]: c[0][2]
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._ssid_client_count
+            if c[0][0] is mr_collector.wireless._ssid_client_count
         }
         assert client_calls == {"Guest WiFi": 150, "Corporate WiFi": 200}
 
@@ -486,7 +490,7 @@ class TestMRCollector:
         power_info_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_power_info
+            if c[0][0] is mr_collector.performance._mr_power_info
         ]
         modes = {c[0][1]["serial"]: c[0][1]["mode"] for c in power_info_calls}
         assert modes == {"Q123": "poe", "Q456": "ac"}
@@ -495,7 +499,7 @@ class TestMRCollector:
         ac_calls = {
             c[0][1]["serial"]: c[0][2]
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_power_ac_connected
+            if c[0][0] is mr_collector.performance._mr_power_ac_connected
         }
         assert ac_calls["Q456"] == 1
         assert ac_calls["Q123"] == 0
@@ -504,7 +508,7 @@ class TestMRCollector:
         poe_calls = {
             c[0][1]["serial"]: c[0][2]
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_power_poe_connected
+            if c[0][0] is mr_collector.performance._mr_power_poe_connected
         }
         assert poe_calls["Q123"] == 1
         assert poe_calls["Q456"] == 0
@@ -549,7 +553,7 @@ class TestMRCollector:
         cpu_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_cpu_load_5min
+            if c[0][0] is mr_collector.performance._mr_cpu_load_5min
         ]
         assert len(cpu_calls) == 1
         # The newest series sample is used, scaled to percent per core.
@@ -582,7 +586,7 @@ class TestMRCollector:
         cpu_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_cpu_load_5min
+            if c[0][0] is mr_collector.performance._mr_cpu_load_5min
         ]
         assert len(cpu_calls) == 1
         assert cpu_calls[0][0][2] == pytest.approx(26112 / 65536 / 4 * 100)
@@ -622,7 +626,7 @@ class TestMRCollector:
         cpu_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_cpu_load_5min
+            if c[0][0] is mr_collector.performance._mr_cpu_load_5min
         ]
         assert cpu_calls == []
 
@@ -654,7 +658,7 @@ class TestMRCollector:
         cpu_calls = [
             c
             for c in mock_parent._set_metric.call_args_list
-            if c[0][0] is mr_collector._mr_cpu_load_5min
+            if c[0][0] is mr_collector.performance._mr_cpu_load_5min
         ]
         assert len(cpu_calls) == 1
         assert cpu_calls[0][0][2] == pytest.approx(32768 / 65536 / 2 * 100)
@@ -715,7 +719,7 @@ class TestMRCollector:
         ap_clients_calls = [
             call
             for call in mock_parent._set_metric.call_args_list
-            if call[0][0] is mr_collector._ap_clients
+            if call[0][0] is mr_collector.clients._ap_clients
         ]
         assert len(ap_clients_calls) == 1
         _, labels, value = ap_clients_calls[0][0]

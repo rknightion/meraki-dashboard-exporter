@@ -300,8 +300,8 @@ class TestBundleGroupGate(_NHGateBase):
         async def _ok(network):
             return None
 
-        collector._collect_network_connection_stats = _boom  # type: ignore[method-assign]
-        collector._collect_network_data_rates = _ok  # type: ignore[method-assign]
+        collector.connection_stats_collector.collect = _boom  # type: ignore[method-assign]
+        collector.data_rates_collector.collect = _ok  # type: ignore[method-assign]
 
         await collector._collect_org_network_health("org1", "Org One")
 
@@ -326,7 +326,7 @@ class TestBundleGroupGate(_NHGateBase):
             if network["id"] == "N_1":
                 raise Exception("500 server error")
 
-        collector._collect_network_connection_stats = _partial  # type: ignore[method-assign]
+        collector.connection_stats_collector.collect = _partial  # type: ignore[method-assign]
 
         await collector._collect_org_network_health("org1", "Org One")
 
@@ -348,7 +348,7 @@ class TestBundleGroupGate(_NHGateBase):
         async def _ok(network):
             return None
 
-        collector._collect_network_bluetooth_clients = _ok  # type: ignore[method-assign]
+        collector.bluetooth_collector.collect = _ok  # type: ignore[method-assign]
 
         await collector._collect_org_network_health("org1", "Org One")
 

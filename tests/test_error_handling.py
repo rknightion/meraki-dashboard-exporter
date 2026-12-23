@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from meraki_dashboard_exporter.core.error_handling import (
-    APINotAvailableError,
     CollectorError,
     DataValidationError,
     ErrorCategory,
@@ -21,10 +20,8 @@ from meraki_dashboard_exporter.core.error_handling import (
     _categorize_error,  # noqa: PLC2701  (intentionally testing the private categorizer)
     _resolve_per_fetch_deadline,  # noqa: PLC2701  (deadline seam, #546)
     _resolve_retry_after_cap,  # noqa: PLC2701  (Retry-After cap seam, #545)
-    batch_with_concurrency_limit,
     validate_response_format,
     with_error_handling,
-    with_semaphore_limit,
 )
 
 
@@ -70,16 +67,6 @@ class TestCollectorErrors:
         error = CollectorError("Test error")
         assert error.category == ErrorCategory.UNKNOWN
         assert error.context == {}
-
-    def test_api_not_available_error(self) -> None:
-        """Test APINotAvailableError."""
-        error = APINotAvailableError(
-            "/api/v1/organizations/123/devices",
-            {"org_id": "123"},
-        )
-        assert "API endpoint '/api/v1/organizations/123/devices' not available" in str(error)
-        assert error.category == ErrorCategory.API_NOT_AVAILABLE
-        assert error.context == {"org_id": "123"}
 
     def test_data_validation_error(self) -> None:
         """Test DataValidationError."""
@@ -510,65 +497,6 @@ class TestWithErrorHandlingRetry:
         assert result is None
         # Delays: 1.0 * 2^0 = 1.0, 1.0 * 2^1 = 2.0, 1.0 * 2^2 = 4.0
         assert delays_used == [1.0, 2.0, 4.0]
-
-
-class TestConcurrencyUtilities:
-    """Test concurrency limiting utilities."""
-
-    @pytest.mark.asyncio
-    async def test_with_semaphore_limit(self) -> None:
-        """Test semaphore limiting wrapper."""
-        semaphore = asyncio.Semaphore(2)
-        call_count = 0
-
-        async def task() -> int:
-            nonlocal call_count
-            call_count += 1
-            await asyncio.sleep(0.01)
-            return call_count
-
-        result = await with_semaphore_limit(semaphore, task())
-        assert result == 1
-
-    @pytest.mark.asyncio
-    async def test_batch_with_concurrency_limit(self) -> None:
-        """Test batch concurrency limiting."""
-        results = []
-
-        async def task(value: int) -> int:
-            await asyncio.sleep(0.01)
-            results.append(value)
-            return value
-
-        tasks = [task(i) for i in range(10)]
-        limited_tasks = batch_with_concurrency_limit(tasks, max_concurrent=3)
-
-        assert len(limited_tasks) == 10
-
-        # Execute all tasks
-        await asyncio.gather(*limited_tasks)
-        assert sorted(results) == list(range(10))
-
-    @pytest.mark.asyncio
-    async def test_concurrent_execution_limit(self) -> None:
-        """Test that concurrency is actually limited."""
-        max_concurrent = 0
-        current_concurrent = 0
-
-        async def track_concurrency() -> None:
-            nonlocal max_concurrent, current_concurrent
-            current_concurrent += 1
-            max_concurrent = max(max_concurrent, current_concurrent)
-            await asyncio.sleep(0.05)
-            current_concurrent -= 1
-
-        tasks = [track_concurrency() for _ in range(10)]
-        limited_tasks = batch_with_concurrency_limit(tasks, max_concurrent=3)
-
-        await asyncio.gather(*limited_tasks)
-
-        # Max concurrent should not exceed limit
-        assert max_concurrent <= 3
 
 
 class TestDecoratorReturnTypes:
