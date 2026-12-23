@@ -542,7 +542,7 @@ class TestConfiguredOrganisation(ConfigBehaviourTest):
         self, collector, dashboard, published
     ) -> None:
         """The other organisations the key can see are left alone."""
-        dashboard.reply("getOrganization", {"id": "7", "name": "Seven"})
+        dashboard.reply("getOrganization", {"id": "7", "name": "Seven"}, organizationId="7")
 
         await collector.collect()
 
@@ -577,7 +577,7 @@ class TestWithoutInventory(ConfigBehaviourTest):
     ) -> None:
         """An error body must not be taken for an organisation (#519)."""
         collector.settings.meraki.org_id = "7"
-        dashboard.reply("getOrganization", body)
+        dashboard.reply("getOrganization", body, organizationId="7")
 
         await collector.collect()
 
