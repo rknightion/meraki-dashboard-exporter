@@ -216,6 +216,8 @@ class InsightCollector(MetricCollector):
         # more often than the 3600s applications floor) can fan out without a
         # redundant getOrganizationInsightApplications call.
         self._app_cache: dict[str, list[InsightApplication]] = {}
+        # Last info labels per (organization, application), so a rename replaces the old series.
+        self._info_labels: dict[tuple[str, str], dict[str, str]] = {}
 
     def _initialize_metrics(self) -> None:
         """Initialize Prometheus metrics for Insight application health."""
@@ -439,17 +441,23 @@ class InsightCollector(MetricCollector):
             ttl_seconds=ttl,
         )
         for app in selected:
+            labels = create_labels(org_id=org_id, application_id=app.applicationId, name=app.name)
+            key = (org_id, cast(str, app.applicationId))
+            previous = self._info_labels.get(key)
+            if previous is not None and previous != labels:
+                self._expire_metric_series(
+                    self._application_info,
+                    previous,
+                    InsightMetricName.INSIGHT_APPLICATION_INFO.value,
+                )
             self._set_metric(
                 self._application_info,
-                create_labels(
-                    org_id=org_id,
-                    application_id=app.applicationId,
-                    name=app.name,
-                ),
+                labels,
                 1,
                 InsightMetricName.INSIGHT_APPLICATION_INFO.value,
                 ttl_seconds=ttl,
             )
+            self._info_labels[key] = labels
 
     async def _collect_application_health(
         self,
