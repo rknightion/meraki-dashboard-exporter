@@ -13,6 +13,7 @@ import pytest
 from meraki_dashboard_exporter.app import ExporterApp
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
 from meraki_dashboard_exporter.core.api_models import NetworkClient
+from meraki_dashboard_exporter.core.fanout_cursor import PacedKeys
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName, EndpointScheduler, OrgShape
 
 
@@ -163,8 +164,7 @@ async def test_703_local_application_usage_marks_its_scheduler_group(
     settings.clients.application_other_bucket = True
     collector = _collector(settings)
     collector.api = MagicMock()
-    collector._last_app_usage_by_network = {}
-    collector._group_interval = MagicMock(return_value=600.0)  # type: ignore[method-assign]
+    collector._app_usage = PacedKeys(lambda: 600.0)
     collector._group_ttl_seconds = MagicMock(return_value=1200.0)  # type: ignore[method-assign]
     collector._set_metric = MagicMock()  # type: ignore[method-assign]
     collector.client_app_usage_sent = MagicMock()

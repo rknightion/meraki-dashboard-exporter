@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import math
-import time
-import zlib
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +23,7 @@ from ...core.domain_models import (
     ApplianceVlan,
 )
 from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.fanout_cursor import PacedKeys
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
@@ -53,9 +51,7 @@ class MXFirewallCollector(SubCollectorMixin):
     dispatched every ``DeviceCollector`` cycle by
     ``_collect_mx_specific_metrics`` — there is no separate scheduling loop for
     this fan-out. That cadence is therefore self-enforced inside
-    ``collect_for_network`` via
-    ``_should_collect_firewall_rules``/``_mark_firewall_rules_collected``, keyed
-    on the ``mx_firewall_config`` group's solved interval (see F-085).
+    ``collect_for_network`` independently for each network.
     """
 
     def __init__(self, parent: Any) -> None:
@@ -71,119 +67,24 @@ class MXFirewallCollector(SubCollectorMixin):
         self.parent = parent
         self.api: DashboardAPI = parent.api
         self.settings: Settings = parent.settings
-        # Tracks the last time firewall rules were collected per network_id so the
-        # mx_firewall_config cadence can be enforced even though collect_for_network
-        # is dispatched every DeviceCollector cycle (see F-085).
-        self._last_firewall_collection: dict[str, float] = {}
-        # Phase 4 (#285/#288/#289): per-network throttles for the three NEW
-        # config-drift endpoint groups, mirroring _last_firewall_collection above.
-        # Each is a genuinely independent per-network fan-out (collect_for_network
-        # is invoked once per appliance network per MEDIUM-tier cycle), so a
-        # group-global _should_run_group/_mark_group_ran gate would collect only
-        # the first network dispatched and skip every other network in the org
-        # for the rest of the cycle -- exactly the bug _last_firewall_collection
-        # already avoids for the firewall-rules group above.
-        self._last_security_config_collection: dict[str, float] = {}
-        self._last_nat_config_collection: dict[str, float] = {}
-        self._last_vlan_config_collection: dict[str, float] = {}
+        self.firewall = PacedKeys.for_group(
+            parent, EndpointGroupName.MX_FIREWALL_CONFIG, spread=True
+        )
+        self.security = PacedKeys.for_group(
+            parent, EndpointGroupName.MX_SECURITY_CONFIG, spread=True
+        )
+        self.nat = PacedKeys.for_group(parent, EndpointGroupName.MX_NAT_CONFIG, spread=True)
+        self.vlan = PacedKeys.for_group(parent, EndpointGroupName.MX_VLAN_CONFIG, spread=True)
         # Keys emitted since the last successful attribution pass, per org (#992).
         # A key absent from the next successful window is written once as 0 so a burst
         # is not re-exported for a second window.
         self._seen_security_event_types: dict[str, set[str]] = {}
         self._seen_security_events_by_network: dict[str, set[tuple[str, str, str, str]]] = {}
-        self._last_appliance_settings_collection: dict[str, float] = {}
+        self._appliance_settings = PacedKeys(
+            lambda: float(parent._group_interval(EndpointGroupName.MX_APPLIANCE_SETTINGS))
+        )
         self._deployment_modes: dict[str, str] = {}
         self._initialize_metrics()
-
-    def _should_collect_firewall_rules(self, network_id: str) -> bool:
-        """Return whether enough time has elapsed to (re)collect firewall rules.
-
-        Mirrors the ``_should_collect_packet_stats``/``_mark_packet_stats_collected``
-        throttle pattern in ``ms.py``. The interval is read from the
-        ``mx_firewall_config`` endpoint group's solved interval (#617, floor
-        900s), so the adaptive scheduler can stretch it; this collector is
-        invoked every ``DeviceCollector`` cycle by
-        ``_collect_mx_specific_metrics``.
-        """
-        if not self.parent._group_enabled(EndpointGroupName.MX_FIREWALL_CONFIG):
-            return False
-        interval = float(self.parent._group_interval(EndpointGroupName.MX_FIREWALL_CONFIG))
-        if interval <= 0:
-            return True
-        last = self._last_firewall_collection.get(network_id, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_firewall_rules_collected(self, network_id: str) -> None:
-        """Record that firewall rules were just collected for this network."""
-        self._last_firewall_collection[network_id] = self._collected_at(
-            self._last_firewall_collection, network_id, EndpointGroupName.MX_FIREWALL_CONFIG
-        )
-
-    def _collected_at(
-        self, stamps: dict[str, float], network_id: str, group: EndpointGroupName
-    ) -> float:
-        """Timestamp to record for a collection: now, backdated on a network's first one.
-
-        All networks are first collected in one cycle and would then fall due
-        together every interval. A stable per-network fraction of the interval
-        spreads them; backdating keeps every gap within one interval (TTL-safe).
-        """
-        now = time.time()
-        if network_id in stamps:
-            return now
-        interval = float(self.parent._group_interval(group))
-        if not (interval > 0 and math.isfinite(interval)):
-            return now
-        fraction = zlib.crc32(f"{group}:{network_id}".encode()) / 2**32
-        return now - fraction * interval
-
-    def _should_collect_security_config(self, network_id: str) -> bool:
-        """Return whether the mx_security_config group is due for this network (#285)."""
-        if not self.parent._group_enabled(EndpointGroupName.MX_SECURITY_CONFIG):
-            return False
-        interval = float(self.parent._group_interval(EndpointGroupName.MX_SECURITY_CONFIG))
-        if interval <= 0:
-            return True
-        last = self._last_security_config_collection.get(network_id, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_security_config_collected(self, network_id: str) -> None:
-        """Record that security config was just collected for this network."""
-        self._last_security_config_collection[network_id] = self._collected_at(
-            self._last_security_config_collection, network_id, EndpointGroupName.MX_SECURITY_CONFIG
-        )
-
-    def _should_collect_nat_config(self, network_id: str) -> bool:
-        """Return whether the mx_nat_config group is due for this network (#288)."""
-        if not self.parent._group_enabled(EndpointGroupName.MX_NAT_CONFIG):
-            return False
-        interval = float(self.parent._group_interval(EndpointGroupName.MX_NAT_CONFIG))
-        if interval <= 0:
-            return True
-        last = self._last_nat_config_collection.get(network_id, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_nat_config_collected(self, network_id: str) -> None:
-        """Record that NAT config was just collected for this network."""
-        self._last_nat_config_collection[network_id] = self._collected_at(
-            self._last_nat_config_collection, network_id, EndpointGroupName.MX_NAT_CONFIG
-        )
-
-    def _should_collect_vlan_config(self, network_id: str) -> bool:
-        """Return whether the mx_vlan_config group is due for this network (#289)."""
-        if not self.parent._group_enabled(EndpointGroupName.MX_VLAN_CONFIG):
-            return False
-        interval = float(self.parent._group_interval(EndpointGroupName.MX_VLAN_CONFIG))
-        if interval <= 0:
-            return True
-        last = self._last_vlan_config_collection.get(network_id, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_vlan_config_collected(self, network_id: str) -> None:
-        """Record that VLAN/static-route config was just collected for this network."""
-        self._last_vlan_config_collection[network_id] = self._collected_at(
-            self._last_vlan_config_collection, network_id, EndpointGroupName.MX_VLAN_CONFIG
-        )
 
     def _mark_answered(
         self, group: EndpointGroupName, failures: Sequence[ErrorCategory | None]
@@ -201,11 +102,11 @@ class MXFirewallCollector(SubCollectorMixin):
         A failed fetch keeps the last known mode (``None`` if never read), so the
         VLAN/static-route and malware calls fall back to being attempted.
         """
-        interval = float(self.parent._group_interval(EndpointGroupName.MX_APPLIANCE_SETTINGS))
-        last = self._last_appliance_settings_collection.get(network_id)
-        if last is not None and (time.time() - last) < interval:
+        if network_id in self._appliance_settings.stamps and not self._appliance_settings.due(
+            network_id
+        ):
             return self._deployment_modes.get(network_id)
-        self._last_appliance_settings_collection[network_id] = time.time()
+        self._appliance_settings.done(network_id)
 
         try:
             response = await facade_for(self).call(
@@ -225,7 +126,7 @@ class MXFirewallCollector(SubCollectorMixin):
             # attempted. Clear the window so the next VLAN pass retries the read
             # instead of waiting out the 24h interval. Log the type only: an
             # exception message can carry request detail.
-            self._last_appliance_settings_collection.pop(network_id, None)
+            self._appliance_settings.stamps.pop(network_id, None)
             logger.debug(
                 "Appliance settings unavailable; using last known mode",
                 network_id=network_id,
@@ -403,7 +304,7 @@ class MXFirewallCollector(SubCollectorMixin):
             Network ID for the appliance network.
 
         """
-        if self._should_collect_firewall_rules(network_id):
+        if self.firewall.due(network_id):
             base_labels = {
                 LabelName.ORG_ID: org_id,
                 LabelName.NETWORK_ID: network_id,
@@ -417,7 +318,7 @@ class MXFirewallCollector(SubCollectorMixin):
             ]
             self._mark_answered(EndpointGroupName.MX_FIREWALL_CONFIG, failures)
             if not any(failures):
-                self._mark_firewall_rules_collected(network_id)
+                self.firewall.done(network_id)
         else:
             logger.debug(
                 "Skipping firewall rules collection (group interval not yet elapsed)",
@@ -533,7 +434,7 @@ class MXFirewallCollector(SubCollectorMixin):
             Whether all known appliances on the network are virtual MXs.
 
         """
-        if not self._should_collect_security_config(network_id):
+        if not self.security.due(network_id):
             logger.debug(
                 "Skipping security config collection (mx_security_config cadence not yet elapsed)",
                 org_id=org_id,
@@ -567,7 +468,7 @@ class MXFirewallCollector(SubCollectorMixin):
 
         self._mark_answered(EndpointGroupName.MX_SECURITY_CONFIG, failures)
         if not any(failures):
-            self._mark_security_config_collected(network_id)
+            self.security.done(network_id)
 
     @log_api_call("getNetworkApplianceContentFiltering")
     @with_error_handling(
@@ -745,7 +646,7 @@ class MXFirewallCollector(SubCollectorMixin):
             Network ID for the appliance network.
 
         """
-        if not self._should_collect_nat_config(network_id):
+        if not self.nat.due(network_id):
             logger.debug(
                 "Skipping NAT config collection (mx_nat_config cadence not yet elapsed)",
                 org_id=org_id,
@@ -766,7 +667,7 @@ class MXFirewallCollector(SubCollectorMixin):
         ]
         self._mark_answered(EndpointGroupName.MX_NAT_CONFIG, failures)
         if not any(failures):
-            self._mark_nat_config_collected(network_id)
+            self.nat.done(network_id)
 
     @log_api_call("getNetworkApplianceFirewallPortForwardingRules")
     @with_error_handling(
@@ -886,7 +787,7 @@ class MXFirewallCollector(SubCollectorMixin):
             Network ID for the appliance network.
 
         """
-        if not self._should_collect_vlan_config(network_id):
+        if not self.vlan.due(network_id):
             logger.debug(
                 "Skipping VLAN config collection (mx_vlan_config cadence not yet elapsed)",
                 org_id=org_id,
@@ -895,7 +796,7 @@ class MXFirewallCollector(SubCollectorMixin):
             return
         # Count the attempt before awaiting the SDK calls. Unsupported networks
         # and transient failures otherwise retry on every device collection cycle.
-        self._mark_vlan_config_collected(network_id)
+        self.vlan.done(network_id)
 
         if await self._deployment_mode(network_id) == "passthrough":
             logger.debug(

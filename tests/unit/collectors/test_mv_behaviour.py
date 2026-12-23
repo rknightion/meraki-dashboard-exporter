@@ -645,6 +645,26 @@ class TestSchedule(MVBehaviour):
             expiration_manager=expiration,
         )
 
+    async def test_retry_failed_analytics_next_cycle(self, collector, dashboard, clock) -> None:
+        """Only the camera with no analytics answer needs a retry on the next sweep."""
+        serve(dashboard, [device(), device(OTHER)])
+        for operation in self.GROUPS["mv_analytics"]:
+            dashboard.reply(operation, EXHAUSTED, serial=CAMERA)
+        await collector.collect()
+
+        clock.ahead = 600
+        dashboard.reply(ZONES_OP, [], serial=CAMERA)
+        await collector.collect()
+        for operation in self.GROUPS["mv_analytics"]:
+            asked = [r.path["serial"] for r in dashboard.sent(operation)]
+            assert asked.count(CAMERA) == 2, operation
+            assert asked.count(OTHER) == 1, operation
+
+        # A successful empty response closes the gate even if the other two fail.
+        clock.ahead = 1200
+        await collector.collect()
+        assert [r.path["serial"] for r in dashboard.sent(ZONES_OP)].count(CAMERA) == 2
+
     async def test_groups_wait_for_their_interval(
         self, collector, dashboard, inventory, clock
     ) -> None:

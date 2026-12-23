@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ipaddress
-import time
 from collections.abc import Callable
 from dataclasses import replace
 from math import ceil
@@ -25,6 +24,7 @@ from ..core.error_handling import (
     validate_response_format,
     with_error_handling,
 )
+from ..core.fanout_cursor import PacedKeys
 from ..core.label_helpers import create_client_labels, create_network_labels
 from ..core.logging_decorators import log_api_call, log_collection_progress
 from ..core.metrics import LabelName, create_labels
@@ -156,9 +156,12 @@ class ClientsCollector(MetricCollector):
 
         # Initialize DNS stats tracking
         self._last_dns_stats: dict[str, float] | None = None
-        self._last_app_usage_by_network: dict[str, float] = {}
-        # Per-network throttle for the sequential signal-quality fan-out (F-060).
-        self._last_signal_quality_by_network: dict[str, float] = {}
+        self._app_usage = PacedKeys(
+            lambda: self._group_interval(EndpointGroupName.CLIENTS_APP_USAGE)
+        )
+        self._signal_quality = PacedKeys(
+            lambda: self._group_interval(EndpointGroupName.CLIENTS_SIGNAL_QUALITY)
+        )
         # Per-collection aggregate counters for the INFO summary (F-171).
         self._collection_networks = 0
         self._collection_clients = 0
@@ -493,6 +496,8 @@ class ClientsCollector(MetricCollector):
         # Drop info-label memos for networks the store no longer holds, so a
         # departed network cannot leak its per-client label sets (#764).
         live_networks = set(self.client_store.get_network_names())
+        self._app_usage.prune(live_networks)
+        self._signal_quality.prune(live_networks)
         for departed in [nid for nid in self._last_info_labels if nid not in live_networks]:
             del self._last_info_labels[departed]
 
@@ -1374,18 +1379,11 @@ class ClientsCollector(MetricCollector):
             return
         if not self._group_enabled(EndpointGroupName.CLIENTS_APP_USAGE):
             return
-
-        # Per-network interval gate now reads its cadence from the scheduler
-        # (#617 §2 clients_app_usage) instead of the raw
-        # ``client_app_usage_interval`` setting; the setting still pins the group
-        # when the operator sets it explicitly (setting_pin).
-        interval = self._group_interval(EndpointGroupName.CLIENTS_APP_USAGE)
-        last_run = self._last_app_usage_by_network.get(network_id, 0.0)
-        if interval > 0 and (time.time() - last_run) < interval:
+        if not self._app_usage.due(network_id):
             logger.debug(
                 "Skipping client application usage collection",
                 network_id=network_id,
-                interval_seconds=interval,
+                interval_seconds=self._app_usage.interval(),
             )
             return
 
@@ -1502,7 +1500,7 @@ class ClientsCollector(MetricCollector):
             # Leave the interval open, so that the next client list tries again.
             return
 
-        self._last_app_usage_by_network[network_id] = time.time()
+        self._app_usage.done(network_id)
         # The app-usage group's cadence is enforced locally per network rather
         # than through ``_should_run_group``. Mark its successful local cycle so
         # the outer collector loop can sleep until its solved deadline (#703).
@@ -1556,19 +1554,11 @@ class ClientsCollector(MetricCollector):
 
         if not self._group_enabled(EndpointGroupName.CLIENTS_SIGNAL_QUALITY):
             return
-        # F-060: gate the whole per-client fan-out behind an interval, mirroring
-        # application-usage collection, so we don't drain the shared org rate-limit
-        # budget on every MEDIUM-tier cycle. The cadence now comes from the
-        # scheduler (#617 §2 clients_signal_quality); the raw
-        # ``client_signal_quality_interval`` setting still pins the group when the
-        # operator sets it (setting_pin).
-        interval = self._group_interval(EndpointGroupName.CLIENTS_SIGNAL_QUALITY)
-        last_run = self._last_signal_quality_by_network.get(network_id, 0.0)
-        if interval > 0 and (time.time() - last_run) < interval:
+        if not self._signal_quality.due(network_id):
             logger.debug(
                 "Skipping client signal quality collection",
                 network_id=network_id,
-                interval_seconds=interval,
+                interval_seconds=self._signal_quality.interval(),
             )
             return
 
@@ -1698,8 +1688,7 @@ class ClientsCollector(MetricCollector):
             # Leave the interval open, so that the next client list tries again.
             return
 
-        # Record the run so the interval gate can throttle the next cycle (F-060).
-        self._last_signal_quality_by_network[network_id] = time.time()
+        self._signal_quality.done(network_id)
         self._mark_group_ran(EndpointGroupName.CLIENTS_SIGNAL_QUALITY)
 
         logger.debug(

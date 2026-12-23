@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
-from typing import Any
+import time
+import zlib
+from collections.abc import Callable, Iterable, Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .scheduler import EndpointGroupName
 
 #: Fallbacks for the per-attempt call budget when settings or the limiter are
 #: not readable (test doubles, pre-seam settings). They match the shipped
@@ -91,6 +96,56 @@ def sweep_ttl_seconds(
     passes = math.ceil(item_count / budget)
     span = interval + passes * max(cadence, 0.0)
     return max(group_ttl, group_ttl * span / interval)
+
+
+class PacedKeys:
+    """Wall-clock gate for independent keys dispatched by an outer collector.
+
+    Call ``done`` after an answer to retry failures next cycle, or before
+    the request when even a failed attempt must consume the interval.
+    Unlike a resumable cursor this gate never selects or reorders work.
+    """
+
+    def __init__(self, interval: Callable[[], float], *, spread: str | None = None) -> None:
+        """Read the current interval lazily. An infinite interval suppresses all work."""
+        self.interval = interval
+        self._spread = spread
+        self.stamps: dict[str, float] = {}
+
+    @classmethod
+    def for_group(cls, owner: Any, group: EndpointGroupName, *, spread: bool = False) -> PacedKeys:
+        """Respect the profile and the current solved interval on every pass."""
+
+        def interval() -> float:
+            return float(owner._group_interval(group)) if owner._group_enabled(group) else math.inf
+
+        return cls(interval, spread=group if spread else None)
+
+    def due(self, key: str) -> bool:
+        """A non-positive interval disables pacing."""
+        interval = self.interval()
+        return interval <= 0 or time.time() - self.stamps.get(key, 0.0) >= interval
+
+    def done(self, key: str) -> None:
+        """Backdate only the first spread stamp so no gap exceeds the interval."""
+        self.stamps[key] = self._collected_at(key)
+
+    def _collected_at(self, key: str) -> float:
+        now = time.time()
+        if self._spread is None or key in self.stamps:
+            return now
+        interval = self.interval()
+        if not (interval > 0 and math.isfinite(interval)):
+            return now
+        fraction = zlib.crc32(f"{self._spread}:{key}".encode()) / 2**32
+        return now - fraction * interval
+
+    def prune(self, keys: set[str]) -> int:
+        """Forget departed keys after an authoritative inventory pass, returning their count."""
+        stale = self.stamps.keys() - keys
+        for key in stale:
+            del self.stamps[key]
+        return len(stale)
 
 
 class FanoutCursor:

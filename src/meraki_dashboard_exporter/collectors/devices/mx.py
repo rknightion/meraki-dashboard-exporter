@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import math
-import time
 from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
 from ...core.constants import MXMetricName
 from ...core.domain_models import ApplianceDhcpSubnet, CellularGatewayUplinkSignalStat
 from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.fanout_cursor import PacedKeys
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -54,20 +54,8 @@ class MXCollector(BaseDeviceCollector):
         self.vpn_collector = MXVpnCollector(self)
         self.firewall_collector = MXFirewallCollector(self)
 
-        # Per-serial throttle for the NEW mx_performance gate (#552/#617). The
-        # per-device getDeviceAppliancePerformance call fans out across every
-        # physical MX inside one MEDIUM-tier cycle, so a group-global run gate
-        # (single last_ran) would collect only the first appliance and skip the
-        # rest for the whole cycle. Instead each serial keeps its own timestamp
-        # and reads the interval from the mx_performance endpoint group
-        # (floor 1800s), mirroring the per-serial MS gates.
-        self._last_performance_collection: dict[str, float] = {}
-
-        # Per-serial throttle for the NEW mx_dhcp_subnets gate (#286/#617), mirroring
-        # _last_performance_collection above for the same reason (a per-physical-MX
-        # fan-out within one MEDIUM-tier cycle needs per-serial state, not a single
-        # group-global run gate).
-        self._last_dhcp_subnets_collection: dict[str, float] = {}
+        self.performance = PacedKeys.for_group(parent, EndpointGroupName.MX_PERFORMANCE)
+        self.dhcp_subnets = PacedKeys.for_group(parent, EndpointGroupName.MX_DHCP_SUBNETS)
 
         # Serials of HA warm-spare MXs, read from the highAvailability object of
         # getOrganizationApplianceUplinkStatuses in collect_uplink_statuses().
@@ -198,43 +186,6 @@ class MXCollector(BaseDeviceCollector):
         ttl = self.parent._group_ttl_seconds(group)
         return None if ttl is None else float(ttl)
 
-    def _should_collect_performance(self, serial: str) -> bool:
-        """Return whether enough time has elapsed to (re)collect this MX's perf score.
-
-        Per-serial throttle for the mx_performance endpoint group (#552/#617),
-        reading the interval from the scheduler-solved group interval (floor
-        1800s) rather than a raw setting. A non-positive interval disables gating.
-        """
-        if not self._group_enabled(EndpointGroupName.MX_PERFORMANCE):
-            return False
-        interval = self._group_interval(EndpointGroupName.MX_PERFORMANCE)
-        if interval <= 0:
-            return True
-        last = self._last_performance_collection.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_performance_collected(self, serial: str) -> None:
-        """Record that the perf score was just collected for this serial."""
-        self._last_performance_collection[serial] = time.time()
-
-    def _should_collect_dhcp_subnets(self, serial: str) -> bool:
-        """Return whether enough time has elapsed to (re)collect this MX's DHCP subnets.
-
-        Per-serial throttle for the mx_dhcp_subnets endpoint group (#286/#617),
-        mirroring ``_should_collect_performance`` above.
-        """
-        if not self._group_enabled(EndpointGroupName.MX_DHCP_SUBNETS):
-            return False
-        interval = self._group_interval(EndpointGroupName.MX_DHCP_SUBNETS)
-        if interval <= 0:
-            return True
-        last = self._last_dhcp_subnets_collection.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_dhcp_subnets_collected(self, serial: str) -> None:
-        """Record that DHCP subnets were just collected for this serial."""
-        self._last_dhcp_subnets_collection[serial] = time.time()
-
     @property
     def inventory(self) -> Any:
         """Expose the parent DeviceCollector's inventory cache to sub-collectors."""
@@ -332,11 +283,11 @@ class MXCollector(BaseDeviceCollector):
         # to the mx_performance group's interval (floor 1800s). Keyed per serial so
         # every appliance is collected once per interval within the MEDIUM-tier
         # fan-out rather than only the first one.
-        if not self._should_collect_performance(serial):
+        if not self.performance.due(serial):
             return
         # Count the attempt before awaiting the SDK call. Unsupported devices
         # and transient failures otherwise retry on every device collection cycle.
-        self._mark_performance_collected(serial)
+        self.performance.done(serial)
 
         # Pass an explicit timespan so the score reflects a fixed, deterministic
         # window rather than drifting with whatever the API's undocumented
@@ -412,7 +363,7 @@ class MXCollector(BaseDeviceCollector):
 
         # mx_dhcp_subnets gate (#286/#617): throttle the per-physical-MX DHCP
         # subnets call to the mx_dhcp_subnets group's interval (floor 900s).
-        if not self._should_collect_dhcp_subnets(serial):
+        if not self.dhcp_subnets.due(serial):
             return
 
         resp = await facade_for(self).call(
@@ -429,7 +380,7 @@ class MXCollector(BaseDeviceCollector):
 
         # Mark after a successful fetch (before emit) so a failed call retries on
         # the next cycle rather than being throttled out.
-        self._mark_dhcp_subnets_collected(serial)
+        self.dhcp_subnets.done(serial)
         self._mark_group_ran(EndpointGroupName.MX_DHCP_SUBNETS)
 
         subnets = [ApplianceDhcpSubnet.model_validate(s) for s in resp]

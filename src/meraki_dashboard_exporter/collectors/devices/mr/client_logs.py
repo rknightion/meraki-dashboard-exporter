@@ -34,7 +34,6 @@ new top-level ``DeviceCollector`` call site / no ``device.py`` edit is needed.
 
 from __future__ import annotations
 
-import time
 from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -42,6 +41,7 @@ from pydantic import BaseModel, ConfigDict
 from ....core.api_facade import MerakiApiFacade, facade_for
 from ....core.async_utils import ManagedTaskGroup
 from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.fanout_cursor import PacedKeys
 from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
@@ -159,9 +159,8 @@ class MRClientLogsCollector(MRSubCollector):
         """
         super().__init__(parent)
         self.api_facade: MerakiApiFacade = facade_for(self)
-        # Per-network time of the last signal-quality enumeration (#981). Settings are
-        # read at use, not here: the parent may be a bare mock in tests.
-        self._last_signal_quality_by_network: dict[str, float] = {}
+        # Each inventory pass is authoritative only for its own organisation.
+        self._signal_quality: dict[str, PacedKeys] = {}
 
     @with_error_handling(
         operation="Collect MR per-client data logs",
@@ -416,7 +415,12 @@ class MRClientLogsCollector(MRSubCollector):
 
         """
         networks = await self.parent.inventory.get_networks(org_id)
-        interval = self.settings.api.client_signal_quality_interval
+        if org_id not in self._signal_quality:
+            self._signal_quality[org_id] = PacedKeys(
+                lambda: self.settings.api.client_signal_quality_interval
+            )
+        gate = self._signal_quality[org_id]
+        gate.prune({network["id"] for network in networks if network.get("id")})
         max_clients = self.settings.api.client_signal_quality_max_clients
         seen: set[tuple[str, str]] = set()
         targets: list[tuple[str, str, str | None]] = []
@@ -427,13 +431,11 @@ class MRClientLogsCollector(MRSubCollector):
             if not network_id:
                 continue
 
-            # Pace per network; an interval of 0 disables the gate (#981).
-            last_run = self._last_signal_quality_by_network.get(network_id, 0.0)
-            if interval > 0 and (time.time() - last_run) < interval:
+            if not gate.due(network_id):
                 logger.debug(
                     "Skipping client signal-quality fan-out",
                     network_id=network_id,
-                    interval_seconds=interval,
+                    interval_seconds=gate.interval(),
                 )
                 continue
 
@@ -444,7 +446,7 @@ class MRClientLogsCollector(MRSubCollector):
             # Record right after the enumeration call: a network with no wireless
             # clients, or a run cut short by the collector timeout, must not be
             # enumerated again on the next cycle.
-            self._last_signal_quality_by_network[network_id] = time.time()
+            gate.done(network_id)
 
             network_targets: list[tuple[str, str, str | None]] = []
             for client in network_clients:

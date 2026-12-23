@@ -92,18 +92,14 @@ def _priority_4_device_throttles(
     ms = collector.ms_collector
     mv = collector.mv_collector
     return {
-        EndpointGroupName.MX_FIREWALL_CONFIG: partial(
-            firewall._should_collect_firewall_rules, "N_1"
-        ),
-        EndpointGroupName.MX_SECURITY_CONFIG: partial(
-            firewall._should_collect_security_config, "N_1"
-        ),
-        EndpointGroupName.MX_NAT_CONFIG: partial(firewall._should_collect_nat_config, "N_1"),
-        EndpointGroupName.MX_VLAN_CONFIG: partial(firewall._should_collect_vlan_config, "N_1"),
-        EndpointGroupName.MX_DHCP_SUBNETS: partial(mx._should_collect_dhcp_subnets, "Q_1"),
+        EndpointGroupName.MX_FIREWALL_CONFIG: partial(firewall.firewall.due, "N_1"),
+        EndpointGroupName.MX_SECURITY_CONFIG: partial(firewall.security.due, "N_1"),
+        EndpointGroupName.MX_NAT_CONFIG: partial(firewall.nat.due, "N_1"),
+        EndpointGroupName.MX_VLAN_CONFIG: partial(firewall.vlan.due, "N_1"),
+        EndpointGroupName.MX_DHCP_SUBNETS: partial(mx.dhcp_subnets.due, "Q_1"),
         EndpointGroupName.MS_STP: ms._should_collect_stp_priorities,
-        EndpointGroupName.MV_ANALYTICS: partial(mv._should_collect_analytics, "Q_2"),
-        EndpointGroupName.MV_SENSE_CONFIG: partial(mv._should_collect_sense, "Q_2"),
+        EndpointGroupName.MV_ANALYTICS: partial(mv.analytics.due, "Q_2"),
+        EndpointGroupName.MV_SENSE_CONFIG: partial(mv.sense.due, "Q_2"),
     }
 
 
@@ -114,7 +110,7 @@ def _priority_3_device_throttles(
     mx = collector.mx_collector
     ms = collector.ms_collector
     return {
-        EndpointGroupName.MX_PERFORMANCE: partial(mx._should_collect_performance, "Q_1"),
+        EndpointGroupName.MX_PERFORMANCE: partial(mx.performance.due, "Q_1"),
         EndpointGroupName.MS_PORT_USAGE: partial(
             collector._should_run_group, EndpointGroupName.MS_PORT_USAGE
         ),
@@ -177,9 +173,7 @@ class TestDeviceSelfPacedProfileGate(BaseCollectorTest):
         """Standalone collectors without a scheduler keep collecting through every delegation."""
         assert collector.scheduler is None
         assert collector._group_enabled(EndpointGroupName.MX_SECURITY_CONFIG) is True
-        assert (
-            collector.mx_collector.firewall_collector._should_collect_security_config("N_1") is True
-        )
+        assert collector.mx_collector.firewall_collector.security.due("N_1") is True
 
 
 class TestClientsSelfPacedProfileGate(BaseCollectorTest):
