@@ -212,8 +212,9 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             return True
 
         except Exception as e:
-            # Check if this is a 404 error (endpoint might not be available)
-            if "404" in str(e):
+            # A 402 or 404 by its HTTP status: the text can quote a number of its own.
+            category = categorize_error(e)
+            if category is ErrorCategory.API_NOT_AVAILABLE:
                 logger.debug(
                     "Client overview API not available for organization",
                     org_id=org_id,
@@ -228,4 +229,4 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             )
             # A real (non-404) failure must be surfaced to OrgHealthTracker via
             # the parent (F-172).
-            return categorize_error(e)
+            return category
