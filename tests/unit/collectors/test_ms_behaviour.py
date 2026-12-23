@@ -33,6 +33,7 @@ USAGE_BYTES = "meraki_ms_port_usage_bytes"
 CLIENT_COUNT = "meraki_ms_port_client_count"
 PORT_ENERGY = "meraki_ms_poe_port_energy_joules"
 SWITCH_ENERGY = "meraki_ms_poe_total_energy_joules"
+NETWORK_ENERGY = "meraki_ms_poe_network_total_energy_joules"
 POWER = "meraki_ms_power_usage_watts"
 PORTS_ACTIVE = "meraki_ms_ports_active"
 PORTS_INACTIVE = "meraki_ms_ports_inactive"
@@ -695,6 +696,78 @@ class TestPortsPerSwitch(PortCases, PerSwitch):
         assert published.value(PORT_ENERGY, port_id="2") is None
         assert published.value(PORT_ENERGY, port_id="3") == 3600
         assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize("known", [None, 1.0])
+    async def test_total_with_an_unknown_port(
+        self, collector, dashboard, published, inventory, known: float | None
+    ) -> None:
+        """A drawing port without a reading leaves no total for its switch or its network."""
+        serve(dashboard, [device(), device(OTHER), device(SENSOR, network="N_2")])
+        drawing = {"isAllocated": True}
+        full = [port(poe=drawing, powerUsageInWh=2.0)]
+        part = [
+            port("2", poe=drawing, powerUsageInWh=known),
+            port(poe=drawing, powerUsageInWh=None),
+        ]
+        dashboard.reply(SWITCH_OP, part, serial=SWITCH)
+        dashboard.reply(SWITCH_OP, full, serial=OTHER)
+        dashboard.reply(SWITCH_OP, full, serial=SENSOR)
+
+        await collector.collect()
+
+        for metric, value in ((SWITCH_ENERGY, 7200), (POWER, 2)):
+            assert {dict(k)["serial"]: v for k, v in published.series(metric).items()} == {
+                OTHER: value,
+                SENSOR: value,
+            }
+        assert {dict(k)["network_id"]: v for k, v in published.series(NETWORK_ENERGY).items()} == {
+            "N_2": 7200
+        }
+
+        dashboard.reply(SWITCH_OP, full, serial=SWITCH)
+        await inventory.invalidate()
+        await collector.collect()
+
+        assert published.value(SWITCH_ENERGY, serial=SWITCH) == 7200
+        assert published.value(NETWORK_ENERGY, network_id="N_1") == 14400
+
+    async def test_reading_lost_later(self, collector, dashboard, published, inventory) -> None:
+        """The last full totals stay for their lifetime, and no lower one replaces them."""
+        serve(dashboard)
+        drawing = {"isAllocated": True}
+        self.reply_ports(
+            dashboard,
+            port(poe=drawing, powerUsageInWh=2.0),
+            port("2", poe=drawing, powerUsageInWh=1.0),
+        )
+        await collector.collect()
+        self.reply_ports(
+            dashboard,
+            port(poe=drawing, powerUsageInWh=2.0),
+            port("2", poe=drawing, powerUsageInWh=None),
+        )
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert published.value(SWITCH_ENERGY, serial=SWITCH) == 10800
+        assert published.value(POWER, serial=SWITCH) == 3
+        assert published.value(NETWORK_ENERGY, network_id="N_1") == 10800
+
+    async def test_port_that_draws_nothing(self, collector, dashboard, published) -> None:
+        """The live API sends null for some ports that draw nothing. They do not hide the total."""
+        serve(dashboard)
+        self.reply_ports(
+            dashboard,
+            port(poe={"isAllocated": True}, powerUsageInWh=2.0),
+            port("2", poe={"isAllocated": False}, powerUsageInWh=None),
+        )
+
+        await collector.collect()
+
+        assert published.value(PORT_ENERGY, port_id="2") == 0
+        assert published.series(SWITCH_ENERGY) == {series(): 7200}
+        assert published.value(NETWORK_ENERGY, network_id="N_1") == 7200
 
     async def test_one_failed_switch(self, collector, dashboard, published) -> None:
         """The other switch is still read, and the failure is counted."""

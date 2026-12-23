@@ -60,7 +60,8 @@ def client(client_id: str = "k1", **changes: Any) -> dict[str, Any]:
         "vlan": "10",
         "ssid": "Staff",
         "status": "Online",
-        "usage": {"sent": 1, "recv": 2},
+        # The API document lists no total, but the live API sends one.
+        "usage": {"sent": 1, "recv": 2, "total": 3},
         "recentDeviceConnection": "Wireless",
         "wirelessCapabilities": "802.11ac - 2.4 and 5 GHz",
         **changes,
@@ -289,13 +290,25 @@ class TestClients(ClientsBehaviour):
         assert info(published)["ip"] == "192.0.2.2"
         assert info(published)["ssid"] == "Guest"
 
-    async def test_total_usage(self, collector, dashboard, published) -> None:
-        """The operation sends no total, so it is what was sent and received."""
-        serve(dashboard, client(usage={"sent": 1.5, "recv": 2}))
+    @pytest.mark.parametrize(
+        ("usage", "expected"),
+        [
+            ({"sent": 1.5, "recv": 2, "total": 4}, 4096),
+            ({"sent": None, "recv": 2, "total": 4}, 4096),
+            ({"sent": 1, "recv": 2, "total": 0}, 0),
+            ({"sent": 1.5, "recv": 2}, 3584),
+            ({"sent": 1.5, "recv": 2, "total": None}, 3584),
+        ],
+    )
+    async def test_total_usage(
+        self, collector, dashboard, published, usage: dict[str, float | None], expected: int
+    ) -> None:
+        """The live API sends a total. The API document lists none, so without one it is the sum."""
+        serve(dashboard, client(usage=usage))
 
         await collector.collect()
 
-        assert published.series(TOTAL) == {series(client_id="k1"): 3584}
+        assert published.series(TOTAL) == {series(client_id="k1"): expected}
 
     async def test_emptied_group(self, collector, dashboard, published, inventory) -> None:
         """The metrics page: these count the clients of the last hour, so no client, no count."""
@@ -411,6 +424,54 @@ class TestLimits(ClientsBehaviour):
         await collector.collect()
 
         assert published.series(OVER_CAP) == {series(): 0}
+
+    async def test_cut_list_removes_no_group(
+        self, collector, dashboard, published, settings, inventory
+    ) -> None:
+        """A group that a limit hides may still have clients. A full list decides what is gone."""
+        guest = client("k2", ssid="Guest", vlan="20", wirelessCapabilities="n")
+        lab = client("k3", ssid="Lab", vlan="30", wirelessCapabilities="ac")
+        serve(dashboard, client(), guest)
+        await collector.collect()
+
+        # The per-network limit keeps only the first client.
+        settings.clients.max_clients_per_network = 1
+        dashboard.reply(CLIENTS_OP, [lab, client(), guest])
+        await inventory.invalidate()
+        await collector.collect()
+
+        assert {dict(key)["ssid"] for key in published.series(PER_SSID)} == {
+            "Staff",
+            "Guest",
+            "Lab",
+        }
+        assert {dict(key)["vlan"] for key in published.series(PER_VLAN)} == {"10", "20", "30"}
+        assert len(published.series(CAPABILITIES)) == 3
+
+        settings.clients.max_clients_per_network = 2
+        dashboard.reply(CLIENTS_OP, [client()])
+        await inventory.invalidate()
+        await collector.collect()
+
+        assert published.series(PER_SSID) == {series(ssid="Staff"): 1}
+        assert published.series(PER_VLAN) == {series(vlan="10"): 1}
+        assert len(published.series(CAPABILITIES)) == 1
+
+    async def test_spent_overall_limit_removes_no_group(
+        self, collector, dashboard, published, settings, inventory
+    ) -> None:
+        """The networks before it used up the overall limit, so nothing is known about this one."""
+        settings.clients.max_clients_total = 2
+        serve(dashboard, client(), networks=("N_1", "N_2"))
+        await collector.collect()
+        dashboard.reply(CLIENTS_OP, [client(), client("k2")])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert published.value(OVER_CAP, network_id="N_2") == 2
+        for metric in (PER_SSID, PER_VLAN, CAPABILITIES):
+            assert {dict(key)["network_id"] for key in published.series(metric)} == {"N_1", "N_2"}
 
 
 class TestStore(ClientsBehaviour):
