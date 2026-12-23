@@ -384,8 +384,8 @@ class MXFirewallCollector(SubCollectorMixin):
         """Collect firewall rule counts and default policy for a single network.
 
         Fetches L3 and L7 firewall rules for the given appliance network.
-        The last rule in the L3 rule list is always the default rule and is
-        excluded from the user-defined rule count.
+        When the L3 list ends with the "Default rule", that rule gives the
+        default policy and is excluded from the user-defined rule count.
 
         Parameters
         ----------
@@ -417,8 +417,8 @@ class MXFirewallCollector(SubCollectorMixin):
             )
             l3_rules = ApplianceFirewallRules.model_validate(l3_data).rules
 
-            # The last rule is always the built-in default rule; exclude it from the count
-            user_l3_rules = [r for r in l3_rules if (r.comment or "") != "Default rule"]
+            # The built-in default rule is not a user rule, and may be missing from the list.
+            user_l3_rules = [r for r in l3_rules if r.comment != "Default rule"]
 
             self.parent._set_metric(
                 self._firewall_rules_total,
@@ -427,14 +427,12 @@ class MXFirewallCollector(SubCollectorMixin):
                 ttl_seconds=ttl_seconds,
             )
 
-            # Default policy: determined from the last rule's policy field
-            if l3_rules:
-                default_rule = l3_rules[-1]
-                default_policy = default_rule.policy or "deny"
+            # Without a default rule at the end the default policy is not known.
+            if l3_rules and l3_rules[-1].comment == "Default rule" and l3_rules[-1].policy:
                 self.parent._set_metric(
                     self._firewall_default_policy,
                     base_labels,
-                    1.0 if default_policy == "allow" else 0.0,
+                    1.0 if l3_rules[-1].policy == "allow" else 0.0,
                     ttl_seconds=ttl_seconds,
                 )
 
