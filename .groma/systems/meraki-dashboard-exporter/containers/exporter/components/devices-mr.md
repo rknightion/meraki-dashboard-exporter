@@ -26,6 +26,8 @@ groma:
       file: src/meraki_dashboard_exporter/collectors/devices/mr/signal_quality.py
     - scanner: python
       file: src/meraki_dashboard_exporter/collectors/devices/mr/wireless.py
+    - scanner: python
+      file: src/meraki_dashboard_exporter/collectors/devices/mr/base.py
   technology: Python
 description: 'MR access points: clients, ethernet, packet loss, CPU, radios, SSIDs'
 ---
