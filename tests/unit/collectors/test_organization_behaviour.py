@@ -400,6 +400,20 @@ class TestInventory(OrganizationBehaviour):
         await collector.collect()
         assert by(published, "meraki_org_devices_by_model", "model") == {"MR56": 3, "MT14": 6}
 
+    @pytest.mark.parametrize("counts", [[{"model": "MR56", "total": 2}], []])
+    async def test_a_model_that_is_gone(self, counts, collector, dashboard, published) -> None:
+        """It does not keep its count, also when no device is left."""
+        dashboard.reply(
+            MODELS, {"counts": [{"model": "MR56", "total": 3}, {"model": "MT14", "total": 6}]}
+        )
+        await collector.collect()
+        dashboard.reply(MODELS, {"counts": counts})
+        await self.next_run(collector)
+
+        assert by(published, "meraki_org_devices_by_model", "model") == {
+            row["model"]: row["total"] for row in counts
+        }
+
     async def test_a_refused_inventory_says_nothing(self, collector, dashboard, published) -> None:
         """A refusal is neither no networks and no devices, nor the end of the known ones."""
         for operation in (NETWORKS, DEVICES):
@@ -639,6 +653,18 @@ class TestUsage(OrganizationBehaviour):
         # The API answers for one day when no timespan is given.
         assert float(dashboard.sent(CATEGORIES)[0].query.get("timespan", DAY)) == DAY
 
+    async def test_a_category_that_leaves_the_list(self, collector, dashboard, published) -> None:
+        """It has no usage in the window that the metric describes."""
+        dashboard.reply(CATEGORIES, [category(), category("Mail")])
+        await collector.collect()
+        dashboard.reply(CATEGORIES, [category()])
+        await self.next_run(collector)
+
+        for name in ("total_bytes", "downstream_bytes", "upstream_bytes", "percent"):
+            assert set(by(published, f"meraki_org_application_usage_{name}", "category")) == {
+                "video"
+            }
+
 
 class TestTopUsage(OrganizationBehaviour):
     """The three leaderboards."""
@@ -662,6 +688,17 @@ class TestTopUsage(OrganizationBehaviour):
             frozenset({("org_id", "1"), (label, "b")}): 0.5 * MB,
         }
         assert float(dashboard.sent(operation)[0].query.get("timespan", DAY)) == DAY
+
+    @pytest.mark.parametrize("operation", BOARDS)
+    async def test_leaving_the_list(self, operation, collector, dashboard, published) -> None:
+        """The metric is the current top list, so it stays bounded."""
+        metric, label = self.BOARDS[operation]
+        dashboard.reply(operation, [top("a"), top("b")])
+        await collector.collect()
+        dashboard.reply(operation, [top("b"), top("c")])
+        await self.next_run(collector)
+
+        assert set(by(published, metric, label)) == {"b", "c"}
 
 
 class TestLicences(OrganizationBehaviour):
@@ -743,6 +780,19 @@ class TestLicences(OrganizationBehaviour):
         }
         assert by(published, "meraki_org_licenses_expiring", "license_type") == {"All": 3}
         assert dashboard.sent(LICENCE_LIST) == []
+
+    async def test_a_state_that_is_gone(self, collector, dashboard, published) -> None:
+        """A renewed licence is active and no longer expiring."""
+        dashboard.reply(LICENCES, {"licenseCount": 1, "states": {}})
+        dashboard.reply(LICENCE_LIST, [licence(state="expiring", days=10)])
+        await collector.collect()
+        dashboard.reply(LICENCE_LIST, [licence()])
+        await self.next_run(collector)
+
+        assert by(published, "meraki_org_licenses", "license_type", "status") == {
+            ("ENT", "active"): 1
+        }
+        assert by(published, "meraki_org_licenses_expiring", "license_type") == {}
 
     @pytest.mark.parametrize("status", [400, 402, 404])
     async def test_an_organisation_without_this_licensing_is_quiet(
@@ -967,6 +1017,17 @@ class TestConfiguration(OrganizationBehaviour):
         assert published.value(scoped, feature="has_beta_api") == 0
         assert published.value(scoped, feature="has_new_feature") == 2
         assert published.value("meraki_org_has_beta_api", org_id="1") == 1
+
+    async def test_opting_out(self, collector, dashboard, published) -> None:
+        """The metrics page: one series for each active opt-in."""
+        dashboard.reply(OPT_INS, [opt_in("has_beta_api", "7", "N_1")])
+        await collector.collect()
+        dashboard.reply(OPT_INS, [])
+        await self.next_run(collector)
+
+        assert published.value("meraki_org_has_beta_api", org_id="1") == 0
+        assert by(published, "meraki_org_early_access_opt_in_info", "feature") == {}
+        assert by(published, "meraki_org_early_access_opt_in_scoped_networks", "feature") == {}
 
     async def test_no_early_access(self, collector, dashboard, published) -> None:
         """The metrics page: the beta series reads 0 for an organisation without the opt-in."""
