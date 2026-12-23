@@ -513,6 +513,21 @@ class OrganizationCollector(MetricCollector):
             labelnames=[LabelName.ORG_ID],
         )
 
+    def _track_error(self, category: ErrorCategory) -> None:
+        """Count a failure, unless the endpoint is not available to the organisation.
+
+        A 402 or 404 is not counted, as in ``_track_logged_failure``: an organisation without a
+        licence for one endpoint would otherwise set off the collector error alert on every run.
+
+        Parameters
+        ----------
+        category : ErrorCategory
+            The kind of failure.
+
+        """
+        if category is not ErrorCategory.API_NOT_AVAILABLE:
+            super()._track_error(category)
+
     async def _collect_impl(self) -> None:
         """Collect organization metrics with parallel organization processing.
 
@@ -785,13 +800,15 @@ class OrganizationCollector(MetricCollector):
                 categories.append(exc.category)
                 failed.append(name)
             except Exception as exc:
+                category = categorize_error(exc)
+                if category is ErrorCategory.API_NOT_AVAILABLE:
+                    return
                 logger.exception(
                     "Sub-collection failed for organization",
                     org_id=org_id,
                     org_name=org_name,
                     sub_collection=name,
                 )
-                category = categorize_error(exc)
                 self._track_error(category)
                 categories.append(category)
                 failed.append(name)
@@ -1644,7 +1661,10 @@ class OrganizationCollector(MetricCollector):
             with LogContext(org_id=org_id, org_name=org_name):
                 overview = await self._fetch_adaptive_policy_overview(org_id)
         except Exception as e:
-            if "404" in str(e) or "400" in str(e):
+            if (
+                categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE
+                or getattr(e, "status", None) == 400
+            ):
                 logger.debug(
                     "Adaptive policy overview not available (org not licensed)",
                     org_id=org_id,

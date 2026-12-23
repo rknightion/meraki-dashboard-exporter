@@ -360,7 +360,7 @@ class APIUsageCollector(BaseOrganizationCollector):
             # A 404 means the endpoint is not available for this org -- expected,
             # not a health failure. Any other error is a real failure that must
             # be surfaced to OrgHealthTracker via the parent (F-172).
-            if "404" in str(e):
+            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
                 logger.debug(
                     "API usage endpoint not available for organization",
                     org_id=org_id,

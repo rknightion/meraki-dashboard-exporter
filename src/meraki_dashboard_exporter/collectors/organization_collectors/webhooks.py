@@ -25,7 +25,12 @@ from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import (
+    ErrorCategory,
+    categorize_error,
+    validate_response_format,
+    with_error_handling,
+)
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -125,7 +130,7 @@ class WebhookLogsCollector(BaseOrganizationCollector):
             return True
 
         except Exception as e:
-            if "404" in str(e):
+            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
                 logger.debug(
                     "Webhook logs not available for organization",
                     org_id=org_id,

@@ -237,7 +237,7 @@ class ClientOverviewCollector(BaseOrganizationCollector):
 
         except Exception as e:
             # Check if this is a 404 error (endpoint might not be available)
-            if "404" in str(e):
+            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
                 logger.debug(
                     "Client overview API not available for organization",
                     org_id=org_id,

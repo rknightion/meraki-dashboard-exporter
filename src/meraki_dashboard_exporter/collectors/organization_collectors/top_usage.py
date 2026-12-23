@@ -14,7 +14,12 @@ from typing import TYPE_CHECKING, Any, cast
 
 from ...core.api_facade import facade_for
 from ...core.constants.api_constants import MERAKI_MB_BYTES
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import (
+    ErrorCategory,
+    categorize_error,
+    validate_response_format,
+    with_error_handling,
+)
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -194,7 +199,10 @@ class TopUsageCollector(BaseOrganizationCollector):
             return True
 
         except Exception as e:
-            if "404" in str(e) or "400" in str(e):
+            if (
+                categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE
+                or getattr(e, "status", None) == 400
+            ):
                 logger.debug(
                     "Org top usage endpoints not available for organization",
                     org_id=org_id,
