@@ -131,7 +131,33 @@ also expire when their requests keep failing, instead of holding the last value 
 
 `meraki_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
 requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here. The
-collector error alert can fire for failures it used to miss.
+collector error alert can fire for failures it used to miss. The same now holds for the wireless
+power mode, RF profile, wireless controller, packet loss, signal quality and client log requests.
+
+### Wireless series without a reading are absent
+
+A field that Meraki leaves out or sends as null used to be read as `0`, or stopped every later access
+point in the same response. The series is now absent and the other access points are still read. This
+affects the client count, the connection steps, the AC and PoE flags, the SSID usage figures and the
+lost packet totals.
+
+### Wireless link aggregation comes from the access point
+
+`meraki_mr_aggregation_enabled` was always `0` and `meraki_mr_aggregation_speed_mbps` was never
+published, because the exporter looked for the setting on each port. Both now follow the access
+point's own `aggregation` field. They are absent for Catalyst access points, which send no value.
+
+### Lost packet totals return to 0
+
+`meraki_mr_packets_lost_count` and `meraki_mr_network_packets_lost_count` used to keep their last
+value after the loss stopped. They now read `0` for a window without loss.
+
+### A changed wireless state replaces the old series
+
+`meraki_mr_power_info`, `meraki_mr_port_poe_info`, `meraki_mr_port_link_negotiation_info`,
+`meraki_mr_power_mode`, `meraki_mr_rf_profile_info` and `meraki_mr_wireless_controller_info` used to
+show the old and the new state together until the old series expired. The old series now goes in the
+same pass.
 
 ## Changes after 2.3.0
 
