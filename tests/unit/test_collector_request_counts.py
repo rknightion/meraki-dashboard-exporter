@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import suppress
+from functools import partial
 from typing import Any
 
 import pytest
+from prometheus_client import Counter as PrometheusCounter
 
 from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
@@ -22,6 +24,7 @@ from meraki_dashboard_exporter.collectors.mt_sensor import MTSensorCollector
 from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCollector
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
 from meraki_dashboard_exporter.core.collector import MetricCollector
+from meraki_dashboard_exporter.core.discovery import DiscoveryService, resolve_org_id
 from meraki_dashboard_exporter.core.error_handling import CollectorError
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
@@ -152,6 +155,54 @@ def counted(published: PublishedMetrics) -> dict[tuple[str, str], float]:
         (labels["io_m7kni_exporter_collector_name"], labels["endpoint"]): value
         for labels, value in ((dict(key), value) for key, value in published.series(CALLS).items())
     }
+
+
+class TestDiscoveryRequests(CollectorBehaviourTest):
+    """Startup requests have operation labels but no collector attribution."""
+
+    @pytest.mark.parametrize(
+        ("configured", "expected"),
+        [
+            ("1", ["getOrganization", "getOrganizationNetworks"]),
+            (None, ["getOrganizations", "getOrganizationNetworks", "getOrganizations"]),
+        ],
+    )
+    async def test_unfiltered_audit(
+        self,
+        dashboard,
+        settings,
+        rate_limiter,
+        configured,
+        expected,
+        monkeypatch,
+        isolated_registry,
+        published,
+    ) -> None:
+        """Exercise both audit paths and the resolver with and without a pinned org."""
+        monkeypatch.setattr(
+            "meraki_dashboard_exporter.core.api_facade.Counter",
+            partial(PrometheusCounter, registry=isolated_registry),
+        )
+        settings.meraki.org_id = configured
+        settings.network_filter.exclude_names = ["excluded-*"]
+        org = {"id": "1", "name": "Org"}
+        dashboard.reply("getOrganizations", [org])
+        dashboard.reply("getOrganization", org, organizationId="1")
+        dashboard.reply(
+            "getOrganizationNetworks",
+            [{"id": "N_1", "name": "excluded-site", "productTypes": ["switch"]}],
+            organizationId="1",
+        )
+        summary = await DiscoveryService(dashboard.api, settings, rate_limiter).run_discovery()
+        assert summary["networks"]["1"]["product_types"] == {"switch": 1}
+        assert await resolve_org_id(dashboard.api, settings, rate_limiter) == "1"
+        sent = [request.operation for request in dashboard.requests]
+        assert sent == expected
+        assert published.series("meraki_exporter_api_request_attempts_total") == {
+            frozenset({("operation", operation), ("status", "200")}): count
+            for operation, count in Counter(sent).items()
+        }
+        assert counted(published) == {}
 
 
 @pytest.mark.parametrize(

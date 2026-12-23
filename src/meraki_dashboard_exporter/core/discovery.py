@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..core.api_facade import MerakiApiFacade
-from ..core.error_handling import validate_response_format
 from ..core.logging import get_logger
 
 if TYPE_CHECKING:
@@ -78,10 +77,7 @@ async def resolve_org_id(
         return configured
 
     organizations = await MerakiApiFacade(settings=settings, rate_limiter=rate_limiter).call(
-        "getOrganizations", api.organizations.getOrganizations
-    )
-    organizations = validate_response_format(
-        organizations, expected_type=list, operation="getOrganizations"
+        api.organizations.getOrganizations, expect=list
     )
 
     visible = [
@@ -148,18 +144,14 @@ class DiscoveryService:
             # Get organizations
             if self.settings.meraki.org_id:
                 org = await self.api_facade.call(
-                    "getOrganization",
                     self.api.organizations.getOrganization,
                     self.settings.meraki.org_id,
+                    expect=dict,
                 )
-                org = validate_response_format(org, expected_type=dict, operation="getOrganization")
                 organizations = [org]
             else:
                 organizations = await self.api_facade.call(
-                    "getOrganizations", self.api.organizations.getOrganizations
-                )
-                organizations = validate_response_format(
-                    organizations, expected_type=list, operation="getOrganizations"
+                    self.api.organizations.getOrganizations, expect=list
                 )
 
             summary["organizations"] = [
@@ -184,13 +176,10 @@ class DiscoveryService:
                     # filter rules. Routing through inventory.get_networks
                     # would hide excluded networks and defeat that purpose.
                     networks = await self.api_facade.call(
-                        "getOrganizationNetworks",
                         self.api.organizations.getOrganizationNetworks,
                         org_id,
                         total_pages="all",
-                    )
-                    networks = validate_response_format(
-                        networks, expected_type=list, operation="getOrganizationNetworks"
+                        expect=list,
                     )
 
                     # Count by product type

@@ -12,6 +12,7 @@ from meraki_dashboard_exporter.core.discovery import (
     OrgResolutionError,
     resolve_org_id,
 )
+from meraki_dashboard_exporter.core.error_handling import DataValidationError
 from tests.helpers.factories import NetworkFactory, OrganizationFactory
 
 
@@ -33,7 +34,8 @@ def discovery_service(mock_api, mock_settings):
 def mock_api():
     """Create a mock Meraki API client."""
     mock = MagicMock()
-    mock.organizations = MagicMock()
+    for operation in ("getOrganization", "getOrganizations", "getOrganizationNetworks"):
+        setattr(mock.organizations, operation, MagicMock(__name__=operation))
     return mock
 
 
@@ -62,8 +64,8 @@ class TestDiscoveryService:
             ),
         ]
 
-        mock_api.organizations.getOrganization = MagicMock(return_value=org)
-        mock_api.organizations.getOrganizationNetworks = MagicMock(return_value=networks)
+        mock_api.organizations.getOrganization.return_value = org
+        mock_api.organizations.getOrganizationNetworks.return_value = networks
 
         result = await service.run_discovery()
 
@@ -86,15 +88,31 @@ class TestDiscoveryService:
         mock_settings.meraki.org_id = "123"
         service = DiscoveryService(api=mock_api, settings=mock_settings)
 
-        mock_api.organizations.getOrganization = MagicMock(
-            return_value={"errors": ["Invalid API key"]}
-        )
+        mock_api.organizations.getOrganization.return_value = {"errors": ["Invalid API key"]}
 
         result = await service.run_discovery()
 
         mock_api.organizations.getOrganization.assert_called_once_with("123")
         assert result["organizations"] == []
         assert "discovery_failed" in result["errors"]
+
+    @pytest.mark.parametrize(
+        ("configured", "error"),
+        [(None, "discovery_failed"), ("123", "123: networks_fetch_failed")],
+    )
+    async def test_rejects_empty_object_instead_of_list(
+        self, discovery_service, mock_settings, mock_api, configured, error
+    ):
+        """An empty object is not a successful empty organisation or network list."""
+        mock_settings.meraki.org_id = configured
+        mock_api.organizations.getOrganization.return_value = {"id": "123"}
+        mock_api.organizations.getOrganizations.return_value = {}
+        mock_api.organizations.getOrganizationNetworks.return_value = {}
+
+        result = await discovery_service.run_discovery()
+
+        assert result["errors"] == [error]
+        assert result["networks"] == {}
 
     @pytest.mark.asyncio
     async def test_run_discovery_with_multiple_orgs(self, discovery_service, mock_api):
@@ -109,8 +127,8 @@ class TestDiscoveryService:
             product_types=["wireless"],
         )
 
-        mock_api.organizations.getOrganizations = MagicMock(return_value=orgs)
-        mock_api.organizations.getOrganizationNetworks = MagicMock(return_value=[network])
+        mock_api.organizations.getOrganizations.return_value = orgs
+        mock_api.organizations.getOrganizationNetworks.return_value = [network]
 
         await discovery_service.run_discovery()
 
@@ -122,10 +140,8 @@ class TestDiscoveryService:
         """Test handling of network fetch failures."""
         org = OrganizationFactory.create(org_id="123", name="Test Org")
 
-        mock_api.organizations.getOrganizations = MagicMock(return_value=[org])
-        mock_api.organizations.getOrganizationNetworks = MagicMock(
-            side_effect=Exception("Network error")
-        )
+        mock_api.organizations.getOrganizations.return_value = [org]
+        mock_api.organizations.getOrganizationNetworks.side_effect = Exception("Network error")
 
         result = await discovery_service.run_discovery()
 
@@ -135,9 +151,7 @@ class TestDiscoveryService:
     @pytest.mark.asyncio
     async def test_discovery_handles_complete_failure(self, discovery_service, mock_api):
         """Test handling of complete discovery failure."""
-        mock_api.organizations.getOrganizations = MagicMock(
-            side_effect=Exception("Authentication failed")
-        )
+        mock_api.organizations.getOrganizations.side_effect = Exception("Authentication failed")
 
         result = await discovery_service.run_discovery()
 
@@ -170,8 +184,8 @@ class TestDiscoveryService:
             ),
         ]
 
-        mock_api.organizations.getOrganizations = MagicMock(return_value=[org])
-        mock_api.organizations.getOrganizationNetworks = MagicMock(return_value=networks)
+        mock_api.organizations.getOrganizations.return_value = [org]
+        mock_api.organizations.getOrganizationNetworks.return_value = networks
 
         result = await discovery_service.run_discovery()
 
@@ -186,8 +200,8 @@ class TestDiscoveryService:
         """Test that discovery returns proper summary structure."""
         org = OrganizationFactory.create(org_id="123", name="Test Org")
 
-        mock_api.organizations.getOrganizations = MagicMock(return_value=[org])
-        mock_api.organizations.getOrganizationNetworks = MagicMock(return_value=[])
+        mock_api.organizations.getOrganizations.return_value = [org]
+        mock_api.organizations.getOrganizationNetworks.return_value = []
 
         result = await discovery_service.run_discovery()
 
@@ -205,7 +219,6 @@ class TestResolveOrgId:
     async def test_uses_configured_org_without_listing(self, mock_api, mock_settings):
         """When org_id is set, use it as-is and never call getOrganizations."""
         mock_settings.meraki.org_id = "123"
-        mock_api.organizations.getOrganizations = MagicMock()
 
         resolved = await resolve_org_id(mock_api, mock_settings)
 
@@ -217,7 +230,7 @@ class TestResolveOrgId:
         """org_id unset + exactly one visible org -> auto-select and write back."""
         mock_settings.meraki.org_id = None
         org = OrganizationFactory.create(org_id="999", name="Solo Org")
-        mock_api.organizations.getOrganizations = MagicMock(return_value=[org])
+        mock_api.organizations.getOrganizations.return_value = [org]
 
         resolved = await resolve_org_id(mock_api, mock_settings)
 
@@ -233,7 +246,7 @@ class TestResolveOrgId:
             OrganizationFactory.create(org_id="111", name="Alpha"),
             OrganizationFactory.create(org_id="222", name="Beta"),
         ]
-        mock_api.organizations.getOrganizations = MagicMock(return_value=orgs)
+        mock_api.organizations.getOrganizations.return_value = orgs
 
         with pytest.raises(OrgResolutionError) as exc_info:
             await resolve_org_id(mock_api, mock_settings)
@@ -253,7 +266,7 @@ class TestResolveOrgId:
     async def test_no_visible_orgs_fails_fast(self, mock_api, mock_settings):
         """org_id unset + zero visible orgs -> fail fast."""
         mock_settings.meraki.org_id = None
-        mock_api.organizations.getOrganizations = MagicMock(return_value=[])
+        mock_api.organizations.getOrganizations.return_value = []
 
         with pytest.raises(OrgResolutionError):
             await resolve_org_id(mock_api, mock_settings)
@@ -262,11 +275,9 @@ class TestResolveOrgId:
     async def test_error_shaped_org_list_fails_fast(self, mock_api, mock_settings):
         """A getOrganizations SDK exhausted-retry error shape is not treated as orgs."""
         mock_settings.meraki.org_id = None
-        mock_api.organizations.getOrganizations = MagicMock(
-            return_value={"errors": ["Invalid API key"]}
-        )
+        mock_api.organizations.getOrganizations.return_value = {"errors": ["Invalid API key"]}
 
-        with pytest.raises(Exception):  # noqa: B017 - RetryableAPIError/DataValidationError
+        with pytest.raises(DataValidationError):
             await resolve_org_id(mock_api, mock_settings)
 
 
@@ -274,7 +285,7 @@ class TestSingleOrgStartup:
     """Startup-wiring test: the resolver aborts app startup on an ambiguous key."""
 
     @pytest.mark.asyncio
-    async def test_lifespan_aborts_on_multi_org_key(self, monkeypatch):
+    async def test_lifespan_aborts_on_multi_org_key(self, monkeypatch, mock_api):
         """Entering the app lifespan with a multi-org key and no org_id raises.
 
         This proves the resolver is wired into startup BEFORE the server serves,
@@ -293,14 +304,11 @@ class TestSingleOrgStartup:
 
         # Feed the resolver a multi-org list without any real network call by
         # priming the lazily-created SDK client.
-        fake_api = MagicMock()
-        fake_api.organizations.getOrganizations = MagicMock(
-            return_value=[
-                OrganizationFactory.create(org_id="1", name="A"),
-                OrganizationFactory.create(org_id="2", name="B"),
-            ]
-        )
-        exporter.client._api = fake_api
+        mock_api.organizations.getOrganizations.return_value = [
+            OrganizationFactory.create(org_id="1", name="A"),
+            OrganizationFactory.create(org_id="2", name="B"),
+        ]
+        exporter.client._api = mock_api
 
         app = exporter.create_app()
 
