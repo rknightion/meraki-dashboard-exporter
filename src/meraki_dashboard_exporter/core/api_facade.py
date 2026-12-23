@@ -9,7 +9,8 @@ import inspect
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any
+from types import MethodType
+from typing import Any, cast
 
 import structlog
 from prometheus_client import Counter
@@ -114,14 +115,21 @@ class MerakiApiFacade:
 
     async def call(
         self,
-        operation: str,
-        fn: Callable[..., Any],
+        method: Callable[..., Any] | str,
         /,
         *args: Any,
+        expect: type[list] | type[dict] | None = None,
+        unwrap_items: bool = True,
         org_id: str | None = None,
+        on_success: Callable[[], None] | None = None,
         **kwargs: Any,
     ) -> Any:
         """Execute, pace, meter, retry, deadline-bound, and validate one SDK call.
+
+        Pass a bound synchronous method and ``expect=list`` or ``expect=dict``.
+        Set ``unwrap_items=False`` to retain metadata in a dict envelope.
+        ``on_success`` observes authenticated transport after generic error
+        handling but before the caller's schema check.
 
         A Dashboard SDK list method called with ``total_pages`` other than 1 is a
         paginated fetch. The facade drives its pages itself, one executor hop per
@@ -130,6 +138,16 @@ class MerakiApiFacade:
         deadline still bounds the whole logical fetch, and no worker thread is
         left paging after it expires.
         """
+        if isinstance(method, str):
+            # Remove after the last fetcher moves its schema check here.
+            operation = method
+            fn, args = args[0], args[1:]
+        else:
+            if expect is not list and expect is not dict:
+                raise TypeError("An SDK method requires expect=list or expect=dict")
+            fn = method
+            operation = cast(MethodType, fn).__name__
+
         deadline = _numeric_setting(self._settings, "per_fetch_deadline_seconds", 120.0)
         resolved_org_id = _resolve_org_id(operation, args, org_id)
 
@@ -142,14 +160,21 @@ class MerakiApiFacade:
                 self._count_call(operation)
             plan = _capture_page_plan(fn, args, kwargs)
             if plan is None:
-                return await self._paced_attempts(
+                result = await self._paced_attempts(
                     operation,
                     resolved_org_id,
                     functools.partial(fn, *args, **kwargs),
                     validate=True,
                 )
-            result = await self._fetch_pages(operation, resolved_org_id, plan)
-            return _validate_generic_response(result, operation)
+            else:
+                pages = await self._fetch_pages(operation, resolved_org_id, plan)
+                result = _validate_generic_response(pages, operation)
+
+        if on_success is not None:
+            on_success()
+        if expect is None:
+            return result
+        return validate_response_format(result, expect, operation, unwrap_items=unwrap_items)
 
     async def _fetch_pages(self, operation: str, org_id: str | None, plan: _PagePlan) -> Any:
         """Fetch a paginated SDK resource page by page, mirroring the SDK's merge."""
@@ -456,8 +481,7 @@ def _validate_generic_response(response: Any, operation: str) -> Any:
     if isinstance(response, dict) and isinstance(response.get("items"), list):
         expected_type = list
     validate_response_format(response, expected_type, operation)
-    # Preserve wrapper metadata such as packet-capture totals. Individual
-    # fetchers still own their response schema and may unwrap ``items``.
+    # Leave wrapper metadata intact until the operation's schema check.
     return response
 
 
