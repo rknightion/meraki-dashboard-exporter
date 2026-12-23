@@ -1355,6 +1355,21 @@ class TestFailures(MSBehaviour):
         assert error_count(published) == 1
 
     @pytest.mark.parametrize("operation", FAMILIES_OF)
+    @pytest.mark.parametrize("status", [402, 404])
+    async def test_unavailable_endpoint_is_not_counted(
+        self, collector, dashboard, published, operation: str, status: int
+    ) -> None:
+        """docs/upgrading.md: a 402 or 404 publishes nothing and adds nothing to the counter."""
+        serve(dashboard)
+        dashboard.reply(operation, {"errors": ["Not found"]}, status=status)
+
+        await collector.collect()
+
+        for metric in FAMILIES_OF[operation]:
+            assert published.series(metric) == {}
+        assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize("operation", FAMILIES_OF)
     async def test_failure_after_success_writes_no_zero(
         self, collector, dashboard, published, inventory, operation: str
     ) -> None:
