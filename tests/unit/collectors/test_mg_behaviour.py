@@ -350,6 +350,20 @@ class TestUplinks(MGBehaviour):
         assert published.value(INFO, serial=GATEWAY) == 1
         assert published.value(INFO, serial=OTHER) == 1
 
+    async def test_changed_uplink_has_one_info_series(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """docs/stability.md: a superseded info series goes in the same pass."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(STATUSES, [status_row(uplink(status="failed", ip="192.0.2.9"))])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        (labels,) = [dict(key) for key in published.series(INFO)]
+        assert (labels["status"], labels["ip"]) == ("failed", "192.0.2.9")
+
     async def test_empty_list(self, collector, dashboard, published) -> None:
         """An empty answer is not a failure."""
         serve(dashboard)
@@ -491,6 +505,20 @@ class TestBandsAndCells(MGBehaviour):
         assert published.series(CELL) == {}
         assert published.series(ERRORS) == {}
 
+    async def test_changed_cell_has_one_series(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """docs/stability.md: the superseded series goes."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(TOWERS_OP, items(tower(cell="99")))
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        (labels,) = [dict(key) for key in published.series(CELL)]
+        assert labels["cell_id"] == "99"
+
     async def test_all_pages_are_read(self, collector, dashboard, published) -> None:
         """Both operations page with Link headers."""
         serve(dashboard, [device(), device(OTHER)])
@@ -590,6 +618,21 @@ class TestEsims(MGBehaviour):
         assert published.value(ESIMS, org_id="1") == 1
         assert published.value(ESIM_INFO, eid=EID, serial="", network_id="", provider="") == 1
 
+    async def test_moved_esim_has_one_series(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """docs/stability.md: the superseded series goes."""
+        serve(dashboard, [device(), device(OTHER)])
+        await collector.collect()
+        dashboard.reply(ESIMS_OP, items(esim(serial=OTHER)))
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        for metric in (ESIM_INFO, ESIM_ACTIVE):
+            (labels,) = [dict(key) for key in published.series(metric)]
+            assert labels["serial"] == OTHER
+
 
 class TestHighAvailability(MGBehaviour):
     """The highAvailability object of getOrganizationUplinksStatuses."""
@@ -607,6 +650,18 @@ class TestHighAvailability(MGBehaviour):
         keyed = {"org_id": "1", "network_id": "N_1", "serial": GATEWAY}
         assert published.series(HA_ENABLED) == {frozenset(keyed.items()): value}
         assert published.series(HA_ROLE) == {frozenset({**keyed, "role": "spare"}.items()): 1}
+
+    async def test_role_change(self, collector, dashboard, published, inventory) -> None:
+        """Only the current role is left."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(HA_OP, [ha_row(role="spare")])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        (labels,) = [dict(key) for key in published.series(HA_ROLE)]
+        assert labels["role"] == "spare"
 
     async def test_other_products_and_missing_object(self, collector, dashboard, published) -> None:
         """The operation lists MX too; a row without the object says nothing."""
