@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ...core.api_facade import facade_for
 from ...core.constants import MGMetricName
 from ...core.domain_models import CellularGatewayUplinkStatus
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -693,16 +693,10 @@ class MGCollector(BaseDeviceCollector):
             return
 
         uplink_statuses = await facade_for(self).call(
-            "getOrganizationCellularGatewayUplinkStatuses",
             self.api.cellularGateway.getOrganizationCellularGatewayUplinkStatuses,
             org_id,
+            expect=list,
             total_pages="all",
-        )
-
-        uplink_statuses = validate_response_format(
-            uplink_statuses,
-            expected_type=list,
-            operation="getOrganizationCellularGatewayUplinkStatuses",
         )
 
         # Successful fetch: advance the group's last-ran clock.
@@ -883,17 +877,11 @@ class MGCollector(BaseDeviceCollector):
             Device lookup table keyed by serial.
 
         """
-        raw = await facade_for(self).call(
-            "getOrganizationDevicesCellularUplinksBandsByDevice",
+        rows = await facade_for(self).call(
             self.api.organizations.getOrganizationDevicesCellularUplinksBandsByDevice,
             org_id,
+            expect=list,
             total_pages="all",
-        )
-
-        rows = validate_response_format(
-            raw,
-            expected_type=list,
-            operation="getOrganizationDevicesCellularUplinksBandsByDevice",
         )
 
         if not rows:
@@ -959,17 +947,11 @@ class MGCollector(BaseDeviceCollector):
             Device lookup table keyed by serial.
 
         """
-        raw = await facade_for(self).call(
-            "getOrganizationDevicesCellularUplinksTowersByDevice",
+        rows = await facade_for(self).call(
             self.api.organizations.getOrganizationDevicesCellularUplinksTowersByDevice,
             org_id,
+            expect=list,
             total_pages="all",
-        )
-
-        rows = validate_response_format(
-            raw,
-            expected_type=list,
-            operation="getOrganizationDevicesCellularUplinksTowersByDevice",
         )
 
         if not rows:
@@ -1048,16 +1030,10 @@ class MGCollector(BaseDeviceCollector):
         if not self.parent._should_run_group(EndpointGroupName.MG_ESIMS):
             return
 
-        raw = await facade_for(self).call(
-            "getOrganizationCellularGatewayEsimsInventory",
+        rows = await facade_for(self).call(
             self.api.cellularGateway.getOrganizationCellularGatewayEsimsInventory,
             org_id,
-        )
-
-        rows = validate_response_format(
-            raw,
-            expected_type=list,
-            operation="getOrganizationCellularGatewayEsimsInventory",
+            expect=list,
         )
 
         # Successful fetch: advance the group's last-ran clock.
@@ -1165,18 +1141,12 @@ class MGCollector(BaseDeviceCollector):
         if not self.parent._should_run_group(EndpointGroupName.MG_HA):
             return
 
-        raw = await facade_for(self).call(
-            "getOrganizationUplinksStatuses",
+        rows = await facade_for(self).call(
             self.api.organizations.getOrganizationUplinksStatuses,
             org_id,
+            expect=list,
             total_pages="all",
             perPage=1000,
-        )
-
-        rows = validate_response_format(
-            raw,
-            expected_type=list,
-            operation="getOrganizationUplinksStatuses",
         )
 
         # Successful fetch: advance the group's last-ran clock.
