@@ -64,7 +64,7 @@ class STPConfiguration(BaseModel):
         result = {}
         for priority_group in self.stpBridgePriority:
             priority = priority_group.get("stpPriority", 32768)  # Default STP priority
-            switches = priority_group.get("switches", [])
+            switches = priority_group.get("switches") or []
             for switch_serial in switches:
                 result[switch_serial] = priority
         return result

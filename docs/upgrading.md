@@ -241,6 +241,13 @@ series of the new state. They now go in the pass that no longer reports the stat
 - `meraki_ms_link_aggregation_member`, `meraki_ms_stack_members` and
   `meraki_ms_stack_member_status`
 
+### A missing switch reading is not a zero
+
+A port count, packet counter, client count or energy reading that Meraki leaves out or sends as null
+has no series. It used to be `0`, or it stopped the rest of that switch, organisation or network from
+being read. This covers `meraki_ms_ports_*`, `meraki_ms_port_packets_*` and, when switches are read one
+by one, `meraki_ms_port_client_count` and `meraki_ms_poe_port_energy_joules`.
+
 ### Cellular gateway series follow the documented responses
 
 `meraki_mg_cellular_bands` and `meraki_mg_serving_cell_info` were never published, because the exporter read

@@ -125,7 +125,7 @@ class MSStackCollector(SubCollectorMixin):
         for stack in stacks:
             stack_id = stack.get("id", "")
             members: list[dict[str, Any]] = stack.get("members") or []
-            serials: list[str] = stack.get("serials", [])
+            serials: list[str] = stack.get("serials") or []
 
             if not stack_id:
                 logger.debug("Skipping stack with missing id", network_id=network_id)

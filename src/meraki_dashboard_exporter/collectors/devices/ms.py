@@ -1126,121 +1126,72 @@ class MSCollector(BaseDeviceCollector):
                     device, port, org_id, org_name, ttl_seconds=status_ttl
                 )
 
-                # Traffic counters (rate in bytes per second)
-                if "trafficInKbps" in port:
-                    traffic_counters = port["trafficInKbps"]
-
-                    if "recv" in traffic_counters:
-                        rx_labels = create_port_labels(
-                            device, port, org_id=org_id, org_name=org_name, direction="rx"
-                        )
+                # Traffic rates, kbps to bytes per second. A null reading is no reading.
+                traffic_counters = port.get("trafficInKbps") or {}
+                for field, direction in (("recv", "rx"), ("sent", "tx")):
+                    if (rate := traffic_counters.get(field)) is not None:
                         self.parent._set_metric(
                             self._switch_port_traffic,
-                            rx_labels,
-                            traffic_counters["recv"] * 1000 / 8,  # Convert kbps to bytes/sec
-                            MSMetricName.MS_PORT_TRAFFIC_BYTES_PER_SECOND.value,
-                            ttl_seconds=usage_ttl,
-                        )
-
-                    if "sent" in traffic_counters:
-                        tx_labels = create_port_labels(
-                            device, port, org_id=org_id, org_name=org_name, direction="tx"
-                        )
-                        self.parent._set_metric(
-                            self._switch_port_traffic,
-                            tx_labels,
-                            traffic_counters["sent"] * 1000 / 8,  # Convert kbps to bytes/sec
+                            create_port_labels(
+                                device,
+                                port,
+                                org_id=org_id,
+                                org_name=org_name,
+                                direction=direction,
+                            ),
+                            rate * 1000 / 8,
                             MSMetricName.MS_PORT_TRAFFIC_BYTES_PER_SECOND.value,
                             ttl_seconds=usage_ttl,
                         )
 
                 # Usage counters (total bytes over timespan)
-                if "usageInKb" in port:
-                    usage_counters = port["usageInKb"]
-
-                    if "recv" in usage_counters:
-                        rx_labels = create_port_labels(
-                            device, port, org_id=org_id, org_name=org_name, direction="rx"
-                        )
+                usage_counters = port.get("usageInKb") or {}
+                for field, direction in (("recv", "rx"), ("sent", "tx"), ("total", "total")):
+                    if (volume := usage_counters.get(field)) is not None:
                         self.parent._set_metric(
                             self._switch_port_usage,
-                            rx_labels,
-                            usage_counters["recv"] * MERAKI_KB_BYTES,  # Meraki KB is binary (#1032)
+                            create_port_labels(
+                                device,
+                                port,
+                                org_id=org_id,
+                                org_name=org_name,
+                                direction=direction,
+                            ),
+                            volume * MERAKI_KB_BYTES,  # Meraki KB is binary (#1032)
                             MSMetricName.MS_PORT_USAGE_BYTES.value,
                             ttl_seconds=usage_ttl,
                         )
 
-                    if "sent" in usage_counters:
-                        tx_labels = create_port_labels(
-                            device, port, org_id=org_id, org_name=org_name, direction="tx"
-                        )
-                        self.parent._set_metric(
-                            self._switch_port_usage,
-                            tx_labels,
-                            usage_counters["sent"] * MERAKI_KB_BYTES,  # Meraki KB is binary (#1032)
-                            MSMetricName.MS_PORT_USAGE_BYTES.value,
-                            ttl_seconds=usage_ttl,
-                        )
-
-                    if "total" in usage_counters:
-                        total_labels = create_port_labels(
-                            device, port, org_id=org_id, org_name=org_name, direction="total"
-                        )
-                        self.parent._set_metric(
-                            self._switch_port_usage,
-                            total_labels,
-                            usage_counters["total"]
-                            * MERAKI_KB_BYTES,  # Meraki KB is binary (#1032)
-                            MSMetricName.MS_PORT_USAGE_BYTES.value,
-                            ttl_seconds=usage_ttl,
-                        )
-
-                # Client count
-                client_count = port.get("clientCount", 0)
-                # Use base port labels without direction for client count
-                port_labels_no_extra = create_port_labels(
-                    device, port, org_id=org_id, org_name=org_name
-                )
-                self.parent._set_metric(
-                    self._switch_port_client_count,
-                    port_labels_no_extra,
-                    client_count,
-                    MSMetricName.MS_PORT_CLIENT_COUNT.value,
-                    ttl_seconds=usage_ttl,
-                )
+                # Client count, without a direction label
+                if (client_count := port.get("clientCount")) is not None:
+                    self.parent._set_metric(
+                        self._switch_port_client_count,
+                        create_port_labels(device, port, org_id=org_id, org_name=org_name),
+                        client_count,
+                        MSMetricName.MS_PORT_CLIENT_COUNT.value,
+                        ttl_seconds=usage_ttl,
+                    )
 
             # Extract POE data from port statuses (POE data is included in port status)
             total_poe_consumption = 0
 
             for port in port_statuses:
-                # Create port labels for POE metrics
-                port_labels = create_port_labels(device, port, org_id=org_id, org_name=org_name)
-
-                # Check if port has POE data
-                poe_info = port.get("poe", {})
-                if poe_info.get("isAllocated", False):
-                    # Port is drawing POE power. API reports watt-hours (Wh);
-                    # keep total_poe_consumption in Wh (also feeds the watts
-                    # approximation below) and convert to joules (D3: x3600)
-                    # only at the energy-metric emit sites.
-                    power_used = port.get("powerUsageInWh", 0)
-                    self.parent._set_metric(
-                        self._switch_poe_port_power,
-                        port_labels,
-                        power_used * 3600,  # Wh -> J
-                        MSMetricName.MS_POE_PORT_ENERGY_JOULES.value,
-                        ttl_seconds=usage_ttl,
-                    )
-                    total_poe_consumption += power_used
-                else:
-                    # Port is not drawing POE power
-                    self.parent._set_metric(
-                        self._switch_poe_port_power,
-                        port_labels,
-                        0,
-                        MSMetricName.MS_POE_PORT_ENERGY_JOULES.value,
-                        ttl_seconds=usage_ttl,
-                    )
+                # A port without an allocation draws nothing. An allocated port that
+                # reports no reading has no series.
+                allocated = (port.get("poe") or {}).get("isAllocated", False)
+                power_used = port.get("powerUsageInWh") if allocated else 0
+                if power_used is None:
+                    continue
+                # The API reports watt-hours. total_poe_consumption stays in Wh, since it
+                # also feeds the watts approximation below.
+                self.parent._set_metric(
+                    self._switch_poe_port_power,
+                    create_port_labels(device, port, org_id=org_id, org_name=org_name),
+                    power_used * 3600,  # Wh -> J
+                    MSMetricName.MS_POE_PORT_ENERGY_JOULES.value,
+                    ttl_seconds=usage_ttl,
+                )
+                total_poe_consumption += power_used
 
             # Set switch-level POE total (Wh -> J)
             self.parent._set_metric(
@@ -1829,83 +1780,31 @@ class MSCollector(BaseDeviceCollector):
             }
 
             for port_data in packet_stats:
-                packets = port_data.get("packets", [])
-
-                for packet_type in packets:
+                for packet_type in port_data.get("packets") or []:
                     desc = packet_type.get("desc", "")
 
                     if desc in metric_map:
                         count_metric, rate_metric, count_metric_name, rate_metric_name = metric_map[
                             desc
                         ]
+                        rates = packet_type.get("ratePerSec") or {}
 
-                        # Total counts
-                        total = packet_type.get("total", 0)
-                        sent = packet_type.get("sent", 0)
-                        recv = packet_type.get("recv", 0)
-
-                        # Create port labels for each direction
-                        total_labels = create_port_labels(
-                            device, port_data, org_id=org_id, org_name=org_name, direction="total"
-                        )
-                        sent_labels = create_port_labels(
-                            device, port_data, org_id=org_id, org_name=org_name, direction="sent"
-                        )
-                        recv_labels = create_port_labels(
-                            device, port_data, org_id=org_id, org_name=org_name, direction="recv"
-                        )
-
-                        # Set count metrics
-                        self.parent._set_metric(
-                            count_metric,
-                            total_labels,
-                            total,
-                            count_metric_name,
-                            ttl_seconds=packet_ttl,
-                        )
-                        self.parent._set_metric(
-                            count_metric,
-                            sent_labels,
-                            sent,
-                            count_metric_name,
-                            ttl_seconds=packet_ttl,
-                        )
-                        self.parent._set_metric(
-                            count_metric,
-                            recv_labels,
-                            recv,
-                            count_metric_name,
-                            ttl_seconds=packet_ttl,
-                        )
-
-                        # Rate per second
-                        rate_data = packet_type.get("ratePerSec", {})
-                        rate_total = rate_data.get("total", 0)
-                        rate_sent = rate_data.get("sent", 0)
-                        rate_recv = rate_data.get("recv", 0)
-
-                        # Set rate metrics
-                        self.parent._set_metric(
-                            rate_metric,
-                            total_labels,
-                            rate_total,
-                            rate_metric_name,
-                            ttl_seconds=packet_ttl,
-                        )
-                        self.parent._set_metric(
-                            rate_metric,
-                            sent_labels,
-                            rate_sent,
-                            rate_metric_name,
-                            ttl_seconds=packet_ttl,
-                        )
-                        self.parent._set_metric(
-                            rate_metric,
-                            recv_labels,
-                            rate_recv,
-                            rate_metric_name,
-                            ttl_seconds=packet_ttl,
-                        )
+                        for direction in ("total", "sent", "recv"):
+                            labels = create_port_labels(
+                                device,
+                                port_data,
+                                org_id=org_id,
+                                org_name=org_name,
+                                direction=direction,
+                            )
+                            for metric, value, name in (
+                                (count_metric, packet_type.get(direction), count_metric_name),
+                                (rate_metric, rates.get(direction), rate_metric_name),
+                            ):
+                                if value is not None:
+                                    self.parent._set_metric(
+                                        metric, labels, value, name, ttl_seconds=packet_ttl
+                                    )
 
             logger.debug(
                 "Collected packet statistics",
@@ -1971,26 +1870,27 @@ class MSCollector(BaseDeviceCollector):
         )
 
         # Parse the counts structure
-        counts = overview.get("counts", {})
+        by_status = (overview.get("counts") or {}).get("byStatus") or {}
+        active_data = by_status.get("active") or {}
+        inactive_data = by_status.get("inactive") or {}
 
-        # Set total active/inactive counts
-        active_count = counts.get("byStatus", {}).get("active", {}).get("total", 0)
-        inactive_count = counts.get("byStatus", {}).get("inactive", {}).get("total", 0)
-
-        self.parent._set_metric(
-            self._ms_ports_active_total,
-            create_labels(org_id=org_id),
-            active_count,
-            MSMetricName.MS_PORTS_ACTIVE.value,
-            ttl_seconds=ttl,
-        )
-        self.parent._set_metric(
-            self._ms_ports_inactive_total,
-            create_labels(org_id=org_id),
-            inactive_count,
-            MSMetricName.MS_PORTS_INACTIVE.value,
-            ttl_seconds=ttl,
-        )
+        # Set total active/inactive counts. A missing count is not a count of zero.
+        if (active_count := active_data.get("total")) is not None:
+            self.parent._set_metric(
+                self._ms_ports_active_total,
+                create_labels(org_id=org_id),
+                active_count,
+                MSMetricName.MS_PORTS_ACTIVE.value,
+                ttl_seconds=ttl,
+            )
+        if (inactive_count := inactive_data.get("total")) is not None:
+            self.parent._set_metric(
+                self._ms_ports_inactive_total,
+                create_labels(org_id=org_id),
+                inactive_count,
+                MSMetricName.MS_PORTS_INACTIVE.value,
+                ttl_seconds=ttl,
+            )
 
         logger.debug(
             "Set port overview totals",
@@ -2000,19 +1900,17 @@ class MSCollector(BaseDeviceCollector):
         )
 
         # Process active ports by media and link speed
-        active_data = counts.get("byStatus", {}).get("active", {})
-        by_media_speed = active_data.get("byMediaAndLinkSpeed", {})
-
-        for media_type, media_data in by_media_speed.items():
+        for media_type, by_speed in (active_data.get("byMediaAndLinkSpeed") or {}).items():
+            media_data = by_speed or {}
             # Set total for this media type (active)
-            media_total = media_data.get("total", 0)
-            self.parent._set_metric(
-                self._ms_ports_by_media_total,
-                create_labels(org_id=org_id, media=media_type, status="active"),
-                media_total,
-                MSMetricName.MS_PORTS_BY_MEDIA.value,
-                ttl_seconds=ttl,
-            )
+            if (media_total := media_data.get("total")) is not None:
+                self.parent._set_metric(
+                    self._ms_ports_by_media_total,
+                    create_labels(org_id=org_id, media=media_type, status="active"),
+                    media_total,
+                    MSMetricName.MS_PORTS_BY_MEDIA.value,
+                    ttl_seconds=ttl,
+                )
 
             # Set breakdown by link speed
             for speed, count in media_data.items():
@@ -2034,18 +1932,15 @@ class MSCollector(BaseDeviceCollector):
                     )
 
         # Process inactive ports by media
-        inactive_data = counts.get("byStatus", {}).get("inactive", {})
-        by_media = inactive_data.get("byMedia", {})
-
-        for media_type, media_data in by_media.items():
-            media_total = media_data.get("total", 0)
-            self.parent._set_metric(
-                self._ms_ports_by_media_total,
-                create_labels(org_id=org_id, media=media_type, status="inactive"),
-                media_total,
-                MSMetricName.MS_PORTS_BY_MEDIA.value,
-                ttl_seconds=ttl,
-            )
+        for media_type, media_data in (inactive_data.get("byMedia") or {}).items():
+            if (media_total := (media_data or {}).get("total")) is not None:
+                self.parent._set_metric(
+                    self._ms_ports_by_media_total,
+                    create_labels(org_id=org_id, media=media_type, status="inactive"),
+                    media_total,
+                    MSMetricName.MS_PORTS_BY_MEDIA.value,
+                    ttl_seconds=ttl,
+                )
 
         self.parent._mark_group_ran(EndpointGroupName.MS_PORT_OVERVIEW)
 
