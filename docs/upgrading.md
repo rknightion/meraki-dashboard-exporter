@@ -248,6 +248,11 @@ has no series. It used to be `0`, or it stopped the rest of that switch, organis
 being read. This covers `meraki_ms_ports_*`, `meraki_ms_port_packets_*` and, when switches are read one
 by one, `meraki_ms_port_client_count` and `meraki_ms_poe_port_energy_joules`.
 
+### No switch request for an organisation without switches
+
+The port overview and the PoE draw history are requested only where there is a switch. An organisation
+without one no longer has `meraki_ms_ports_active` and `meraki_ms_ports_inactive` at `0`.
+
 ### Cellular gateway series follow the documented responses
 
 `meraki_mg_cellular_bands` and `meraki_mg_serving_cell_info` were never published, because the exporter read

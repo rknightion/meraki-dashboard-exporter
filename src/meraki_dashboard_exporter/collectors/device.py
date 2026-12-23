@@ -1044,13 +1044,6 @@ class DeviceCollector(MetricCollector):
                 logger.exception("Failed to aggregate POE metrics")
                 self._track_error(categorize_error(exc))
 
-            # Collect switch port overview metrics
-            try:
-                await self.ms_collector.collect_port_overview(org_id, org_name)
-            except Exception as exc:
-                logger.exception("Failed to collect switch port overview")
-                self._track_error(categorize_error(exc))
-
             # Collect memory metrics for all devices
             try:
                 # Use base collector's memory collection
@@ -1082,6 +1075,13 @@ class DeviceCollector(MetricCollector):
                 for d in devices
                 if d.get("model", "").startswith(DeviceType.MS) or d.get("productType") == "switch"
             ):
+                # Collect switch port overview metrics
+                try:
+                    await self.ms_collector.collect_port_overview(org_id, org_name)
+                except Exception as exc:
+                    logger.exception("Failed to collect switch port overview")
+                    self._track_error(categorize_error(exc))
+
                 # Use MS collector for all MS-specific metrics
                 await self._collect_ms_specific_metrics(org_id, org_name, devices, device_lookup)
 

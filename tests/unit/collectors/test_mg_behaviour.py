@@ -206,9 +206,6 @@ def serve(
         ],
     )
     dashboard.reply("getOrganizationDevicesSystemMemoryUsageHistoryByInterval", {"items": []})
-    # The device collector asks every organisation for these, with or without switches.
-    dashboard.reply("getOrganizationSwitchPortsOverview", {"counts": {"total": 0}})
-    dashboard.reply("getOrganizationSummarySwitchPowerHistory", [])
     dashboard.reply(STATUSES, [status_row()])
     dashboard.reply(BANDS_OP, items(bands()))
     dashboard.reply(TOWERS_OP, items(tower()))
