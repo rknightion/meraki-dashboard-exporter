@@ -35,11 +35,13 @@ def mock_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
 def mock_api() -> MagicMock:
     """Synchronous mock of the Meraki DashboardAPI (called via asyncio.to_thread)."""
     api = MagicMock()
-    api.organizations = MagicMock()
-    api.organizations.getOrganizations = MagicMock()
-    api.organizations.getOrganizationNetworks = MagicMock()
-    api.organizations.getOrganizationDevices = MagicMock()
-    api.organizations.getOrganizationDevicesAvailabilities = MagicMock()
+    for operation in (
+        "getOrganizations",
+        "getOrganizationNetworks",
+        "getOrganizationDevices",
+        "getOrganizationDevicesAvailabilities",
+    ):
+        setattr(api.organizations, operation, MagicMock(__name__=operation))
     return api
 
 

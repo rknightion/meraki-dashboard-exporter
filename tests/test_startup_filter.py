@@ -157,10 +157,11 @@ async def test_filter_match_metric_emitted() -> None:
 
     api = MagicMock()
     api.organizations.getOrganizationNetworks = MagicMock(
+        __name__="getOrganizationNetworks",
         return_value=[
             {"id": "L_1", "name": "prod", "tags": []},
             {"id": "L_2", "name": "lab", "tags": ["lab"]},
-        ]
+        ],
     )
     nf = NetworkFilter(NetworkFilterSettings(exclude_tags=["lab"]))
     inv = OrganizationInventory(api, MagicMock(), network_filter=nf)
@@ -189,10 +190,11 @@ async def test_filter_match_metric_one_for_all_when_filter_inactive() -> None:
 
     api = MagicMock()
     api.organizations.getOrganizationNetworks = MagicMock(
+        __name__="getOrganizationNetworks",
         return_value=[
             {"id": "L_A", "name": "alpha", "tags": []},
             {"id": "L_B", "name": "beta", "tags": []},
-        ]
+        ],
     )
     inv = OrganizationInventory(api, MagicMock(), network_filter=None)
     await inv.get_networks("ORG2")
@@ -220,10 +222,11 @@ async def test_filter_match_metric_no_stale_labels_after_filter_change() -> None
 
     api = MagicMock()
     api.organizations.getOrganizationNetworks = MagicMock(
+        __name__="getOrganizationNetworks",
         return_value=[
             {"id": "L_X", "name": "prod", "tags": []},
             {"id": "L_Y", "name": "lab", "tags": ["lab"]},
-        ]
+        ],
     )
 
     nf_excl = NetworkFilter(NetworkFilterSettings(exclude_tags=["lab"]))

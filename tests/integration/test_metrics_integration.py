@@ -37,6 +37,10 @@ def mock_api_client():
     mock_client = MagicMock(spec=AsyncMerakiClient)
     mock_api = MagicMock()
     mock_api.organizations = MagicMock()
+    mock_api.organizations.getOrganization = MagicMock(__name__="getOrganization")
+    mock_api.organizations.getOrganizationDevicesAvailabilities = MagicMock(
+        __name__="getOrganizationDevicesAvailabilities"
+    )
     mock_api.networks = MagicMock()
     mock_api.wireless = MagicMock()
     mock_api.sensor = MagicMock()
@@ -62,26 +66,29 @@ class TestMetricsIntegration:
 
         # Mock organizations first (needed for collectors without org_id)
         mock_api_client.api.organizations.getOrganizations = MagicMock(
-            return_value=[{"id": "123456", "name": "Test Organization"}]
+            __name__="getOrganizations",
+            return_value=[{"id": "123456", "name": "Test Organization"}],
         )
 
         # Set up mock responses for organization collector
         # Mock overview to return empty (per-device licensing)
         mock_api_client.api.organizations.getOrganizationLicensesOverview = MagicMock(
-            return_value={}
+            __name__="getOrganizationLicensesOverview", return_value={}
         )
 
         mock_api_client.api.organizations.getOrganizationLicenses = MagicMock(
+            __name__="getOrganizationLicenses",
             return_value=[
                 {"licenseType": "ENT", "state": "active", "expirationDate": "2025-01-01"},
                 {"licenseType": "MR", "state": "expired", "expirationDate": "2024-01-01"},
-            ]
+            ],
         )
 
         mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(
+            __name__="getOrganizationNetworks",
             return_value=[
                 {"id": "N_123", "name": "Test Network", "productTypes": ["wireless", "switch"]}
-            ]
+            ],
         )
 
         mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(
@@ -93,6 +100,7 @@ class TestMetricsIntegration:
 
         # Set up mock responses for device collector
         mock_api_client.api.organizations.getOrganizationDevices = MagicMock(
+            __name__="getOrganizationDevices",
             return_value=[
                 {
                     "serial": "Q2KD-XXXX",
@@ -118,11 +126,12 @@ class TestMetricsIntegration:
                     "networkId": "N_123",
                     "productType": "sensor",
                 },
-            ]
+            ],
         )
 
         # Mock device availabilities (new API replacing getOrganizationDevicesStatuses)
         mock_api_client.api.organizations.getOrganizationDevicesAvailabilities = MagicMock(
+            __name__="getOrganizationDevicesAvailabilities",
             return_value=[
                 {
                     "serial": "Q2KD-XXXX",
@@ -148,7 +157,7 @@ class TestMetricsIntegration:
                     "networkId": "N_123",
                     "productType": "sensor",
                 },
-            ]
+            ],
         )
 
         # Mock switch port statuses
@@ -278,12 +287,14 @@ class TestMetricsIntegration:
         monkeypatch.setattr("meraki_dashboard_exporter.core.collector.REGISTRY", isolated_registry)
 
         mock_api_client.api.organizations.getOrganization = MagicMock(
-            return_value={"id": "123456", "name": "Test Organization"}
+            __name__="getOrganization", return_value={"id": "123456", "name": "Test Organization"}
         )
         mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(
-            return_value=[{"id": "N_123", "name": "Test Network", "productTypes": ["sensor"]}]
+            __name__="getOrganizationNetworks",
+            return_value=[{"id": "N_123", "name": "Test Network", "productTypes": ["sensor"]}],
         )
         mock_api_client.api.organizations.getOrganizationDevices = MagicMock(
+            __name__="getOrganizationDevices",
             return_value=[
                 {
                     "serial": "Q2MT-XXXX",
@@ -292,7 +303,7 @@ class TestMetricsIntegration:
                     "networkId": "N_123",
                     "productType": "sensor",
                 }
-            ]
+            ],
         )
         mock_api_client.api.sensor.getOrganizationSensorReadingsLatest = MagicMock(return_value=[])
 
@@ -321,12 +332,18 @@ class TestMetricsIntegration:
         # Set up minimal mock responses
         mock_api_client.api.sensor.getOrganizationSensorReadingsLatest = MagicMock(return_value=[])
         mock_api_client.api.organizations.getOrganizationLicensesOverview = MagicMock(
-            return_value={}
+            __name__="getOrganizationLicensesOverview", return_value={}
         )
-        mock_api_client.api.organizations.getOrganizationLicenses = MagicMock(return_value=[])
-        mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(return_value=[])
+        mock_api_client.api.organizations.getOrganizationLicenses = MagicMock(
+            __name__="getOrganizationLicenses", return_value=[]
+        )
+        mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(
+            __name__="getOrganizationNetworks", return_value=[]
+        )
         mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(return_value=[])
-        mock_api_client.api.organizations.getOrganizationDevices = MagicMock(return_value=[])
+        mock_api_client.api.organizations.getOrganizationDevices = MagicMock(
+            __name__="getOrganizationDevices", return_value=[]
+        )
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
             return_value=[]
         )
@@ -382,15 +399,19 @@ class TestMetricsIntegration:
 
         # Make device collector fail (avoid "rate limit" in message to prevent retries)
         mock_api_client.api.organizations.getOrganizationDevices = MagicMock(
-            side_effect=Exception("API unavailable")
+            __name__="getOrganizationDevices", side_effect=Exception("API unavailable")
         )
 
         # Other collectors should work
         mock_api_client.api.organizations.getOrganizationLicensesOverview = MagicMock(
-            return_value={}
+            __name__="getOrganizationLicensesOverview", return_value={}
         )
-        mock_api_client.api.organizations.getOrganizationLicenses = MagicMock(return_value=[])
-        mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(return_value=[])
+        mock_api_client.api.organizations.getOrganizationLicenses = MagicMock(
+            __name__="getOrganizationLicenses", return_value=[]
+        )
+        mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(
+            __name__="getOrganizationNetworks", return_value=[]
+        )
         mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(return_value=[])
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
             return_value=[]

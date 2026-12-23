@@ -16,12 +16,16 @@ from tests.helpers.factories import DeviceFactory, NetworkFactory, OrganizationF
 def mock_api():
     """Create a mock Meraki API client."""
     api = MagicMock()
-    # Use MagicMock (not AsyncMock) because inventory service calls these
-    # synchronous methods via asyncio.to_thread()
-    api.organizations = MagicMock()
-    api.organizations.getOrganizations = MagicMock()
-    api.organizations.getOrganizationNetworks = MagicMock()
-    api.organizations.getOrganizationDevices = MagicMock()
+    for operation in (
+        "getOrganization",
+        "getOrganizations",
+        "getOrganizationNetworks",
+        "getOrganizationDevices",
+        "getOrganizationDevicesAvailabilities",
+        "getOrganizationLicensesOverview",
+        "getOrganizationLicenses",
+    ):
+        setattr(api.organizations, operation, MagicMock(__name__=operation))
     return api
 
 
@@ -410,7 +414,7 @@ class TestMakeApiCallAuthLatch:
         def fetcher(*args, **kwargs):
             return {"ok": True}
 
-        result = await inventory_service._make_api_call("testEndpoint", fetcher)
+        result = await inventory_service._make_api_call(fetcher, expect=dict)
 
         assert result == {"ok": True}
         assert AsyncMerakiClient.get_auth_ok() is True
@@ -425,7 +429,7 @@ class TestMakeApiCallAuthLatch:
             raise _make_api_error(401)
 
         with pytest.raises(APIError):
-            await inventory_service._make_api_call("testEndpoint", fetcher)
+            await inventory_service._make_api_call(fetcher, expect=dict)
 
         assert AsyncMerakiClient.get_auth_ok() is False
 
@@ -441,7 +445,7 @@ class TestMakeApiCallAuthLatch:
             raise _make_api_error(500)
 
         with pytest.raises(APIError):
-            await inventory_service._make_api_call("testEndpoint", fetcher)
+            await inventory_service._make_api_call(fetcher, expect=dict)
 
         assert AsyncMerakiClient.get_auth_ok() is True
 

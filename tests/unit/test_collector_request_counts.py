@@ -54,12 +54,16 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationConfigTemplates",
             "getOrganizationAdaptivePolicyOverview",
             "getOrganizationLicensesOverview",
+            "getOrganizationLicenses",
         },
     ),
     (
         DeviceCollector,
         {
+            "getOrganizations",
+            "getOrganizationNetworks",
             "getOrganizationDevices",
+            "getOrganizationDevicesAvailabilities",
             "getNetworkApplianceFirewallL3FirewallRules",
             "getNetworkApplianceFirewallL7FirewallRules",
             "getNetworkApplianceSecurityIntrusion",
@@ -101,6 +105,9 @@ def serve(dashboard: FakeDashboard) -> None:
         for index, (model, product) in enumerate(FLEET)
     ]
     dashboard.reply("getOrganizations", [{"id": "1", "name": "Org"}])
+    dashboard.reply("getOrganization", {"id": "1", "name": "Org"})
+    dashboard.reply("getOrganizationLicensesOverview", {"status": "OK"})
+    dashboard.reply("getOrganizationLicenses", [])
     dashboard.reply(
         "getOrganizationNetworks",
         [
@@ -157,6 +164,49 @@ def counted(published: PublishedMetrics) -> dict[tuple[str, str], float]:
     }
 
 
+@pytest.fixture(autouse=True)
+def isolated_attempts(monkeypatch, isolated_registry) -> None:
+    """Publish facade counters alongside the isolated collector metrics."""
+    monkeypatch.setattr(
+        "meraki_dashboard_exporter.core.api_facade.Counter",
+        partial(PrometheusCounter, registry=isolated_registry),
+    )
+
+
+class TestInventoryRequests(CollectorBehaviourTest):
+    """Inventory reads outside a collection run have no collector attribution."""
+
+    @pytest.mark.parametrize(
+        "configured,lookup", [("1", "getOrganization"), (None, "getOrganizations")]
+    )
+    async def test_cold_then_cached(
+        self, dashboard, settings, inventory, published, configured, lookup
+    ) -> None:
+        """Only the cold read of each resource makes a request."""
+        settings.meraki.org_id = configured
+        serve(dashboard)
+        for _ in range(2):
+            assert await inventory.get_organizations() == [{"id": "1", "name": "Org"}]
+            await inventory.get_networks("1")
+            await inventory.get_devices("1")
+            await inventory.get_device_availabilities("1")
+            assert await inventory.get_licenses_overview("1") == {"status": "OK"}
+            assert await inventory.get_licenses("1") == []
+            sent = [request.operation for request in dashboard.requests]
+            assert sent == [
+                lookup,
+                "getOrganizationNetworks",
+                "getOrganizationDevices",
+                "getOrganizationDevicesAvailabilities",
+                "getOrganizationLicensesOverview",
+                "getOrganizationLicenses",
+            ]
+            assert published.series("meraki_exporter_api_request_attempts_total") == {
+                frozenset({("operation", operation), ("status", "200")}): 1 for operation in sent
+            }
+            assert counted(published) == {}
+
+
 class TestDiscoveryRequests(CollectorBehaviourTest):
     """Startup requests have operation labels but no collector attribution."""
 
@@ -174,15 +224,9 @@ class TestDiscoveryRequests(CollectorBehaviourTest):
         rate_limiter,
         configured,
         expected,
-        monkeypatch,
-        isolated_registry,
         published,
     ) -> None:
         """Exercise both audit paths and the resolver with and without a pinned org."""
-        monkeypatch.setattr(
-            "meraki_dashboard_exporter.core.api_facade.Counter",
-            partial(PrometheusCounter, registry=isolated_registry),
-        )
         settings.meraki.org_id = configured
         settings.network_filter.exclude_names = ["excluded-*"]
         org = {"id": "1", "name": "Org"}
