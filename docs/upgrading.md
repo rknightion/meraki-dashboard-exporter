@@ -185,7 +185,8 @@ or a staleness rule.
 `meraki_ms_poe_network_total_energy_joules` used to read `0` for every network with a switch when
 the port usage request failed or port metrics were switched off. The series is now absent until at
 least one switch in the network has an energy reading. The total includes only switches with a
-reading, so it can be incomplete if some readings are missing.
+reading, so it can be incomplete if a switch could not be read. It is withheld when a switch answers
+without the reading of a port that draws power.
 
 ### Failed SAML and change log requests no longer read as 0
 
@@ -249,6 +250,11 @@ A port count, packet counter, client count or energy reading that Meraki leaves 
 has no series. It used to be `0`, or it stopped the rest of that switch, organisation or network from
 being read. This covers `meraki_ms_ports_*`, `meraki_ms_port_packets_*` and, when switches are read one
 by one, `meraki_ms_port_client_count` and `meraki_ms_poe_port_energy_joules`.
+
+When a port that draws power has no energy reading, the total of its switch and of its network is
+unknown. `meraki_ms_poe_total_energy_joules`, `meraki_ms_power_usage_watts` and
+`meraki_ms_poe_network_total_energy_joules` then keep their last value for its lifetime, and are absent
+after that.
 
 ### No switch request for an organisation without switches
 

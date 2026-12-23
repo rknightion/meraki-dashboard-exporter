@@ -73,6 +73,9 @@ class MSCollector(BaseDeviceCollector):
         """
         super().__init__(parent)
         self._last_packet_stats: dict[str, float] = {}
+        # Switches whose last answer had a drawing port without an energy reading. Their total is
+        # unknown, and so is the total of their network.
+        self.poe_total_unknown: set[str] = set()
         # Tracks which device serials were seen during the current collection cycle
         self._active_serials: set[str] = set()
         # Tracks the last emitted STP state(s) / 802.1X status(es) per
@@ -543,9 +546,10 @@ class MSCollector(BaseDeviceCollector):
         active_serials : set[str]
             Device serials that were processed during the current cycle.
             Entries for serials absent from this set are evicted from
-            ``_last_packet_stats``.
+            ``_last_packet_stats`` and ``poe_total_unknown``.
 
         """
+        self.poe_total_unknown &= active_serials
         stale = set(self._last_packet_stats) - active_serials
         for serial in stale:
             self._last_packet_stats.pop(serial, None)
@@ -1174,13 +1178,15 @@ class MSCollector(BaseDeviceCollector):
 
             # Extract POE data from port statuses (POE data is included in port status)
             total_poe_consumption = 0
+            total_known = True
 
             for port in port_statuses:
                 # A port without an allocation draws nothing. An allocated port that
-                # reports no reading has no series.
+                # reports no reading has no series, and leaves the totals unknown.
                 allocated = (port.get("poe") or {}).get("isAllocated", False)
                 power_used = port.get("powerUsageInWh") if allocated else 0
                 if power_used is None:
+                    total_known = False
                     continue
                 # The API reports watt-hours. total_poe_consumption stays in Wh, since it
                 # also feeds the watts approximation below.
@@ -1193,26 +1199,31 @@ class MSCollector(BaseDeviceCollector):
                 )
                 total_poe_consumption += power_used
 
-            # Set switch-level POE total (Wh -> J)
-            self.parent._set_metric(
-                self._switch_poe_total_power,
-                device_labels,
-                total_poe_consumption * 3600,
-                MSMetricName.MS_POE_TOTAL_ENERGY_JOULES.value,
-                ttl_seconds=usage_ttl,
-            )
+            serial = device_labels["serial"]
+            if total_known:
+                self.poe_total_unknown.discard(serial)
+                # Set switch-level POE total (Wh -> J)
+                self.parent._set_metric(
+                    self._switch_poe_total_power,
+                    device_labels,
+                    total_poe_consumption * 3600,
+                    MSMetricName.MS_POE_TOTAL_ENERGY_JOULES.value,
+                    ttl_seconds=usage_ttl,
+                )
 
-            # Set total switch power usage (POE consumption is the main power draw)
-            # This is an approximation - actual switch base power consumption varies
-            # by model. Deliberately left unconverted (Wh treated as a watts stand-in,
-            # not an energy metric - MS_POWER_USAGE_WATTS is out of scope for #531).
-            self.parent._set_metric(
-                self._switch_power,
-                device_labels,
-                total_poe_consumption,
-                MSMetricName.MS_POWER_USAGE_WATTS.value,
-                ttl_seconds=usage_ttl,
-            )
+                # Set total switch power usage (POE consumption is the main power draw)
+                # This is an approximation - actual switch base power consumption varies
+                # by model. Deliberately left unconverted (Wh treated as a watts stand-in,
+                # not an energy metric - MS_POWER_USAGE_WATTS is out of scope for #531).
+                self.parent._set_metric(
+                    self._switch_power,
+                    device_labels,
+                    total_poe_consumption,
+                    MSMetricName.MS_POWER_USAGE_WATTS.value,
+                    ttl_seconds=usage_ttl,
+                )
+            else:
+                self.poe_total_unknown.add(serial)
 
             # Note: POE budget is not available via API, would need a lookup table by model
 
@@ -1473,6 +1484,9 @@ class MSCollector(BaseDeviceCollector):
                     ttl_seconds=usage_ttl,
                 )
                 total_poe_consumption += energy_wh
+
+            # This answer does not say which ports draw power, so its total always counts as known.
+            self.poe_total_unknown.discard(serial)
 
             # Switch-level PoE total (Wh -> J) and (approximated, unconverted)
             # total power draw - MS_POWER_USAGE_WATTS is out of scope for #531.

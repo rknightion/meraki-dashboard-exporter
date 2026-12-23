@@ -1752,9 +1752,16 @@ class DeviceCollector(MetricCollector):
 
             # A switch with no energy reading adds nothing, and a network where no
             # switch has one gets no series: missing data is not a total of zero.
+            # A switch that could not read every drawing port hides the total of its network.
+            unknown = self.ms_collector.poe_total_unknown
+            hidden = {
+                device.get("networkId", "") for device in devices if device["serial"] in unknown
+            }
             energy_by_network: dict[str, float] = {}
             for device in devices:
                 network_id = device.get("networkId", "")
+                if network_id in hidden:
+                    continue
                 energy = energy_by_switch.get((device["serial"], network_id))
                 if network_id and energy is not None:
                     energy_by_network[network_id] = energy_by_network.get(network_id, 0.0) + energy
