@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import suppress
+from functools import partial
 from typing import Any
 
 import pytest
-from prometheus_client import REGISTRY
+from prometheus_client import Counter as PrometheusCounter
 
 from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
@@ -167,9 +168,21 @@ class TestDiscoveryRequests(CollectorBehaviourTest):
         ],
     )
     async def test_unfiltered_audit(
-        self, dashboard, settings, rate_limiter, configured, expected
+        self,
+        dashboard,
+        settings,
+        rate_limiter,
+        configured,
+        expected,
+        monkeypatch,
+        isolated_registry,
+        published,
     ) -> None:
         """Exercise both audit paths and the resolver with and without a pinned org."""
+        monkeypatch.setattr(
+            "meraki_dashboard_exporter.core.api_facade.Counter",
+            partial(PrometheusCounter, registry=isolated_registry),
+        )
         settings.meraki.org_id = configured
         settings.network_filter.exclude_names = ["excluded-*"]
         org = {"id": "1", "name": "Org"}
@@ -185,7 +198,6 @@ class TestDiscoveryRequests(CollectorBehaviourTest):
         assert await resolve_org_id(dashboard.api, settings, rate_limiter) == "1"
         sent = [request.operation for request in dashboard.requests]
         assert sent == expected
-        published = PublishedMetrics(REGISTRY)
         assert published.series("meraki_exporter_api_request_attempts_total") == {
             frozenset({("operation", operation), ("status", "200")}): count
             for operation, count in Counter(sent).items()
