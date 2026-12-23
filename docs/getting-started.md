@@ -27,7 +27,7 @@ docker run -d \
 ## Verify
 - Visit `http://localhost:9099/` for the landing page.
 - `http://localhost:9099/metrics` exposes Prometheus metrics, including exporter
-  health metrics (`meraki_exporter_*`), always enabled.
+  health metrics. See the [Metrics Overview](metrics/overview.md) for their naming.
 - `curl http://localhost:9099/health` should return `{"status": "healthy"}`.
 - `http://localhost:9099/status` shows the exporter self-health dashboard
   (per-collector cadence, last run results, and the effective network filter with

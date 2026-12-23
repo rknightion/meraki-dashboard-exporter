@@ -60,11 +60,14 @@ stretched a group to fit the API budget (see [Scheduler Architecture](../observa
 
 ## Metric Naming Convention
 
-All metrics follow Prometheus best practices:
+Meraki product metrics use this naming pattern:
 
 ```text
 meraki_<category>_<metric>_<unit>
 ```
+
+Exporter self-metrics also use `meraki_exporter_*`, `io_m7kni_exporter_*` and
+`otel_sdk_exporter_*` prefixes. See the [Complete Metrics Reference](metrics.md) for their names.
 
 Examples:
 - `meraki_org_devices` - Current device count
@@ -229,7 +232,7 @@ The exporter tracks its own performance:
 io_m7kni_exporter_collector_duration_seconds_sum{error_type="",io_m7kni_exporter_collector_name="OrganizationCollector"} 2.5
 
 # API calls made
-meraki_exporter_collector_api_calls_total{io_m7kni_exporter_collector_name="DeviceCollector"} 145
+meraki_exporter_collector_api_calls_total{endpoint="getOrganizationDevices",io_m7kni_exporter_collector_name="DeviceCollector"} 145
 
 # Errors a collector met, by type; absent until the first one
 io_m7kni_exporter_collector_errors_total{error_type="timeout",io_m7kni_exporter_collector_name="MTSensorCollector"} 1
