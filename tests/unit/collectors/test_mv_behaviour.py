@@ -459,6 +459,15 @@ class TestOnboarding(MVBehaviour):
             frozenset({**labels, "serial": OTHER, "status": "other"}.items()): 1,
         }
 
+    async def test_documented_example_status(self, collector, dashboard, published) -> None:
+        """The document's example is pending onboarding, so it is a known status."""
+        serve(dashboard)
+        dashboard.reply(ONBOARDING_OP, [onboarding("pending onboarding")])
+
+        await collector.collect()
+
+        assert published.value(ONBOARDING, status="pending onboarding") == 1
+
     async def test_changed_status_has_one_series(
         self, collector, dashboard, published, collect_later
     ) -> None:
