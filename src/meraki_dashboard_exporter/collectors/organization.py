@@ -158,6 +158,12 @@ class OrganizationCollector(MetricCollector):
             floor_seconds=900,
             cost_fn=lambda shape: 1.0,
         ),
+        EndpointGroup(
+            name=EndpointGroupName.ORG_EARLY_ACCESS,
+            priority=4,
+            floor_seconds=900,
+            cost_fn=lambda shape: 1.0,
+        ),
     )
 
     def __init__(

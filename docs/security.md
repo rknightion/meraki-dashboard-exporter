@@ -279,7 +279,7 @@ shape or be withdrawn without notice, so consuming them would undermine the v1
 stability promise. There is deliberately no flag to opt in.
 
 Instead, the exporter treats an org being on the beta spec as a **risk signal**.
-The org's Early Access opt-ins are surfaced as always-on metrics
+The org's Early Access opt-ins are surfaced as metrics in the `full` collection profile
 (`meraki_org_early_access_opt_in_info`, `meraki_org_early_access_opt_in_scoped_networks`),
 and a dedicated `meraki_org_has_beta_api` gauge (`1`/`0` per org) plus a startup/runtime
 **WARN log** fire when an org has opted into `has_beta_api`. This matters because

@@ -126,6 +126,13 @@ organisation's API. The exporter already read this log and did not publish it, s
 requests. The 20 busiest operations are named and the rest are counted as `other`. A series goes absent
 when its operation is no longer in the log, or no longer among the 20.
 
+### Early Access opt-ins follow the scheduler
+
+The Early Access request used to be sent on every organisation run, in every collection profile. It now
+has the endpoint group `org_early_access`, with an interval of 900 seconds and the priority of
+configuration data. The `availability` and `standard` profiles no longer collect it, so
+`meraki_org_has_beta_api` and the supplied alert `MerakiOrgHasBetaAPIRiskFlag` need the `full` profile.
+
 ### Organisation failures are reported
 
 An endpoint that answers 402 or 404 no longer adds to `io_m7kni_exporter_collector_errors_total` or

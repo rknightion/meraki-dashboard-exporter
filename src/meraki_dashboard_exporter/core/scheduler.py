@@ -145,6 +145,7 @@ class EndpointGroupName(StrEnum):
     ORG_TOP_USAGE = "org_top_usage"
     ORG_WEBHOOK_LOGS = "org_webhook_logs"
     ORG_FIRMWARE_COMPLIANCE = "org_firmware_compliance"
+    ORG_EARLY_ACCESS = "org_early_access"
     MT_ALERT_PROFILES = "mt_alert_profiles"
     MT_RELATIONSHIPS = "mt_relationships"
     MV_SENSE_CONFIG = "mv_sense_config"
