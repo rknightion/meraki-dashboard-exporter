@@ -716,7 +716,15 @@ class ClientsCollector(MetricCollector):
         )
 
         # Update metrics
-        await self._update_metrics(org_id, org_name, network_id, network_name, clients, hostnames)
+        await self._update_metrics(
+            org_id,
+            org_name,
+            network_id,
+            network_name,
+            clients,
+            hostnames,
+            complete_snapshot=complete_snapshot,
+        )
 
         # Collect application usage data
         await self._collect_application_usage(org_id, org_name, network_id, network_name, clients)
@@ -1119,6 +1127,8 @@ class ClientsCollector(MetricCollector):
         hostnames: dict[str, str | None],
         current: int = 0,
         total: int = 0,
+        *,
+        complete_snapshot: bool,
     ) -> None:
         """Update Prometheus metrics for clients.
 
@@ -1140,6 +1150,9 @@ class ClientsCollector(MetricCollector):
             Current progress (for logging).
         total : int
             Total items (for logging).
+        complete_snapshot : bool
+            False when a client limit cut the list, so that a count it no longer has may still
+            have clients.
 
         """
         # Per-series TTL for the clients_list group so a stretched cadence does
@@ -1299,7 +1312,10 @@ class ClientsCollector(MetricCollector):
                 network_id=network_id,
             )
         self._expire_absent_series(
-            self.client_capabilities_count, (network_id,), capabilities_series
+            self.client_capabilities_count,
+            (network_id,),
+            capabilities_series,
+            complete=complete_snapshot,
         )
 
         # 2. SSID metrics
@@ -1327,7 +1343,9 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
-        self._expire_absent_series(self.clients_per_ssid, (network_id,), ssid_series)
+        self._expire_absent_series(
+            self.clients_per_ssid, (network_id,), ssid_series, complete=complete_snapshot
+        )
 
         # 3. VLAN metrics
         vlan_series: list[dict[str, str]] = []
@@ -1354,7 +1372,9 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
-        self._expire_absent_series(self.clients_per_vlan, (network_id,), vlan_series)
+        self._expire_absent_series(
+            self.clients_per_vlan, (network_id,), vlan_series, complete=complete_snapshot
+        )
 
     @with_error_handling(
         operation="Collect application usage",

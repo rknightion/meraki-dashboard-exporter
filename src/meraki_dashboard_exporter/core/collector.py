@@ -1002,7 +1002,12 @@ class MetricCollector(ABC):
     )
 
     def _expire_absent_series(
-        self, metric: Gauge, scope: tuple[str, ...], current: list[dict[str, str]]
+        self,
+        metric: Gauge,
+        scope: tuple[str, ...],
+        current: list[dict[str, str]],
+        *,
+        complete: bool = True,
     ) -> None:
         """Drop the series of a scope that its latest complete answer no longer has.
 
@@ -1017,11 +1022,18 @@ class MetricCollector(ABC):
             What the answer describes completely, such as a network id, or a serial and a port id.
         current : list[dict[str, str]]
             Every label set that the answer produced for the scope.
+        complete : bool
+            False when a limit cut the answer. Nothing is dropped then, and the next complete
+            answer decides.
 
         """
         seen = {frozenset(labels.items()) for labels in current}
-        for gone in self._scoped_series.get((metric, scope), set()) - seen:
-            self._expire_metric_series(metric, dict(gone))
+        known = self._scoped_series.get((metric, scope), set())
+        if complete:
+            for gone in known - seen:
+                self._expire_metric_series(metric, dict(gone))
+        else:
+            seen |= known
         if seen:
             self._scoped_series[metric, scope] = seen
         else:
