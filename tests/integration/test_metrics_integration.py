@@ -46,6 +46,12 @@ def mock_api_client():
     mock_api.networks = MagicMock()
     mock_api.wireless = MagicMock()
     mock_api.sensor = MagicMock()
+    mock_api.sensor.getOrganizationSensorReadingsLatest = MagicMock(
+        __name__="getOrganizationSensorReadingsLatest", return_value=[]
+    )
+    mock_api.sensor.getOrganizationSensorGatewaysConnectionsLatest = MagicMock(
+        __name__="getOrganizationSensorGatewaysConnectionsLatest", return_value=[]
+    )
     mock_api.switch = MagicMock()
     mock_client.api = mock_api
     return mock_client
@@ -176,17 +182,15 @@ class TestMetricsIntegration:
         )
 
         # Mock sensor readings
-        mock_api_client.api.sensor.getOrganizationSensorReadingsLatest = MagicMock(
-            return_value=[
-                {
-                    "serial": "Q2MT-XXXX",
-                    "readings": [
-                        {"metric": "temperature", "celsius": 22.5},
-                        {"metric": "humidity", "relativePercentage": 45.0},
-                    ],
-                }
-            ]
-        )
+        mock_api_client.api.sensor.getOrganizationSensorReadingsLatest.return_value = [
+            {
+                "serial": "Q2MT-XXXX",
+                "readings": [
+                    {"metric": "temperature", "celsius": 22.5},
+                    {"metric": "humidity", "relativePercentage": 45.0},
+                ],
+            }
+        ]
 
         # Mock alerts
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
@@ -310,7 +314,6 @@ class TestMetricsIntegration:
                 }
             ],
         )
-        mock_api_client.api.sensor.getOrganizationSensorReadingsLatest = MagicMock(return_value=[])
 
         manager = CollectorManager(client=mock_api_client, settings=mock_settings)
         sensor = manager.get_collector_by_class_name("MTSensorCollector")
@@ -335,7 +338,6 @@ class TestMetricsIntegration:
         monkeypatch.setattr("meraki_dashboard_exporter.core.collector.REGISTRY", isolated_registry)
 
         # Set up minimal mock responses
-        mock_api_client.api.sensor.getOrganizationSensorReadingsLatest = MagicMock(return_value=[])
         mock_api_client.api.organizations.getOrganizationLicensesOverview = MagicMock(
             __name__="getOrganizationLicensesOverview", return_value={}
         )
