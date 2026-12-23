@@ -81,12 +81,12 @@ class MXVpnCollector(SubCollectorMixin):
         ]
         self._vpn_usage_sent_bytes = self.parent._create_gauge(
             MXMetricName.MX_VPN_USAGE_SENT_BYTES,
-            "VPN usage sent in bytes over the last 15 minutes, per peer network",
+            "VPN usage sent in bytes over the last 20 minutes, per peer network",
             labelnames=vpn_stats_labelnames,
         )
         self._vpn_usage_recv_bytes = self.parent._create_gauge(
             MXMetricName.MX_VPN_USAGE_RECV_BYTES,
-            "VPN usage received in bytes over the last 15 minutes, per peer network",
+            "VPN usage received in bytes over the last 20 minutes, per peer network",
             labelnames=vpn_stats_labelnames,
         )
         self._vpn_stats_avg_latency_seconds = self.parent._create_gauge(
@@ -405,17 +405,9 @@ class MXVpnCollector(SubCollectorMixin):
             it mutates the scheduler attempt clock).
 
         """
-        # timespan (issue #527): the OpenAPI spec's default for this endpoint is 1 day
-        # (86400s), which is far larger than the 300s (5-min) this collector originally
-        # requested — evidence/api-conformance.md (APIDEV-06) flagged 300s as liable to
-        # return sparse/empty usageSummary/latencySummaries depending on how often Meraki
-        # actually rolls up VPN stats internally. No live capture of this endpoint's
-        # response exists in evidence/ to confirm/deny sparsity at 300s, so a live check
-        # is still recommended. Absent that, 900s (15 minutes) is chosen as the safe
-        # documented default: it comfortably covers this collector's own MEDIUM-tier
-        # (300s) scrape interval with 3x headroom, matching the widening the issue
-        # itself suggests (600 or 900), while staying far short of the spec's 1-day
-        # default so the data stays reasonably fresh.
+        # timespan: usageSummary comes from 20-minute aggregates and may be 0 for a
+        # shorter window (API document), so ask for 1200s. The group runs every 300s
+        # by default, so the windows overlap and the gauges stay recent.
         #
         # mx_vpn gate (#617): second of the two mx_vpn-group calls per cycle (see
         # collect()). Uses the ``due`` flag threaded from the coordinator (do not
@@ -430,7 +422,7 @@ class MXVpnCollector(SubCollectorMixin):
             self.api.appliance.getOrganizationApplianceVpnStats,
             org_id,
             total_pages="all",
-            timespan=900,
+            timespan=1200,
         )
 
         rows = validate_response_format(

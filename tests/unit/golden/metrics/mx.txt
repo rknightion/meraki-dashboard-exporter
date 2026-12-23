@@ -122,8 +122,8 @@ meraki_mx_vpn_subnets_advertised gauge
   help: Number of local subnets advertised to the site-to-site VPN
   labels: network_id,org_id
 meraki_mx_vpn_usage_recv_bytes gauge
-  help: VPN usage received in bytes over the last 15 minutes, per peer network
+  help: VPN usage received in bytes over the last 20 minutes, per peer network
   labels: network_id,org_id,peer_network_id
 meraki_mx_vpn_usage_sent_bytes gauge
-  help: VPN usage sent in bytes over the last 15 minutes, per peer network
+  help: VPN usage sent in bytes over the last 20 minutes, per peer network
   labels: network_id,org_id,peer_network_id

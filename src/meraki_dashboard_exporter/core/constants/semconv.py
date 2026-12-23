@@ -3924,7 +3924,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mx_vpn_usage_recv_bytes",
         "gauge",
         "By",
-        "VPN usage received in bytes over the last 15 minutes, per peer network",
+        "VPN usage received in bytes over the last 20 minutes, per peer network",
         (
             "network_id",
             "org_id",
@@ -3935,7 +3935,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mx_vpn_usage_sent_bytes",
         "gauge",
         "By",
-        "VPN usage sent in bytes over the last 15 minutes, per peer network",
+        "VPN usage sent in bytes over the last 20 minutes, per peer network",
         (
             "network_id",
             "org_id",
