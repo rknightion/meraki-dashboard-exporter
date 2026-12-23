@@ -1459,7 +1459,7 @@ class TestSchedule(OrganizationBehaviour):
 
         assert scheduler.seconds_until_due([EndpointGroupName.ORG_TOP_USAGE]) > 300
 
-    @pytest.mark.parametrize("group", [name for name in GROUPS if name != "org_packet_captures"])
+    @pytest.mark.parametrize("group", GROUPS)
     async def test_series_live_as_long_as_their_group(
         self,
         group,
@@ -1486,6 +1486,18 @@ class TestSchedule(OrganizationBehaviour):
             alive.append(bool(published.series(metric)))
 
         assert alive == [True, False]
+
+    async def test_the_network_count_expires(
+        self, collector, settings, published, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An organisation that is no longer read does not keep its count for ever."""
+        collector.expiration_manager = expiration = MetricExpirationManager(settings)
+        await collector.collect()
+        wall = time.time
+        monkeypatch.setattr(time, "time", lambda: wall() + DAY)
+        await expiration._cleanup_expired_metrics()
+
+        assert published.series("meraki_org_networks") == {}
 
 
 class TestAvailabilityProfile(OrganizationBehaviour):
