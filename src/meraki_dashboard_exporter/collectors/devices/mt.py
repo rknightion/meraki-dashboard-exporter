@@ -711,8 +711,8 @@ class MTCollector(BaseDeviceCollector):
             is_open = metric_data.get(SensorDataField.OPEN)
             return 1 if is_open else 0 if is_open is not None else None
         elif metric_type == SensorMetricType.WATER:
-            is_present = metric_data.get(SensorDataField.PRESENT, False)
-            return 1 if is_present else 0
+            is_present = metric_data.get(SensorDataField.PRESENT)
+            return 1 if is_present else 0 if is_present is not None else None
         elif metric_type in {
             SensorMetricType.CO2,
             SensorMetricType.TVOC,
