@@ -960,6 +960,13 @@ class TestAlertsFailures(AlertsBehaviour):
         with pytest.raises(NothingCollectedError):
             await collector.collect()
 
+    async def test_an_unavailable_endpoint_is_an_answer(self, collector, dashboard) -> None:
+        """#629: a 404 means there is nothing to ask for, so the run does not fail."""
+        for operation in (ALERTING, PROFILES, RELATIONSHIPS):
+            dashboard.reply(operation, {"errors": ["Not found"]}, status=404)
+
+        await collector.collect()
+
 
 class TestAlertsFiltersAndLoad(AlertsBehaviour):
     """The network filter and what the collector costs the API."""
