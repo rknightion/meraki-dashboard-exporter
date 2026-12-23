@@ -124,33 +124,28 @@ expecting its series in `/metrics`.
 
 ## Per-org backoff (repeated collection skips for one organization)
 
-**Symptom:** one organization's metrics stop updating (or were never populated) while others in
-the same exporter instance are fine.
+**Symptom:** some of your organisation's metrics stop updating or were never populated.
 
 **Check:**
 
 - Log lines: `"Organization entering backoff"` (fields: `org_id`, `org_name`, `source`,
   `consecutive_failures`, `backoff_seconds`) and, on recovery, `"Organization failure domain recovered from backoff"`.
-- Per-collector skip lines while an org is backed off: `"Skipping organization collection due to
-  backoff"`, `"Skipping device collection for organization in backoff"`, `"Skipping network health
-  collection for organization in backoff"`, `"Skipping client collection for organization in
-  backoff"`, `"Skipping alert collection for organization in backoff"`, `"Skipping MT sensor alert
-  collection for organization in backoff"`.
-- `meraki_exporter_org_collection_status{org_id="..."}` - 1 when the last collection succeeded, 0
-  when it failed or the org is currently in backoff.
+- At debug level, `"Skipping organization in backoff"` identifies a skipped organisation with
+  `org_id`.
+- `meraki_exporter_org_collection_status{org_id="..."}` - 1 when the last organisation collection
+  succeeded, 0 when it failed or was skipped because of organisation-domain or global backoff.
 
-**How it works (`core/org_health.py`'s `OrgHealthTracker`):** backoff is tracked per failure
-*source* (organization, device, network-health collectors each report independently under their
-own bucket), and the *effective* consecutive-failure count driving backoff is the **max across all
-sources** - a persistent failure in any one domain is enough to back the org off, even if the
-others are healthy. Backoff duration grows exponentially (`base_backoff * 2^(failures -
-threshold)`, capped at `max_backoff`) and clears automatically once **every** source's failure
-count drops back under the threshold.
+**How it works:** the organisation, device and network health collectors track failures in separate
+domains. Their own collection is skipped during backoff for that domain or global backoff. The
+clients, alerts and MT sensor alerts collectors skip collection during backoff in any domain. The
+configuration, Insight and MT sensor collectors skip collection during global backoff. Global
+backoff can follow authentication failures or connectivity failures in multiple domains. Backoff
+grows exponentially and expires automatically; a successful collection clears its domain's backoff.
 
 **Fix:** the underlying cause is almost always a real per-org API failure (auth, org-specific 403,
 persistent 5xx from Meraki) - fix that and the org recovers automatically on its next successful
-collection. There is no manual "clear backoff" endpoint by design; if you need to force an
-immediate retry, use `POST /api/collectors/trigger` to trigger a collector run on-demand.
+collection. A manual `POST /api/collectors/trigger` opens the scheduler gates but does not bypass
+organisation backoff. Wait for backoff to expire before triggering a retry.
 
 ## 429 storms (rate limiting)
 

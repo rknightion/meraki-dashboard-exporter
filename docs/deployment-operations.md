@@ -247,8 +247,8 @@ min_over_time(
 ) == 1
 ```
 
-`NothingCollectedError` now means the collector genuinely obtained no usable result, rather than
-one optional endpoint being unavailable. Treat more than five such failures in 15 minutes as a
+`NothingCollectedError` means the collector obtained no usable result or skipped every organisation
+because of backoff. Treat more than five such failures in 15 minutes as a
 warning (the supplied `MerakiCollectorErrorsHigh` rule uses this same `> 5` threshold across each
 collector); page only when the org status is also `0` or `/health` is stale.
 
@@ -259,8 +259,9 @@ alert against the top-level health signals before treating it as critical:
 - `/ready` - startup-only confirmation that the initial required collection completed. It does not
   trip on later failures; use `/health` and the scheduler success timestamps for ongoing health.
 - `meraki_exporter_org_collection_status{org_id="..."}` - per-organisation gauge, `0` when a
-  tracked organisation sub-collection fails or the organisation is in backoff. A failure in another
-  collector does not directly set this gauge.
+  tracked organisation sub-collection fails or organisation collection is skipped because of
+  organisation-domain or global backoff. A failure in another collector does not directly set this
+  gauge.
 
 If `io_m7kni_exporter_collector_errors_total` is climbing but `/ready` is `200` and
 `meraki_exporter_org_collection_status` is `1`, the cycle is completing with **partial** data loss
