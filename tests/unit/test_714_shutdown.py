@@ -38,7 +38,6 @@ async def test_shutdown_drains_dependencies_before_sdk_and_serving_pools() -> No
         stop=AsyncMock(side_effect=lambda: events.append("metrics"))
     )
     exporter.tracing = SimpleNamespace(shutdown=lambda: events.append("tracing"))
-    exporter.otel_logging = SimpleNamespace(shutdown=lambda: events.append("logging"))
     exporter.data_log_emitter = SimpleNamespace(shutdown=lambda: events.append("data-log"))
     resolver = SimpleNamespace(
         close=AsyncMock(side_effect=lambda **_: events.append("dns") or True)
@@ -61,7 +60,6 @@ async def test_shutdown_drains_dependencies_before_sdk_and_serving_pools() -> No
         "expiration",
         "metrics",
         "tracing",
-        "logging",
         "data-log",
         "dns",
         "sdk",

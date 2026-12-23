@@ -764,19 +764,6 @@ class TestTriggerCollectorEndpoint:
 # ---------------------------------------------------------------------------
 
 
-class TestHandleShutdown:
-    """Tests for ExporterApp._handle_shutdown()."""
-
-    def test_handle_shutdown_sets_event(self, exporter: ExporterApp) -> None:
-        """Test that _handle_shutdown sets the shutdown event."""
-        import asyncio
-
-        exporter._shutdown_event = asyncio.Event()
-        assert not exporter._shutdown_event.is_set()
-        exporter._handle_shutdown()
-        assert exporter._shutdown_event.is_set()
-
-
 # ---------------------------------------------------------------------------
 # Tests for GET /clients endpoint
 # ---------------------------------------------------------------------------
@@ -1224,28 +1211,7 @@ class TestGetMetricsStats:
 
 
 class TestSettingsHelpers:
-    """Tests for Settings.get_collector_config and Settings.to_summary."""
-
-    def test_get_collector_config_enabled(self, test_settings: Settings) -> None:
-        """Test get_collector_config returns enabled for active collector."""
-        result = test_settings.get_collector_config("device")
-        assert result["enabled"] is True
-        assert "timeout" in result
-
-    def test_get_collector_config_disabled(self, test_settings: Settings) -> None:
-        """Test get_collector_config returns disabled for unknown collector."""
-        result = test_settings.get_collector_config("nonexistent_collector")
-        assert result["enabled"] is False
-
-    def test_to_summary(self, test_settings: Settings) -> None:
-        """Test to_summary returns a dict without sensitive data."""
-        result = test_settings.to_summary()
-        assert "meraki" in result
-        assert "org_id" in result["meraki"]
-        assert "api_base_url" in result["meraki"]
-        assert "api_key" not in result["meraki"]
-        assert "logging" in result
-        assert "collectors" in result
+    """Tests for Settings region and derived-value helpers."""
 
     def test_china_region_timeout_adjustment(self) -> None:
         """Test that the canonical China region URL triggers timeout adjustment (#518)."""
@@ -1258,17 +1224,6 @@ class TestSettingsHelpers:
         )
         # With the canonical China host (api.meraki.cn) and default timeout < 45, bump to 45
         assert settings.api.timeout >= 45
-
-
-class TestMerakiAPIConfig:
-    """Tests for MerakiAPIConfig to cover the base_url property."""
-
-    def test_base_url_property(self) -> None:
-        """Test that base_url returns the default regional URL."""
-        from meraki_dashboard_exporter.core.constants.config_constants import MerakiAPIConfig
-
-        config = MerakiAPIConfig()
-        assert config.base_url == "https://api.meraki.com/api/v1"
 
 
 class TestGetVersionFallback:

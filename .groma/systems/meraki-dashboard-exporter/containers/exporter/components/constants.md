@@ -22,4 +22,4 @@ groma:
 description: Metric-name enums and device, sensor and API constants
 ---
 
-Domain constants re-exported from `core/constants/__init__.py`. `metrics_constants.py` holds the metric-name enums: `meraki_*` for Meraki data and `meraki_exporter_*` for the exporter's own instrumentation. Metric names come from these enums, never string literals. `config_constants.py` is legacy and only backs the regional base-URL allowlist.
+Domain constants re-exported from `core/constants/__init__.py`. `metrics_constants.py` holds the metric-name enums: `meraki_*` for Meraki data and `meraki_exporter_*` for the exporter's own instrumentation. Metric names come from these enums, never string literals. `config_constants.py` holds the regional base URLs behind the allowlist.

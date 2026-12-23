@@ -12,8 +12,6 @@ groma:
       file: src/meraki_dashboard_exporter/core/logging_helpers.py
     - scanner: python
       file: src/meraki_dashboard_exporter/core/logging_decorators.py
-    - scanner: python
-      file: src/meraki_dashboard_exporter/core/otel_logging.py
   technology: Python, structlog
 description: Structured logging, logging decorators and trace-context injection
 ---

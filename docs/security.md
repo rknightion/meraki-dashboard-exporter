@@ -20,7 +20,7 @@ Please report security vulnerabilities to the maintainers via GitHub Security Ad
 Our Docker images include the following security features:
 
 1. **Non-root User**: Containers run as a non-root user (UID 1000) by default
-2. **Minimal Base Image**: Using Python slim-bookworm base image (~40MB)
+2. **Base image**: The runtime uses Python on Alpine Linux.
 3. **Read-only Filesystem**: The provided `docker-compose.yml` sets `read_only: true` and mounts `/tmp` as tmpfs
 4. **No New Privileges**: Containers cannot gain new privileges (compose defaults)
 5. **Health Checks**: Built-in health check endpoints

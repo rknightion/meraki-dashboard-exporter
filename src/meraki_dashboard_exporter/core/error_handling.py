@@ -97,18 +97,6 @@ class TaskExpiredBeforeStartError(CollectorError):
         )
 
 
-class APINotAvailableError(CollectorError):
-    """Raised when an API endpoint is not available (404)."""
-
-    def __init__(self, endpoint: str, context: dict[str, Any] | None = None) -> None:
-        """Initialize API not available error."""
-        super().__init__(
-            f"API endpoint '{endpoint}' not available",
-            ErrorCategory.API_NOT_AVAILABLE,
-            context,
-        )
-
-
 class DataValidationError(CollectorError):
     """Raised when API response data doesn't match expected format."""
 
@@ -818,58 +806,3 @@ def _is_rate_limit_error(error: Exception) -> bool:
         return True
     error_str = str(error).lower()
     return any(pattern in error_str for pattern in RATE_LIMIT_PATTERNS)
-
-
-async def with_semaphore_limit[T](
-    semaphore: asyncio.Semaphore,
-    coro: Coroutine[Any, Any, T],
-) -> T:
-    """Execute a coroutine with semaphore concurrency limit.
-
-    Parameters
-    ----------
-    semaphore : asyncio.Semaphore
-        Semaphore to limit concurrency.
-    coro : Coroutine
-        Coroutine to execute.
-
-    Returns
-    -------
-    T
-        Result of the coroutine.
-
-    """
-    async with semaphore:
-        logger.debug(
-            "Executing task with semaphore limit",
-            current_count=semaphore._value,
-        )
-        return await coro
-
-
-def batch_with_concurrency_limit[T](
-    tasks: list[Coroutine[Any, Any, T]],
-    max_concurrent: int = 5,
-) -> list[Coroutine[Any, Any, T]]:
-    """Wrap tasks with semaphore for concurrency limiting.
-
-    Parameters
-    ----------
-    tasks : list[Coroutine]
-        List of coroutines to execute.
-    max_concurrent : int
-        Maximum number of concurrent tasks.
-
-    Returns
-    -------
-    list[Coroutine]
-        Tasks wrapped with semaphore.
-
-    """
-    logger.debug(
-        "Creating batch with concurrency limit",
-        task_count=len(tasks),
-        max_concurrent=max_concurrent,
-    )
-    semaphore = asyncio.Semaphore(max_concurrent)
-    return [with_semaphore_limit(semaphore, task) for task in tasks]
