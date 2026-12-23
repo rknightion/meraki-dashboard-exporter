@@ -1285,6 +1285,47 @@ FAILURES = [
 class TestFailures(WirelessBehaviour):
     """A request that failed is counted, publishes nothing and stops nothing else."""
 
+    @pytest.mark.parametrize(("operation", "metric"), FAILURES, ids=[item[0] for item in FAILURES])
+    async def test_failure_is_an_exporter_error(
+        self, collector, dashboard, published, operation: str, metric: str
+    ) -> None:
+        """The metrics page: meraki_exporter_collector_errors_total counts collector errors."""
+        serve(dashboard, device(model="CW9166I"))
+        dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        assert published.series(metric) == {}
+        assert failures(published) == 1
+
+    @pytest.mark.parametrize(
+        "operation", [operation for operation, _ in FAILURES if operation != CLIENTS]
+    )
+    async def test_refused_request_leaves_the_rest(
+        self, collector, dashboard, published, operation: str
+    ) -> None:
+        """A 400 for one operation does not stop the others."""
+        serve(dashboard, device(model="CW9166I"))
+        dashboard.reply(CLIENTS, items(client_row()))
+        dashboard.reply(operation, {"errors": ["Bad request"]}, status=400)
+
+        await collector.collect()
+
+        assert published.value("meraki_mr_clients_connected", serial=AP) == 7
+        assert failures(published) == 1
+
+    @pytest.mark.parametrize("operation", [operation for operation, _ in FAILURES])
+    async def test_unavailable_operation_is_quiet(
+        self, collector, dashboard, published, operation: str
+    ) -> None:
+        """docs/upgrading.md: "An endpoint that answers 402 or 404 adds nothing here"."""
+        serve(dashboard, device(model="CW9166I"))
+        dashboard.reply(operation, {"errors": ["Not found"]}, status=404)
+
+        await collector.collect()
+
+        assert failures(published) == 0
+
     async def test_quiet_organisation_has_no_errors(self, collector, dashboard, published) -> None:
         """Empty answers are valid."""
         serve(dashboard, device(model="CW9166I"))
@@ -1660,6 +1701,22 @@ class TestClientLogs(DataLogs):
             counts.append(len(dashboard.sent(SIGNAL)))
 
         assert counts == [1, 1, 2]
+
+    @pytest.mark.parametrize("operation", [CLIENT_LOSS, NETWORK_CLIENTS, SIGNAL])
+    async def test_failure_is_an_exporter_error(
+        self, collector, dashboard, published, exported, settings, operation: str
+    ) -> None:
+        """A failed request is counted once and leaves the access point series alone."""
+        settings.collectors.collect_ap_signal_quality = False
+        serve(dashboard)
+        dashboard.reply(CLIENTS, items(client_row()))
+        dashboard.reply(NETWORK_CLIENTS, [network_client()])
+        dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        assert published.value("meraki_mr_clients_connected", serial=AP) == 7
+        assert failures(published) == 1
 
 
 class TestClientLogIdentifiers(DataLogs):
