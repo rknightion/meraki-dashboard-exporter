@@ -744,7 +744,7 @@ class TestLicences(OrganizationBehaviour):
         assert by(published, "meraki_org_licenses_expiring", "license_type") == {"All": 3}
         assert dashboard.sent(LICENCE_LIST) == []
 
-    @pytest.mark.parametrize("status", [400, 404])
+    @pytest.mark.parametrize("status", [400, 402, 404])
     async def test_an_organisation_without_this_licensing_is_quiet(
         self, status, collector, dashboard, published
     ) -> None:
@@ -1139,6 +1139,20 @@ class TestFailures(OrganizationBehaviour):
 
         assert before
         assert published.series(FAMILIES[operation]) == before
+
+    @pytest.mark.parametrize("operation", FAMILIES)
+    @pytest.mark.parametrize("status", [402, 404])
+    async def test_an_unavailable_operation_is_quiet(
+        self, operation, status, collector, dashboard, published
+    ) -> None:
+        """docs/upgrading.md: an endpoint that answers 402 or 404 adds nothing here."""
+        dashboard.reply(operation, {"errors": ["Not available"]}, status=status)
+
+        await collector.collect()
+
+        assert published.series(FAMILIES[operation]) == {}
+        assert published.series(ERRORS) == {}
+        assert published.value(COLLECTION, org_id="1") == 1
 
     async def test_an_organisation_that_keeps_failing_is_left_alone(
         self, collector, settings, dashboard, published
