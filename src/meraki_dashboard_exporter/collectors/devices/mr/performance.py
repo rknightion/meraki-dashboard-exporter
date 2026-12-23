@@ -25,6 +25,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -59,7 +60,7 @@ class _PowerModeRow(BaseModel):
     events: list[_PowerModeEvent] = Field(default_factory=list)
 
 
-class MRPerformanceCollector:
+class MRPerformanceCollector(MRSubCollector):
     """Collector for MR wireless performance metrics."""
 
     def __init__(self, parent: DeviceCollector) -> None:
@@ -71,9 +72,7 @@ class MRPerformanceCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         # Cache for packet metric values (for retention logic)
         self._packet_value_cache: dict[str, float] = {}
         # Keys written during the current packet-loss run; used to prune the cache

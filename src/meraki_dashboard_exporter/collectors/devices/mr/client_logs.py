@@ -46,6 +46,7 @@ from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.otel_data_logs import DataLogEvent
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ....core.otel_data_logs import DataLogEmitter
@@ -137,7 +138,7 @@ class _SignalQualityRow(BaseModel):
     rssi: float | None = None
 
 
-class MRClientLogsCollector:
+class MRClientLogsCollector(MRSubCollector):
     """Emits per-client wireless data-log records (packet loss + signal quality).
 
     Creates NO Prometheus metrics. All output goes through
@@ -156,9 +157,7 @@ class MRClientLogsCollector:
             ``settings`` and ``inventory``).
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self.api_facade: MerakiApiFacade = facade_for(self)
         # Per-network time of the last signal-quality enumeration (#981). Settings are
         # read at use, not here: the parent may be a bare mock in tests.
