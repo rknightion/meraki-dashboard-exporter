@@ -319,6 +319,47 @@ class TestEthernet(WirelessBehaviour):
         assert published.series(AC) == {labels(): 1}
         assert published.series(POE) == {labels(): 0}
 
+    @pytest.mark.parametrize(
+        ("enabled", "speed"), [(True, 2000), (False, 0)], ids=["aggregated", "recorded"]
+    )
+    async def test_aggregation(
+        self, collector, dashboard, published, enabled: bool, speed: int
+    ) -> None:
+        """The operation page: aggregation is a field of the access point, not of a port."""
+        serve(dashboard)
+        dashboard.reply(ETHERNET, [ethernet_row(aggregation={"enabled": enabled, "speed": speed})])
+
+        await collector.collect()
+
+        assert published.series(AGGREGATION) == {labels(): enabled}
+        assert published.series(AGGREGATION_SPEED) == {labels(): speed}
+
+    async def test_catalyst_nulls_are_not_readings(self, collector, dashboard, published) -> None:
+        """The page: duplex, speed and aggregation "will return null on Catalyst devices"."""
+        serve(dashboard, device(model="CW9166I"), device(AP2))
+        dashboard.reply(
+            ETHERNET,
+            [
+                ethernet_row(
+                    ports=[
+                        {
+                            "name": "Ethernet 0",
+                            "poe": {"standard": None},
+                            "linkNegotiation": {"duplex": None, "speed": None},
+                        }
+                    ],
+                    aggregation={"enabled": None, "speed": None},
+                ),
+                ethernet_row(AP2),
+            ],
+        )
+
+        await collector.collect()
+
+        assert published.value(POE, serial=AP) == 1
+        for metric in (AGGREGATION, AGGREGATION_SPEED, STANDARD, DUPLEX, SPEED):
+            assert serials(published, metric) == {AP2}, metric
+
     async def test_two_ports(self, collector, dashboard, published) -> None:
         """Each port keeps its own speed."""
         serve(dashboard)
