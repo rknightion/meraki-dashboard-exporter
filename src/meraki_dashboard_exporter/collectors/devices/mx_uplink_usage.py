@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ...core.api_facade import facade_for
 from ...core.constants.metrics_constants import MXMetricName
 from ...core.domain_models import ApplianceUplinkUsage
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -97,17 +97,11 @@ class MXUplinkUsageCollector(SubCollectorMixin):
         if not self.parent._should_run_group(EndpointGroupName.MX_UPLINK_USAGE):
             return
 
-        resp = await facade_for(self).call(
-            "getOrganizationApplianceUplinksUsageByNetwork",
+        rows = await facade_for(self).call(
             self.api.appliance.getOrganizationApplianceUplinksUsageByNetwork,
             org_id,
             timespan=300,
-        )
-
-        rows = validate_response_format(
-            resp,
-            expected_type=list,
-            operation="getOrganizationApplianceUplinksUsageByNetwork",
+            expect=list,
         )
 
         if not rows:

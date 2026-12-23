@@ -22,7 +22,7 @@ from ...core.domain_models import (
     ApplianceStaticRoute,
     ApplianceVlan,
 )
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.fanout_cursor import PacedKeys
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -116,15 +116,10 @@ class MXFirewallCollector(SubCollectorMixin):
         self._appliance_settings.done(network_id)
 
         try:
-            response = await facade_for(self).call(
-                "getNetworkApplianceSettings",
+            data = await facade_for(self).call(
                 self.api.appliance.getNetworkApplianceSettings,
                 network_id,
-            )
-            data = validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getNetworkApplianceSettings",
+                expect=dict,
             )
             mode = ApplianceSettings.model_validate(data).deploymentMode
         except Exception as e:
@@ -349,18 +344,10 @@ class MXFirewallCollector(SubCollectorMixin):
         ttl_seconds: float | None,
     ) -> ErrorCategory | None:
         """Collect the L3 rule count and default policy of a network."""
-        # L3 rules. Wrap in validate_response_format so an SDK exhausted-retry
-        # error shape (a dict with an "errors" key) raises instead of silently
-        # yielding empty rules and emitting a false-zero rule count (F-034).
-        l3_response = await facade_for(self).call(
-            "getNetworkApplianceFirewallL3FirewallRules",
+        l3_data = await facade_for(self).call(
             self.api.appliance.getNetworkApplianceFirewallL3FirewallRules,
             network_id,
-        )
-        l3_data = validate_response_format(
-            l3_response,
-            expected_type=dict,
-            operation="getNetworkApplianceFirewallL3FirewallRules",
+            expect=dict,
         )
         l3_rules = ApplianceFirewallRules.model_validate(l3_data).rules
 
@@ -398,16 +385,10 @@ class MXFirewallCollector(SubCollectorMixin):
         ttl_seconds: float | None,
     ) -> ErrorCategory | None:
         """Collect the L7 rule count of a network."""
-        # L7 rules (same error-shape normalization as L3)
-        l7_response = await facade_for(self).call(
-            "getNetworkApplianceFirewallL7FirewallRules",
+        l7_data = await facade_for(self).call(
             self.api.appliance.getNetworkApplianceFirewallL7FirewallRules,
             network_id,
-        )
-        l7_data = validate_response_format(
-            l7_response,
-            expected_type=dict,
-            operation="getNetworkApplianceFirewallL7FirewallRules",
+            expect=dict,
         )
         l7_rules = ApplianceFirewallRules.model_validate(l7_data).rules
 
@@ -495,15 +476,10 @@ class MXFirewallCollector(SubCollectorMixin):
         # Content filtering. The 400/404 handler mirrors the malware and intrusion
         # handlers below; whether this endpoint ever refuses is unconfirmed.
         try:
-            cf_response = await facade_for(self).call(
-                "getNetworkApplianceContentFiltering",
+            cf_data = await facade_for(self).call(
                 self.api.appliance.getNetworkApplianceContentFiltering,
                 network_id,
-            )
-            cf_data = validate_response_format(
-                cf_response,
-                expected_type=dict,
-                operation="getNetworkApplianceContentFiltering",
+                expect=dict,
             )
             content_filtering = ApplianceContentFiltering.model_validate(cf_data)
             self.parent._set_metric(
@@ -552,15 +528,10 @@ class MXFirewallCollector(SubCollectorMixin):
         """Collect the IDS/IPS mode and ruleset of a network."""
         # IDS/IPS (intrusion) -- 400/404 without an Advanced Security license.
         try:
-            intrusion_response = await facade_for(self).call(
-                "getNetworkApplianceSecurityIntrusion",
+            intrusion_data = await facade_for(self).call(
                 self.api.appliance.getNetworkApplianceSecurityIntrusion,
                 network_id,
-            )
-            intrusion_data = validate_response_format(
-                intrusion_response,
-                expected_type=dict,
-                operation="getNetworkApplianceSecurityIntrusion",
+                expect=dict,
             )
             intrusion = ApplianceSecurityIntrusionSettings.model_validate(intrusion_data)
             if intrusion.mode:
@@ -598,15 +569,10 @@ class MXFirewallCollector(SubCollectorMixin):
     ) -> ErrorCategory | None:
         """Collect Advanced Malware Protection settings; 400/404 without an Advanced Security license."""
         try:
-            malware_response = await facade_for(self).call(
-                "getNetworkApplianceSecurityMalware",
+            malware_data = await facade_for(self).call(
                 self.api.appliance.getNetworkApplianceSecurityMalware,
                 network_id,
-            )
-            malware_data = validate_response_format(
-                malware_response,
-                expected_type=dict,
-                operation="getNetworkApplianceSecurityMalware",
+                expect=dict,
             )
             malware = ApplianceSecurityMalwareSettings.model_validate(malware_data)
             if malware.mode:
@@ -691,15 +657,10 @@ class MXFirewallCollector(SubCollectorMixin):
         ttl_seconds: float | None,
     ) -> ErrorCategory | None:
         """Collect the port forwarding rule count of a network."""
-        pf_response = await facade_for(self).call(
-            "getNetworkApplianceFirewallPortForwardingRules",
+        pf_data = await facade_for(self).call(
             self.api.appliance.getNetworkApplianceFirewallPortForwardingRules,
             network_id,
-        )
-        pf_data = validate_response_format(
-            pf_response,
-            expected_type=dict,
-            operation="getNetworkApplianceFirewallPortForwardingRules",
+            expect=dict,
         )
         port_forwarding = AppliancePortForwardingRules.model_validate(pf_data)
         self.parent._set_metric(
@@ -724,15 +685,10 @@ class MXFirewallCollector(SubCollectorMixin):
         ttl_seconds: float | None,
     ) -> ErrorCategory | None:
         """Collect the 1:1 NAT rule count of a network."""
-        one_to_one_response = await facade_for(self).call(
-            "getNetworkApplianceFirewallOneToOneNatRules",
+        one_to_one_data = await facade_for(self).call(
             self.api.appliance.getNetworkApplianceFirewallOneToOneNatRules,
             network_id,
-        )
-        one_to_one_data = validate_response_format(
-            one_to_one_response,
-            expected_type=dict,
-            operation="getNetworkApplianceFirewallOneToOneNatRules",
+            expect=dict,
         )
         one_to_one = ApplianceOneToOneNatRules.model_validate(one_to_one_data)
         self.parent._set_metric(
@@ -757,15 +713,10 @@ class MXFirewallCollector(SubCollectorMixin):
         ttl_seconds: float | None,
     ) -> ErrorCategory | None:
         """Collect the 1:many NAT rule count of a network."""
-        one_to_many_response = await facade_for(self).call(
-            "getNetworkApplianceFirewallOneToManyNatRules",
+        one_to_many_data = await facade_for(self).call(
             self.api.appliance.getNetworkApplianceFirewallOneToManyNatRules,
             network_id,
-        )
-        one_to_many_data = validate_response_format(
-            one_to_many_response,
-            expected_type=dict,
-            operation="getNetworkApplianceFirewallOneToManyNatRules",
+            expect=dict,
         )
         one_to_many = ApplianceOneToManyNatRules.model_validate(one_to_many_data)
         self.parent._set_metric(
@@ -841,15 +792,10 @@ class MXFirewallCollector(SubCollectorMixin):
     ) -> ErrorCategory | None:
         """Collect the VLAN count of a network."""
         try:
-            vlans_response = await facade_for(self).call(
-                "getNetworkApplianceVlans",
+            vlans_data = await facade_for(self).call(
                 self.api.appliance.getNetworkApplianceVlans,
                 network_id,
-            )
-            vlans_data = validate_response_format(
-                vlans_response,
-                expected_type=list,
-                operation="getNetworkApplianceVlans",
+                expect=list,
             )
             vlans = [ApplianceVlan.model_validate(v) for v in vlans_data]
             self.parent._set_metric(
@@ -885,10 +831,10 @@ class MXFirewallCollector(SubCollectorMixin):
     ) -> ErrorCategory | None:
         """Collect the static route counts of a network."""
         try:
-            routes_response = await facade_for(self).call(
-                "getNetworkApplianceStaticRoutes",
+            routes_data = await facade_for(self).call(
                 self.api.appliance.getNetworkApplianceStaticRoutes,
                 network_id,
+                expect=list,
             )
         except APIError as e:
             if e.status in {400, 404}:
@@ -900,11 +846,6 @@ class MXFirewallCollector(SubCollectorMixin):
                 )
                 return None
             raise
-        routes_data = validate_response_format(
-            routes_response,
-            expected_type=list,
-            operation="getNetworkApplianceStaticRoutes",
-        )
         routes = [ApplianceStaticRoute.model_validate(r) for r in routes_data]
         self.parent._set_metric(
             self._static_routes_total,
@@ -985,18 +926,12 @@ class MXFirewallCollector(SubCollectorMixin):
         timespan = int(self.parent._group_interval(EndpointGroupName.MX_SECURITY_EVENTS))
 
         events_response = await facade_for(self).call(
-            "getOrganizationApplianceSecurityEvents",
             self.api.appliance.getOrganizationApplianceSecurityEvents,
             org_id,
             total_pages="all",
             timespan=timespan,
             perPage=1000,
-        )
-
-        events_response = validate_response_format(
-            events_response,
-            expected_type=list,
-            operation="getOrganizationApplianceSecurityEvents",
+            expect=list,
         )
 
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)

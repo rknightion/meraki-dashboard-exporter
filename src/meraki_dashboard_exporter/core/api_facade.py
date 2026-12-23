@@ -120,6 +120,7 @@ class MerakiApiFacade:
         /,
         *args: Any,
         expect: type[list] | type[dict] | None = None,
+        allow_none: bool = False,
         unwrap_items: bool = True,
         org_id: str | None = None,
         on_success: Callable[[], None] | None = None,
@@ -128,6 +129,7 @@ class MerakiApiFacade:
         """Execute, pace, meter, retry, deadline-bound, and validate one SDK call.
 
         Pass a bound synchronous method and ``expect=list`` or ``expect=dict``.
+        Set ``allow_none=True`` for endpoints where no content is a valid answer.
         Set ``unwrap_items=False`` to retain metadata in a dict envelope.
         ``on_success`` observes authenticated transport after generic error
         handling but before the caller's schema check.
@@ -172,7 +174,7 @@ class MerakiApiFacade:
 
         if on_success is not None:
             on_success()
-        if expect is None:
+        if expect is None or (allow_none and result is None):
             return result
         return validate_response_format(result, expect, operation, unwrap_items=unwrap_items)
 
