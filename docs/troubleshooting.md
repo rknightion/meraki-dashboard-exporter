@@ -200,6 +200,15 @@ labels by construction (org/network/device/SSID/port/band) - a family blowing th
 usually means either an unexpectedly large fleet or a mis-set `NetworkFilter` pulling in far more
 networks/devices than intended (see the NetworkFilter section above).
 
+## Cardinality report returns 503
+
+**Symptom:** a cardinality page or JSON endpoint returns `503` with `Registry work is temporarily
+saturated` and `Retry-After: 1`.
+
+**Cause:** both registry workers are busy, for example serving metrics or another cardinality
+report. **Fix:** retry after one second and reduce concurrent scrapes or report requests if the
+response persists.
+
 ## Webhook secret misconfiguration
 
 **Symptom:** either the exporter refuses to start with a webhook-related error, or `POST
