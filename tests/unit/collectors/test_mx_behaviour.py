@@ -863,6 +863,19 @@ class TestHighAvailability(MXBehaviour):
         assert published.value(HA_ENABLED) == 0
         assert published.value(HA_MODE, mode="disabled") == 1
 
+    async def test_unreported_state(self, collector, dashboard, published) -> None:
+        """A row without the enabled flag or the mode does not say that HA is off."""
+        serve(dashboard)
+        row = redundancy()
+        del row["enabled"], row["mode"]
+        dashboard.reply(HA_OP, [row])
+
+        await collector.collect()
+
+        assert published.series(HA_ENABLED) == {}
+        assert published.series(HA_MODE) == {}
+        assert published.value(HA_ROLE, serial=APPLIANCE) == 1
+
     async def test_designation_without_a_priority(self, collector, dashboard, published) -> None:
         """An unranked appliance has no role."""
         serve(dashboard)
@@ -935,6 +948,18 @@ class TestVpnStatus(MXBehaviour):
 
         assert published.value(VPN_PEERS, **NETWORK) == 0
         assert published.series(VPN_PEER_STATUS) == {}
+
+    async def test_unreported_reachability(self, collector, dashboard, published) -> None:
+        """No reachability is not unreachable."""
+        serve(dashboard)
+        unknown = peer("N_8")
+        del unknown["reachability"]
+        dashboard.reply(VPN_STATUS_OP, [vpn_status([peer(), unknown], [])])
+
+        await collector.collect()
+
+        assert published.value(VPN_PEER_STATUS, peer_network_id="N_8") is None
+        assert published.value(VPN_PEER_STATUS, peer_network_id="N_9") == 1
 
     async def test_all_pages(self, collector, dashboard, published) -> None:
         """Both VPN operations page."""
@@ -1119,6 +1144,16 @@ class TestSecurityConfig(MXBehaviour):
         assert published.value(AMP) == 0
         assert published.value(AMP_URLS) == 0
         assert published.value(AMP_FILES) == 0
+
+    async def test_unreported_malware_mode(self, collector, dashboard, published) -> None:
+        """A missing mode does not say that the protection is off."""
+        serve(dashboard)
+        dashboard.reply(AMP_OP, {"allowedUrls": [], "allowedFiles": []})
+
+        await collector.collect()
+
+        assert published.series(AMP) == {}
+        assert published.value(AMP_URLS) == 0
 
     @pytest.mark.parametrize("mode", ["detection", "disabled", "prevention"])
     async def test_intrusion_mode(self, collector, dashboard, published, mode: str) -> None:
