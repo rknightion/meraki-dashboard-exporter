@@ -1098,6 +1098,36 @@ class TestNetworkFilter(OrganizationBehaviour):
         assert set(by(published, "meraki_org_firmware_upgrades", "product_type")) == {"switch"}
         assert by(published, "meraki_org_firmware_upgrades_pending", "product_type") == {}
 
+    async def test_clients_of_an_excluded_network_are_dropped(
+        self, collector, dashboard, published
+    ) -> None:
+        """Each client row names its network."""
+        dashboard.reply(NETWORKS, [network(), network("N_2", "Dropped")])
+        dashboard.reply(TOP_CLIENTS, [top("kept"), top("dropped", place="N_2")])
+
+        await collector.collect()
+
+        assert set(by(published, "meraki_org_top_client_usage_total_bytes", "client_id")) == {
+            "kept"
+        }
+
+    async def test_deliveries_for_an_excluded_network_are_dropped(
+        self, collector, dashboard, published
+    ) -> None:
+        """A delivery that names no network belongs to the organisation and counts."""
+        dashboard.reply(NETWORKS, [network(), network("N_2", "Dropped")])
+        dashboard.reply(
+            WEBHOOKS,
+            [delivery(200), delivery(500, "N_2"), {**delivery(404), "networkId": None}],
+        )
+
+        await collector.collect()
+
+        assert by(published, "meraki_org_webhook_deliveries_count", "status_code") == {
+            "200": 1,
+            "404": 1,
+        }
+
 
 FAILURES = [
     pytest.param(403, REFUSED, id="403"),
