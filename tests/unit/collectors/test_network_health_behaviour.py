@@ -998,6 +998,17 @@ class TestFailures(NetworkHealthBehaviour):
 
         assert published.series(BLUETOOTH_COUNT) == {only("N_2"): 1}
 
+    async def test_failing_to_list_organisations_fails_the_cycle(
+        self, collector, dashboard, published
+    ) -> None:
+        """Nothing can be collected without them."""
+        dashboard.reply("getOrganizations", SDK_ERROR)
+
+        with pytest.raises(Exception, match="Internal error"):
+            await collector.collect()
+
+        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+
     async def test_failing_to_list_networks_fails_the_cycle(
         self, collector, dashboard, published
     ) -> None:
