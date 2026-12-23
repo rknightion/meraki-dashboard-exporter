@@ -9,6 +9,7 @@ from ...core.api_facade import facade_for
 from ...core.async_utils import ManagedTaskGroup
 from ...core.constants import MSMetricName
 from ...core.constants.api_constants import MERAKI_KB_BYTES
+from ...core.domain_models import STPConfiguration
 from ...core.error_handling import (
     ErrorCategory,
     categorize_error,
@@ -24,8 +25,6 @@ from ...core.otel_tracing import trace_method
 from ...core.scheduler import EndpointGroupName
 from .base import BaseDeviceCollector
 
-if TYPE_CHECKING:
-    pass
 
 logger = get_logger(__name__)
 
@@ -93,6 +92,7 @@ class MSCollector(BaseDeviceCollector):
         # gate collect_stp_priorities to the SLOW cadence even though it is
         # invoked from the MEDIUM-tier DeviceCollector cycle (see F-037).
         self._last_stp_collection: float = 0.0
+        self._logged_stp_profiles = False
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -1531,6 +1531,30 @@ class MSCollector(BaseDeviceCollector):
         """Record that STP priorities were just collected for this org."""
         self._last_stp_collection = time.time()
 
+    def _member_priorities(self, network_id: str, config: STPConfiguration) -> dict[str, int]:
+        """Return the STP priority of every switch an answer's entries resolve to.
+
+        A stack entry applies to the members the stack collector last read; an entry
+        that names the switch itself wins. No request the exporter makes names the
+        switches of a switch profile, so those entries are left out.
+        """
+        stacks = self.parent.ms_stack_collector.stack_serials.get(network_id, {})
+        priorities: dict[str, int] = {}
+        for entry in config.stpBridgePriority:
+            for stack_id in entry.get("stacks") or []:
+                for serial in stacks.get(stack_id, []):
+                    if serial:
+                        priorities[serial] = entry.get("stpPriority", 32768)
+            if entry.get("switchProfiles") and not self._logged_stp_profiles:
+                self._logged_stp_profiles = True
+                logger.debug(
+                    "STP priority set on a switch profile is not published: "
+                    "its switches are not known",
+                    network_id=network_id,
+                )
+        priorities.update(config.switch_priorities)
+        return priorities
+
     @with_error_handling(
         operation="Collect STP priorities",
         continue_on_error=True,
@@ -1556,8 +1580,6 @@ class MSCollector(BaseDeviceCollector):
             Device lookup table. If not provided, defaults to empty dict.
 
         """
-        from ...core.domain_models import STPConfiguration
-
         # #292/#293/#295 (Phase 4, #618): DHCP-security posture (rogue DHCP +
         # DAI coverage) and link-aggregation membership ride this already
         # per-org-invoked call site instead of adding new device.py
@@ -1622,7 +1644,7 @@ class MSCollector(BaseDeviceCollector):
                     stp_config = STPConfiguration.model_validate(stp_data)
 
                     # Set metrics for each switch in the network
-                    switch_priorities = stp_config.switch_priorities
+                    switch_priorities = self._member_priorities(network_id, stp_config)
                     network_name = network.get("name", network_id)
 
                     for switch_serial, priority in switch_priorities.items():

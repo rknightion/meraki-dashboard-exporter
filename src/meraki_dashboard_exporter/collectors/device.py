@@ -1343,19 +1343,19 @@ class DeviceCollector(MetricCollector):
 
         """
         try:
-            # Collect STP metrics
-            try:
-                await self.ms_collector.collect_stp_priorities(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect STP priorities")
-                self._track_error(categorize_error(exc))
-
-            # Collect switch stack metrics
+            # Collect switch stack metrics. Before STP, which needs the members.
             try:
                 networks = await self.inventory.get_networks(org_id)
                 await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
             except Exception as exc:
                 logger.exception("Failed to collect switch stack metrics")
+                self._track_error(categorize_error(exc))
+
+            # Collect STP metrics
+            try:
+                await self.ms_collector.collect_stp_priorities(org_id, org_name, device_lookup)
+            except Exception as exc:
+                logger.exception("Failed to collect STP priorities")
                 self._track_error(categorize_error(exc))
 
             # Collect power-supply module status (org-wide, single call)
