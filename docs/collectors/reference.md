@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Collector Reference
 
 This page summarizes the collectors that ship with the exporter.

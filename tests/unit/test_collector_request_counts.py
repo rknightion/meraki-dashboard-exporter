@@ -1,0 +1,204 @@
+"""One Meraki request adds one to the collector API call counter, under its own operation name.
+
+The requests that reached the fake Dashboard are the expected counts, so an operation counted twice,
+counted without a request, counted under another name or not counted fails here.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from contextlib import suppress
+from typing import Any
+
+import pytest
+
+from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
+from meraki_dashboard_exporter.collectors.clients import ClientsCollector
+from meraki_dashboard_exporter.collectors.config import ConfigCollector
+from meraki_dashboard_exporter.collectors.device import DeviceCollector
+from meraki_dashboard_exporter.collectors.insight import InsightCollector
+from meraki_dashboard_exporter.collectors.mt_alerts import MTSensorAlertsCollector
+from meraki_dashboard_exporter.collectors.mt_sensor import MTSensorCollector
+from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCollector
+from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
+from meraki_dashboard_exporter.core.collector import MetricCollector
+from meraki_dashboard_exporter.core.error_handling import CollectorError
+from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
+
+CALLS = "meraki_exporter_collector_api_calls_total"
+
+# One device of each family: model and product type.
+FLEET = [
+    ("MS120-8LP", "switch"),
+    ("MR56", "wireless"),
+    ("MX68", "appliance"),
+    ("MV12", "camera"),
+    ("MT10", "sensor"),
+    ("MG21", "cellularGateway"),
+]
+
+# Each collector, with operations it must have requested for its row to prove anything.
+TABLE: list[tuple[type[MetricCollector], set[str]]] = [
+    (
+        OrganizationCollector,
+        {
+            "getOrganizationSummaryTopClientsByUsage",
+            "getOrganizationSummaryTopSsidsByUsage",
+            "getOrganizationSummaryTopClientsManufacturersByUsage",
+            "getOrganizationFirmwareUpgradesByDevice",
+            "getOrganizationEarlyAccessFeaturesOptIns",
+            "getOrganizationWebhooksLogs",
+            "getOrganizationConfigTemplates",
+            "getOrganizationAdaptivePolicyOverview",
+            "getOrganizationLicensesOverview",
+        },
+    ),
+    (
+        DeviceCollector,
+        {
+            "getOrganizationDevices",
+            "getNetworkApplianceFirewallL3FirewallRules",
+            "getNetworkApplianceFirewallL7FirewallRules",
+            "getNetworkApplianceSecurityIntrusion",
+            "getOrganizationCameraOnboardingStatuses",
+        },
+    ),
+    (
+        ClientsCollector,
+        {
+            "getNetworkClients",
+            "getNetworkClientsApplicationUsage",
+            "getNetworkWirelessSignalQualityHistory",
+        },
+    ),
+    (ConfigCollector, {"getOrganizationSaml", "getOrganizationSamlIdps"}),
+    (AlertsCollector, {"getOrganizationAssuranceAlerts"}),
+    (InsightCollector, {"getOrganizationInsightApplications"}),
+    (NetworkHealthCollector, {"getNetworkWirelessConnectionStats"}),
+    (MTSensorCollector, {"getOrganizationSensorReadingsLatest"}),
+    (MTSensorAlertsCollector, {"getNetworkSensorRelationships"}),
+]
+
+
+def serve(dashboard: FakeDashboard) -> None:
+    """Serve one organisation with one network that holds every device family.
+
+    An operation with no answer here gets a 404, which is still one request.
+    """
+    devices: list[dict[str, Any]] = [
+        {
+            "serial": f"Q2XX-0000-000{index}",
+            "model": model,
+            "productType": product,
+            "networkId": "N_1",
+            "name": model,
+            "mac": f"02:00:00:00:00:0{index}",
+            "tags": [],
+        }
+        for index, (model, product) in enumerate(FLEET)
+    ]
+    dashboard.reply("getOrganizations", [{"id": "1", "name": "Org"}])
+    dashboard.reply(
+        "getOrganizationNetworks",
+        [
+            {
+                "id": "N_1",
+                "name": "Site",
+                "productTypes": sorted(product for _, product in FLEET),
+                "tags": [],
+            }
+        ],
+    )
+    dashboard.reply("getOrganizationDevices", devices)
+    dashboard.reply(
+        "getOrganizationDevicesAvailabilities",
+        [
+            {"serial": item["serial"], "status": "online", "network": {"id": "N_1"}, "tags": []}
+            for item in devices
+        ],
+    )
+    dashboard.reply("getNetworkApplianceFirewallL3FirewallRules", {"rules": []})
+    dashboard.reply("getNetworkApplianceFirewallL7FirewallRules", {"rules": []})
+    for operation in (
+        "getOrganizationSummaryTopClientsByUsage",
+        "getOrganizationSummaryTopSsidsByUsage",
+        "getOrganizationSummaryTopClientsManufacturersByUsage",
+    ):
+        dashboard.reply(operation, [])
+    dashboard.reply("getOrganizationSaml", {"enabled": True})
+    dashboard.reply("getOrganizationSamlIdps", [])
+    dashboard.reply(
+        "getNetworkClients",
+        [
+            {
+                "id": f"k{index}",
+                "mac": f"02:00:00:00:01:0{index}",
+                "firstSeen": "2026-01-01T00:00:00Z",
+                "lastSeen": "2026-01-01T00:00:00Z",
+                "recentDeviceConnection": "Wireless",
+                "status": "Online",
+                "usage": {"sent": 1, "recv": 1, "total": 2},
+            }
+            for index in range(3)
+        ],
+    )
+    dashboard.reply("getNetworkClientsApplicationUsage", [])
+    dashboard.reply("getNetworkWirelessSignalQualityHistory", [])
+
+
+def counted(published: PublishedMetrics) -> dict[tuple[str, str], float]:
+    """Read the counter, keyed by collector and operation."""
+    return {
+        (labels["io_m7kni_exporter_collector_name"], labels["endpoint"]): value
+        for labels, value in ((dict(key), value) for key, value in published.series(CALLS).items())
+    }
+
+
+@pytest.mark.parametrize(
+    ("collector_class", "expected"), TABLE, ids=[row[0].__name__ for row in TABLE]
+)
+class TestRequestCounts(CollectorBehaviourTest):
+    """Every collector, run against the same small organisation."""
+
+    @pytest.fixture(autouse=True)
+    def options(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Turn on the collectors and fetches that are off by default."""
+        monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__ENABLED", "true")
+        monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED", "true")
+        monkeypatch.setenv("MERAKI_EXPORTER_COLLECTORS__COLLECT_INSIGHT", "true")
+
+    @pytest.fixture
+    def collector(  # type: ignore[override]
+        self, collector_class, mock_api, settings, isolated_registry, inventory, rate_limiter
+    ) -> MetricCollector:
+        """Build the collector this row names."""
+        return collector_class(
+            api=mock_api,
+            settings=settings,
+            registry=isolated_registry,
+            inventory=inventory,
+            rate_limiter=rate_limiter,
+        )
+
+    async def test_each_request_is_counted_once(
+        self, collector, dashboard, published, expected: set[str]
+    ) -> None:
+        """The second run reads the inventory from its cache, which must count nothing."""
+        serve(dashboard)
+
+        for _ in range(2):
+            # Some fetches have no answer here, and a run that got nothing raises.
+            with suppress(CollectorError):
+                await collector.collect()
+
+        sent = Counter(request.operation for request in dashboard.requests)
+        assert expected <= set(sent)
+        name = type(collector).__name__
+        requests = {(name, item): count for item, count in sent.items()}
+        calls = counted(published)
+        wrong = [
+            f"{key[1]}: {requests.get(key, 0)} sent, {calls.get(key, 0):g} counted"
+            for key in sorted(requests | calls)
+            if requests.get(key, 0) != calls.get(key, 0)
+        ]
+        assert not wrong, "\n".join(wrong)

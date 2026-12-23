@@ -23,7 +23,7 @@
         },
         {
           "type": "generic",
-          "path": "docs/development/release-process.md",
+          "path": "contributing/release-process.md",
           "glob": false
         }
       ]

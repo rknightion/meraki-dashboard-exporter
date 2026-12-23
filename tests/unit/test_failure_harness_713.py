@@ -1031,4 +1031,4 @@ def test_wiring_mentions_only_manual_dispatch_and_local_commands() -> None:
     )
     assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in workflow
     assert "harness-validate" in Path("justfile").read_text(encoding="utf-8")
-    assert "Failure Harness" in Path("docs.toml").read_text(encoding="utf-8")
+    assert "contributing/failure-harness.md" in Path("CONTRIBUTING.md").read_text(encoding="utf-8")

@@ -1,6 +1,8 @@
 ---
 title: Deployment & Operations
 description: Run Meraki Dashboard Exporter in production with containers or Helm, health checks, upgrades, and operational safeguards.
+kind: guide
+reader: operator
 ---
 
 # Deployment & Operations
@@ -39,7 +41,7 @@ rollout never briefly runs two pods. Optional resources, all off by default: `in
 + the OTLP port), `serviceMonitor.enabled` (Prometheus Operator), and `autoscaling.enabled` (an HPA
 that manages the single pod; `maxReplicas` is capped at 1). Read the `resources:` sizing guidance in
 `values.yaml` before deploying at scale — the 512Mi default is sized for small orgs only. See the
-[Scaling Guide](scaling-guide.md) for the API-budget sizing formula, per-scale resource tiers, and
+[Scaling Guide](scaling-guide.md) for the API-budget sizing formula, resource sizing guidance, and
 shard-by-org / HA recipes.
 
 ### Shutdown behaviour and grace period
@@ -217,10 +219,9 @@ top-level failure signals
 (a raised `_collect_impl()`, `/health` staleness, `meraki_exporter_org_collection_status`) can stay
 green for cycles that are nonetheless degraded.
 
-Every one of those tolerated sub-phase failures increments the same counter used for full
-collector failures — **`io_m7kni_exporter_collector_errors_total`** (labels: `io_m7kni_exporter_collector_name`,
-`error_type`) — so it is the only signal that surfaces this class of degradation. Alert on its
-rate rather than waiting for a full-cycle failure:
+Tracked sub-phase failures increment **`io_m7kni_exporter_collector_errors_total`** (labels:
+`io_m7kni_exporter_collector_name`, `error_type`), the same counter used for full collector
+failures. Alert on its rate rather than waiting for a full-cycle failure:
 
 The bounded coordinator-category values are `api_rate_limit`, `api_auth_error`,
 `api_client_error`, `api_server_error`, `api_not_available`, `connectivity`, `timeout`, `parsing`,
@@ -256,15 +257,16 @@ alert against the top-level health signals before treating it as critical:
 - `up{job="meraki-dashboard-exporter"}` / `/health` - process liveness (unaffected either way).
 - `/ready` - startup-only confirmation that the initial required collection completed. It does not
   trip on later failures; use `/health` and the scheduler success timestamps for ongoing health.
-- `meraki_exporter_org_collection_status{org_id="..."}` - per-organization gauge, `0` only when
-  *every* sub-collection failed for that org this cycle (see `OrganizationCollector`/`OrgHealthTracker`
-  in `core/org_health.py`).
+- `meraki_exporter_org_collection_status{org_id="..."}` - per-organisation gauge, `0` when a
+  tracked organisation sub-collection fails or the organisation is in backoff. A failure in another
+  collector does not directly set this gauge.
 
 If `io_m7kni_exporter_collector_errors_total` is climbing but `/ready` is `200` and
 `meraki_exporter_org_collection_status` is `1`, the cycle is completing with **partial** data loss
 for the affected sub-phase (e.g. one MR/MS/MX sub-collection, one config sub-collection, or one
-org's sensor gateway connections) - worth investigating, but not an outage. If `/health` becomes
-stale or the org status gauge drops to `0`, treat it as the higher-severity failure case instead.
+org's sensor gateway connections) - worth investigating, but not necessarily an outage. An org
+status of `0` can also mean a partial failure in the organisation collector; check its logs to
+identify the failed sub-collection. If `/health` becomes stale, investigate a full-cycle failure.
 
 ## Network Filter
 For large organisations, restrict scraping to a subset of networks via the

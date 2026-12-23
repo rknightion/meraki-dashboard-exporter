@@ -16,6 +16,9 @@
   or a dict with `items` and `meta`). `getNetworkEvents`, iterator-mode sessions and callables
   that are not bound SDK methods (test doubles) keep the single-call path. A collector calling `asyncio.to_thread()` or `run_in_executor()` on an SDK
   method itself bypasses all of that and is forbidden.
+- **The facade counts the call.** `call()` adds one to
+  `meraki_exporter_collector_api_calls_total` under its operation name. A collector never calls
+  `_track_api_call` itself, and `@log_api_call` only logs.
 - Rate limiting is two independent layers, neither hardcoded to 5/s:
   - **429 retries have a single owner.** `_create_api_client()` passes `wait_on_rate_limit=False`,
     so the SDK never sleeps on a 429 inside a worker thread; `MerakiApiFacade.call()` honours a
@@ -43,7 +46,6 @@ Canonical fetcher shape:
 @with_error_handling(operation="Fetch devices", continue_on_error=True)
 @log_api_call("getOrganizationDevices")
 async def _fetch_devices(self, org_id: str) -> list[Device]:
-    self._track_api_call("getOrganizationDevices")
     raw = await facade_for(self).call(
         "getOrganizationDevices",
         self.api.organizations.getOrganizationDevices,

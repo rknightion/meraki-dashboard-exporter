@@ -4,6 +4,8 @@ description: Browse documentation by topic tags
 hide:
   - navigation
   - toc
+kind: reference
+reader: user
 ---
 
 # Documentation Tags

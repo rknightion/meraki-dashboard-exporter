@@ -25,7 +25,7 @@ The Meraki Dashboard Exporter provides comprehensive metrics for monitoring your
 
     ---
 
-    Detailed reference of every metric with descriptions, labels, and examples
+    Detailed reference of every metric with its type, labels, and description
 
 </div>
 
@@ -33,4 +33,4 @@ The Meraki Dashboard Exporter provides comprehensive metrics for monitoring your
 
 1. **Start with the overview** for categories, scheduling, and naming and label conventions.
 2. **Use the complete reference** when you need exact metric names and labels.
-3. **Jump to Integration & Dashboards** for PromQL examples and dashboards.
+3. **See [Integration & Dashboards](../integration-dashboards.md)** for scrape configuration, dashboards and alert rules.

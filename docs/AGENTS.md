@@ -26,10 +26,11 @@ Regenerate with `just gen`; each has its own `just docs-*` recipe for one artefa
 `release-please-config.json` sets `"changelog-path": "docs/changelog.md"` and the action rewrites it
 on every release PR.
 
-`docs/api-call-audit.md` looks generated and is not: it is a hand-maintained point-in-time audit.
-
 ## Page conventions
 
+- Every page has a `kind` and a `reader` in its front matter (`.github/docs-style.md`); CI's
+  `docs-check` job fails without them. A generated page gets them from its generator. Contributor
+  notes live in `contributing/`, not here.
 - **Site nav lives in `docs.toml`'s `[[site.nav]]` entries**, not in any file under `docs/`. A new
   page that is not added there is built but unreachable.
 - `.meta.yml` (`docs/`, `docs/collectors/`, `docs/metrics/`) supplies per-section SEO and social

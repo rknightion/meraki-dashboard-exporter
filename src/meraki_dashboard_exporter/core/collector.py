@@ -10,6 +10,7 @@ from opentelemetry import trace
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info
 from prometheus_client.core import REGISTRY
 
+from ..core.api_facade import run_call_counter
 from ..core.cardinality import CardinalityConfig, normalize_metric_name
 from ..core.constants.metrics_constants import CollectorMetricName
 from ..core.error_handling import ErrorCategory, categorize_error
@@ -201,6 +202,7 @@ class MetricCollector(ABC):
                     ",".join(g.name.value for g in groups),
                 )
 
+            counter_token = run_call_counter.set(self._track_api_call)
             try:
                 self._record_smoothing_metrics()
                 await self._collect_impl()
@@ -248,6 +250,7 @@ class MetricCollector(ABC):
                 raise
 
             finally:
+                run_call_counter.reset(counter_token)
                 # Also reached by a cancellation, which is how a timeout arrives.
                 if self.scheduler is not None:
                     self.scheduler.finish_run([g.name for g in groups], started_at=run_started_at)
@@ -465,7 +468,7 @@ class MetricCollector(ABC):
         return info
 
     def _track_api_call(self, endpoint: str) -> None:
-        """Track an API call for performance metrics.
+        """Count one API call. Only the API facade calls this, so a call is never counted twice.
 
         Parameters
         ----------

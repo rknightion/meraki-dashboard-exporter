@@ -6,6 +6,8 @@ tags:
   - gdpr
   - clients
   - pii
+kind: explanation
+reader: operator
 ---
 
 # Data Privacy

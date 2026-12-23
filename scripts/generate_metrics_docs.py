@@ -535,7 +535,8 @@ def require_metric_definitions(metrics: list[MetricDefinition]) -> None:
 
 def generate_markdown(metrics: list[MetricDefinition]) -> str:
     """Generate concise markdown documentation for metrics."""
-    lines: list[str] = ["# Complete Metrics Catalog", ""]
+    lines: list[str] = ["---", "kind: reference", "reader: user", "---", ""]
+    lines.extend(["# Complete Metrics Catalog", ""])
     lines.append(
         "This page provides a reference of Prometheus metrics exposed by the Meraki Dashboard Exporter."
     )

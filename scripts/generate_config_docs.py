@@ -309,6 +309,7 @@ def generate_configuration_docs() -> str:
     sections = []
 
     # Header
+    sections.extend(["---", "kind: reference", "reader: operator", "---", ""])
     sections.append("# Configuration Reference")
     sections.append("")
     sections.append(

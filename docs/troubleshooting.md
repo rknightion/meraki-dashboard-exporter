@@ -4,6 +4,8 @@ description: Symptom-driven checks and fixes for common Meraki Dashboard Exporte
 tags:
   - troubleshooting
   - operations
+kind: guide
+reader: operator
 ---
 
 # Troubleshooting

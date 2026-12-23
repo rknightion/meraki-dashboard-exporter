@@ -178,9 +178,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mr_clients_connected{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mr_clients_connected{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(network_id) group_left(network_name) topk by (network_id) (1, meraki_network_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{model}} ({{network_id}})",
+                        "legendFormat": "{{model}} ({{network_name}})",
                         "range": true
                       }
                     },
@@ -192,7 +192,7 @@
               "transformations": []
             }
           },
-          "description": "meraki_mr_clients_connected has no serial label; keyed by model+network.",
+          "description": "Clients connected to each access point.",
           "id": 11,
           "links": [],
           "title": "Clients Connected per AP",
@@ -239,9 +239,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_ap_channel_utilization_2_4ghz_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", utilization_type=\"total\"}",
+                        "expr": "meraki_ap_channel_utilization_2_4ghz_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", utilization_type=\"total\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "2.4GHz {{serial}}",
+                        "legendFormat": "2.4GHz {{name}}",
                         "range": true
                       }
                     },
@@ -260,9 +260,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_ap_channel_utilization_5ghz_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", utilization_type=\"total\"}",
+                        "expr": "meraki_ap_channel_utilization_5ghz_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", utilization_type=\"total\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "5GHz {{serial}}",
+                        "legendFormat": "5GHz {{name}}",
                         "range": true
                       }
                     },
@@ -281,9 +281,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_ap_channel_utilization_6ghz_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", utilization_type=\"total\"}",
+                        "expr": "meraki_ap_channel_utilization_6ghz_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", utilization_type=\"total\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "6GHz {{serial}}",
+                        "legendFormat": "6GHz {{name}}",
                         "range": true
                       }
                     },
@@ -342,9 +342,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mr_radio_channel{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", band=~\"2.4|5|6\"}",
+                        "expr": "meraki_mr_radio_channel{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", band=~\"2.4|5|6\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} {{band}}GHz",
+                        "legendFormat": "{{name}} {{band}}GHz",
                         "range": true
                       }
                     },
@@ -403,9 +403,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mr_radio_power_dbm{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", band=~\"2.4|5|6\"}",
+                        "expr": "meraki_mr_radio_power_dbm{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\", band=~\"2.4|5|6\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} {{band}}GHz",
+                        "legendFormat": "{{name}} {{band}}GHz",
                         "range": true
                       }
                     },
@@ -487,6 +487,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No packets reported",
                   "color": {
                     "mode": "palette-classic"
                   },
@@ -771,9 +772,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_ms_power_usage_watts{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_ms_power_usage_watts{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} ({{model}})",
+                        "legendFormat": "{{name}} ({{model}})",
                         "range": true
                       }
                     },
@@ -909,9 +910,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (serial) (meraki_ms_port_client_count{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "sum by (serial) (meraki_ms_port_client_count{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -970,9 +971,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (serial, direction) (meraki_ms_port_traffic_bytes_per_second{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "sum by (serial, direction) (meraki_ms_port_traffic_bytes_per_second{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} {{direction}}",
+                        "legendFormat": "{{name}} {{direction}}",
                         "range": true
                       }
                     },
@@ -1031,9 +1032,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (serial) (meraki_ms_port_error_active{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "sum by (serial) (meraki_ms_port_error_active{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -1092,9 +1093,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (serial) (meraki_ms_port_packets_rate_crcerrors{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "sum by (serial) (meraki_ms_port_packets_rate_crcerrors{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} crc",
+                        "legendFormat": "{{name}} crc",
                         "range": true
                       }
                     },
@@ -1113,9 +1114,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (serial) (meraki_ms_port_packets_rate_collisions{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "sum by (serial) (meraki_ms_port_packets_rate_collisions{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} coll",
+                        "legendFormat": "{{name}} coll",
                         "range": true
                       }
                     },
@@ -1174,9 +1175,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_ms_stp_priority{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_ms_stp_priority{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -1410,9 +1411,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mx_ha_role{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mx_ha_role{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} role",
+                        "legendFormat": "{{name}} role",
                         "range": true
                       }
                     },
@@ -2029,9 +2030,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_temperature_celsius{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_temperature_celsius{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} ({{model}})",
+                        "legendFormat": "{{name}} ({{model}})",
                         "range": true
                       }
                     },
@@ -2090,9 +2091,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_humidity_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_humidity_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -2151,9 +2152,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_battery_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_battery_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -2212,9 +2213,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_door_status{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_door_status{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -2287,9 +2288,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_real_power_watts{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_real_power_watts{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -2348,9 +2349,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_current_amps{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_current_amps{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} A",
+                        "legendFormat": "{{name}} A",
                         "range": true
                       }
                     },
@@ -2369,9 +2370,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_voltage_volts{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_voltage_volts{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} V",
+                        "legendFormat": "{{name}} V",
                         "range": true
                       }
                     },
@@ -2430,9 +2431,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_indoor_air_quality_score{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_indoor_air_quality_score{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -2560,9 +2561,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_co2_ppm{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_co2_ppm{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} CO2",
+                        "legendFormat": "{{name}} CO2",
                         "range": true
                       }
                     },
@@ -2581,9 +2582,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_pm25_ug_m3{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_pm25_ug_m3{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} PM2.5",
+                        "legendFormat": "{{name}} PM2.5",
                         "range": true
                       }
                     },
@@ -2602,9 +2603,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_tvoc_ppb{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_tvoc_ppb{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} TVOC",
+                        "legendFormat": "{{name}} TVOC",
                         "range": true
                       }
                     },
@@ -2663,9 +2664,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mt_gateway_rssi{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mt_gateway_rssi{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -2796,9 +2797,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mv_people_count{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mv_people_count{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} zone {{zone_id}}",
+                        "legendFormat": "{{name}} zone {{zone_id}}",
                         "range": true
                       }
                     },
@@ -2918,9 +2919,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mv_audio_recording_enabled{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}",
+                        "expr": "meraki_mv_audio_recording_enabled{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -3083,9 +3084,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (serial) (meraki_mv_analytics_zones{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "sum by (serial) (meraki_mv_analytics_zones{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}}",
+                        "legendFormat": "{{name}}",
                         "range": true
                       }
                     },
@@ -3269,9 +3270,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "topk(15, meraki_device_memory_usage_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "topk(15, meraki_device_memory_usage_percent{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{serial}} ({{device_type}})",
+                        "legendFormat": "{{name}} ({{device_type}})",
                         "range": true
                       }
                     },

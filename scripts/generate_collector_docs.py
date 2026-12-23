@@ -303,7 +303,8 @@ def require_collector_definitions(collectors: list[dict[str, Any]]) -> None:
 
 def generate_markdown(collectors: list[dict[str, Any]]) -> str:
     """Generate concise markdown documentation for collectors."""
-    lines = ["# Collector Reference", ""]
+    lines = ["---", "kind: reference", "reader: operator", "---", ""]
+    lines.extend(["# Collector Reference", ""])
     lines.append("This page summarizes the collectors that ship with the exporter.")
     lines.append("")
     lines.append(

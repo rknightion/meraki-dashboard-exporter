@@ -6,6 +6,8 @@ tags:
   - migration
   - versioning
   - metrics
+kind: guide
+reader: operator
 ---
 
 # Upgrading
@@ -21,7 +23,7 @@ deprecation window in the [Metric Stability & Deprecation Policy](stability.md).
 ## How to upgrade
 
 The exporter ships as a Docker image and a Helm chart, both published per release (see the
-[Release Process](development/release-process.md)). Upgrading is a matter of moving to the new
+[Release Process](https://github.com/rknightion/meraki-dashboard-exporter/blob/main/contributing/release-process.md)). Upgrading is a matter of moving to the new
 image tag.
 
 1. **Read the [Changelog](changelog.md) first.** Every release's breaking changes, renames, and
@@ -84,6 +86,24 @@ These also behave differently:
   counter, so `MerakiCollectorErrorsHigh` can fire for it.
 - `meraki_exporter_otlp_metrics_last_success_timestamp_seconds` is absent until the first successful
   export. It used to read `0`.
+
+### The collector API call counter counts each call once
+
+`meraki_exporter_collector_api_calls_total` now goes up by one for each Meraki API call, under that
+call's own operation name in `endpoint`.
+
+- Its rate drops for operations that were counted twice, such as
+  `getOrganizationSummaryTopClientsByUsage`, and for per-network appliance calls that were counted
+  when they were not due.
+- Reading devices or licences from the inventory cache no longer counts. A cache miss counts against
+  the collector whose run caused it, so `getOrganizations`, `getOrganizationNetworks` and
+  `getOrganizationDevicesAvailabilities` now appear.
+- Some calls that were left out or counted under another name now have their own series, such as
+  `getOrganizationSamlIdps`.
+
+A paginated or retried call still counts once. `meraki_exporter_api_requests_total` counts every page
+and retry, and has not changed. The supplied dashboards and alerts do not read the collector counter.
+Check your own queries and thresholds.
 
 ## Changes after 3.0.0
 
@@ -490,7 +510,7 @@ per organization, and the [Configuration](config.md) reference for the `org_id` 
 
 Breaking metric and configuration changes are announced in the [Changelog](changelog.md), which
 is generated from Conventional Commits by release-please (see the [Release
-Process](development/release-process.md)).
+Process](https://github.com/rknightion/meraki-dashboard-exporter/blob/main/contributing/release-process.md)).
 
 The configuration refusals that arrived in 2.0.0 are listed under [Changes at 2.0](#changes-at-20)
 on this page; the 2.0.0 changelog entry does not carry them.
