@@ -41,11 +41,7 @@ from ..core.api_facade import facade_for
 from ..core.async_utils import ManagedTaskGroup
 from ..core.collector import MetricCollector
 from ..core.constants import InsightMetricName, ProductType
-from ..core.error_handling import (
-    ErrorCategory,
-    validate_response_format,
-    with_error_handling,
-)
+from ..core.error_handling import ErrorCategory, with_error_handling
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
 from ..core.logging_helpers import LogContext
@@ -686,10 +682,8 @@ class InsightCollector(MetricCollector):
 
         """
         try:
-            response = await facade_for(self).call(
-                "getOrganizationInsightApplications",
-                self.api.insight.getOrganizationInsightApplications,
-                org_id,
+            return await facade_for(self).call(
+                self.api.insight.getOrganizationInsightApplications, org_id, expect=list
             )
         except Exception as e:
             if self._is_license_absent(e):
@@ -699,14 +693,6 @@ class InsightCollector(MetricCollector):
                 )
                 return None
             raise
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationInsightApplications",
-            ),
-        )
 
     @log_api_call("getNetworkInsightApplicationHealthByTime")
     async def _fetch_application_health(
@@ -731,11 +717,11 @@ class InsightCollector(MetricCollector):
 
         """
         try:
-            response = await facade_for(self).call(
-                "getNetworkInsightApplicationHealthByTime",
+            return await facade_for(self).call(
                 self.api.insight.getNetworkInsightApplicationHealthByTime,
                 network_id,
                 application_id,
+                expect=list,
                 timespan=_HEALTH_TIMESPAN_SECONDS,
                 resolution=_HEALTH_RESOLUTION_SECONDS,
             )
@@ -748,14 +734,6 @@ class InsightCollector(MetricCollector):
                 )
                 return None
             raise
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getNetworkInsightApplicationHealthByTime",
-            ),
-        )
 
     @staticmethod
     def _is_license_absent(error: Exception) -> bool:

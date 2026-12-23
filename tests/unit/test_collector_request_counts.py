@@ -89,7 +89,10 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
         },
     ),
     (AlertsCollector, {"getOrganizationAssuranceAlerts", "getNetworkSensorAlertsOverviewByMetric"}),
-    (InsightCollector, {"getOrganizationInsightApplications"}),
+    (
+        InsightCollector,
+        {"getOrganizationInsightApplications", "getNetworkInsightApplicationHealthByTime"},
+    ),
     (NetworkHealthCollector, {"getNetworkWirelessConnectionStats"}),
     (MTSensorCollector, {"getOrganizationSensorReadingsLatest"}),
     (MTSensorAlertsCollector, {"getNetworkSensorRelationships"}),
@@ -151,6 +154,8 @@ def serve(dashboard: FakeDashboard) -> None:
     dashboard.reply("getOrganizationConfigurationChanges", [])
     dashboard.reply("getOrganizationSaml", {"enabled": True})
     dashboard.reply("getOrganizationSamlIdps", [])
+    dashboard.reply("getOrganizationInsightApplications", [{"applicationId": "7", "name": "Mail"}])
+    dashboard.reply("getNetworkInsightApplicationHealthByTime", [])
     dashboard.reply(
         "getNetworkClients",
         [
