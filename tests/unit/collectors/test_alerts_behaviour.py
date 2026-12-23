@@ -7,6 +7,7 @@ docs/metrics/metrics.md, never from the collector.
 
 from __future__ import annotations
 
+import contextlib
 import time
 from typing import Any
 
@@ -443,6 +444,24 @@ class TestFailures(AlertsBehaviour):
         assert {name: published.series(name) for name in ALERT_METRICS} == dict.fromkeys(
             ALERT_METRICS, {}
         )
+
+    @pytest.mark.parametrize(
+        ("operation", "body"),
+        [(ALERTS, ["not an alert"]), (SENSORS, ["not a bucket"])],
+        ids=["assurance", "sensor"],
+    )
+    async def test_an_unreadable_answer_is_counted(
+        self, collector, dashboard, published, operation, body
+    ) -> None:
+        """docs/deployment-operations.md: an error that cannot be classified is unknown."""
+        dashboard.reply(operation, body)
+
+        with contextlib.suppress(NothingCollectedError):
+            await collector.collect()
+
+        found = published.series("io_m7kni_exporter_collector_errors_total")
+        # A run that read nothing at all is counted once more, by its exception name.
+        assert {dict(key)["error_type"] for key in found} - {"NothingCollectedError"} == {"unknown"}
 
     async def test_failing_to_list_organizations_fails_the_cycle(
         self, collector, dashboard, published, failure

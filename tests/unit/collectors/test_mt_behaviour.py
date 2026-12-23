@@ -428,9 +428,8 @@ class TestSensorFailures(SensorBehaviour):
 
         assert published.series(TEMPERATURE) == {}
         assert published.value(RSSI, serial=SENSOR) == -61
-        # Current behaviour, unconfirmed: whether a 404 counts is not asserted.
-        if status != 404:
-            assert errors(published) == 1
+        # docs/upgrading.md: a 404 adds nothing to the error counter.
+        assert errors(published) == (0 if status == 404 else 1)
 
     @pytest.mark.parametrize(("status", "body"), FAILURES, ids=FAILURE_IDS)
     async def test_failed_gateways_leave_the_readings(
@@ -444,9 +443,8 @@ class TestSensorFailures(SensorBehaviour):
 
         assert published.value(TEMPERATURE, serial=SENSOR) == 20
         assert published.series(RSSI) == {}
-        # Current behaviour, unconfirmed: whether a 404 counts is not asserted.
-        if status != 404:
-            assert errors(published) == 1
+        # docs/upgrading.md: a 404 adds nothing to the error counter.
+        assert errors(published) == (0 if status == 404 else 1)
 
     async def test_a_failure_keeps_the_last_values(self, collector, dashboard, published) -> None:
         """A failed request writes neither a zero nor a new value."""
@@ -952,9 +950,8 @@ class TestAlertsFailures(AlertsBehaviour):
         for name in (ALERTING_COUNT, PROFILE_COUNT, RELATED):
             expected = ["N_2"] if name == metric else ["N_1", "N_2"]
             assert sorted(item["network_id"] for item in labels(published, name)) == expected, name
-        # Current behaviour, unconfirmed: whether a 404 counts is not asserted.
-        if status != 404:
-            assert errors(published) == 1
+        # docs/upgrading.md: a 404 adds nothing to the error counter.
+        assert errors(published) == (0 if status == 404 else 1)
 
     async def test_nothing_answered_is_a_failed_run(self, collector, dashboard) -> None:
         """A run that collected nothing must not look like a success (#1401)."""

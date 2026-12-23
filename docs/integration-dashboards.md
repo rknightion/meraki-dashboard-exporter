@@ -53,6 +53,11 @@ Pre-built Grafana dashboards (Grafana **v2 schema**, tabbed) live in the [`grafa
 
 The Prometheus dashboards use a `job` variable to select the scrape job and target native metric names. Their organisation selector lets one dashboard serve every organisation you monitor. Select only scrape jobs to avoid counting duplicate bridge data.
 
+Some panels join measurements to info metrics to show organisation, network, device or client names.
+If the matching info series is absent, the joined measurement does not appear in the panel. Check
+the selected job and filters and that the relevant collector has emitted the info series. The client
+dashboard requires the clients collector to be enabled.
+
 ## Alerting
 Use PromQL rules with metrics such as `meraki_device_up` or `io_m7kni_exporter_collector_errors_total` to trigger alerts.
 

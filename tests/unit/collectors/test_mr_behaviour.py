@@ -125,9 +125,6 @@ def serve(dashboard: FakeDashboard, *devices: dict[str, Any]) -> None:
         ],
     )
     dashboard.reply("getOrganizationDevicesSystemMemoryUsageHistoryByInterval", {"items": []})
-    # The device collector asks for these two in every organisation.
-    dashboard.reply("getOrganizationSwitchPortsOverview", {"counts": {"total": 0}})
-    dashboard.reply("getOrganizationSummarySwitchPowerHistory", [])
     for operation, body in EMPTY.items():
         dashboard.reply(operation, body)
 

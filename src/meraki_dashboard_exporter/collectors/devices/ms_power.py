@@ -113,19 +113,15 @@ class MSPowerCollector(SubCollectorMixin):
         # scheduler stretches from here rather than retrying every heartbeat.
         self.parent._mark_group_ran(EndpointGroupName.MS_POWER)
 
-        if not rows:
-            return
-
         # NB: do NOT clear the gauge's label series here. collect_power_modules runs
         # once per org (concurrently across orgs, sharing one gauge instance), so a
         # global _metrics.clear() would wipe every other org's series mid-cycle. Stale
-        # label series (status transitions) are removed by the metric expiration
-        # manager via parent._set_metric tracking instead.
+        # label series (status transitions) are dropped below, for this org only.
 
         # Resolve allowed network IDs for filter enforcement on org-wide responses.
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
-        emitted = 0
+        emitted: list[dict[str, str]] = []
 
         for row in rows:
             device = DevicePowerModuleStatus.model_validate(row)
@@ -175,12 +171,14 @@ class MSPowerCollector(SubCollectorMixin):
                     MSMetricName.MS_POWER_SUPPLY_STATUS.value,
                     ttl_seconds=power_ttl,
                 )
-                emitted += 1
+                emitted.append(labels)
+
+        self.parent._expire_absent_series(self._ms_power_supply_status, (org_id,), emitted)
 
         logger.debug(
             "Collected MS power module statuses",
             org_id=org_id,
             device_count=len(rows),
-            emitted_count=emitted,
+            emitted_count=len(emitted),
             skipped_count=skipped,
         )
