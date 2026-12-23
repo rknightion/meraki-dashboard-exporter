@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from ...core.api_facade import facade_for
 from ...core.async_utils import ManagedTaskGroup
@@ -24,7 +24,6 @@ from ...core.metrics import LabelName, create_labels
 from ...core.otel_tracing import trace_method
 from ...core.scheduler import EndpointGroupName
 from .base import BaseDeviceCollector
-
 
 logger = get_logger(__name__)
 
