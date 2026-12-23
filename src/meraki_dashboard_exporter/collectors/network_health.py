@@ -702,13 +702,13 @@ class NetworkHealthCollector(MetricCollector):
         group_calls: tuple[
             tuple[EndpointGroupName, Callable[[dict[str, Any]], Awaitable[None]]], ...
         ] = (
-            (EndpointGroupName.NH_CONNECTION_STATS, self._collect_network_connection_stats),
-            (EndpointGroupName.NH_DATA_RATES, self._collect_network_data_rates),
-            (EndpointGroupName.NH_BLUETOOTH, self._collect_network_bluetooth_clients),
-            (EndpointGroupName.NH_FAILED_CONNECTIONS, self._collect_network_ssid_performance),
-            (EndpointGroupName.NH_LATENCY_STATS, self._collect_network_latency_stats),
-            (EndpointGroupName.NH_AIR_MARSHAL, self._collect_network_air_marshal),
-            (EndpointGroupName.NH_MESH, self._collect_network_mesh),
+            (EndpointGroupName.NH_CONNECTION_STATS, self.connection_stats_collector.collect),
+            (EndpointGroupName.NH_DATA_RATES, self.data_rates_collector.collect),
+            (EndpointGroupName.NH_BLUETOOTH, self.bluetooth_collector.collect),
+            (EndpointGroupName.NH_FAILED_CONNECTIONS, self.ssid_performance_collector.collect),
+            (EndpointGroupName.NH_LATENCY_STATS, self.latency_stats_collector.collect),
+            (EndpointGroupName.NH_AIR_MARSHAL, self.air_marshal_collector.collect),
+            (EndpointGroupName.NH_MESH, self.mesh_collector.collect),
         )
 
         network_id = network["id"]
@@ -765,80 +765,3 @@ class NetworkHealthCollector(MetricCollector):
         # inventory cache (the cache accounts for its own real upstream calls);
         # counting it here inflated the exporter's API-budget telemetry on cache hits.
         return await self.inventory.get_networks(org_id)
-
-    async def _collect_network_connection_stats(self, network: dict[str, Any]) -> None:
-        """Collect network-wide wireless connection statistics.
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.connection_stats_collector.collect(network)
-
-    async def _collect_network_data_rates(self, network: dict[str, Any]) -> None:
-        """Collect network-wide wireless data rate metrics.
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.data_rates_collector.collect(network)
-
-    async def _collect_network_bluetooth_clients(self, network: dict[str, Any]) -> None:
-        """Collect Bluetooth clients detected by MR devices in a network.
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.bluetooth_collector.collect(network)
-
-    async def _collect_network_ssid_performance(self, network: dict[str, Any]) -> None:
-        """Collect per-SSID wireless performance metrics for a network.
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.ssid_performance_collector.collect(network)
-
-    async def _collect_network_latency_stats(self, network: dict[str, Any]) -> None:
-        """Collect network-wide wireless latency stats (per-AP + client aggregate).
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.latency_stats_collector.collect(network)
-
-    async def _collect_network_air_marshal(self, network: dict[str, Any]) -> None:
-        """Collect Air Marshal rogue-AP / SSID-spoofing detection counts for a network.
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.air_marshal_collector.collect(network)
-
-    async def _collect_network_mesh(self, network: dict[str, Any]) -> None:
-        """Collect wireless mesh link health for a network's repeater APs (#307).
-
-        Parameters
-        ----------
-        network : dict[str, Any]
-            Network data.
-
-        """
-        await self.mesh_collector.collect(network)
