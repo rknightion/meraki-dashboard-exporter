@@ -15,6 +15,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName
 from ...core.scheduler import EndpointGroupName
+from ..subcollector_mixin import StateSeries
 from .base import BaseDeviceCollector
 from .mx_firewall import MXFirewallCollector
 from .mx_vpn import MXVpnCollector
@@ -51,6 +52,7 @@ class MXCollector(BaseDeviceCollector):
 
         """
         super().__init__(parent)
+        self._states = StateSeries(parent)
         self.vpn_collector = MXVpnCollector(self)
         self.firewall_collector = MXFirewallCollector(self)
 
@@ -166,6 +168,10 @@ class MXCollector(BaseDeviceCollector):
     def _set_metric(self, *args: Any, **kwargs: Any) -> Any:
         """Delegate metric setting to the parent DeviceCollector."""
         return self.parent._set_metric(*args, **kwargs)
+
+    def _expire_metric_series(self, *args: Any, **kwargs: Any) -> None:
+        """Delegate dropping a superseded series to the parent DeviceCollector."""
+        self.parent._expire_metric_series(*args, **kwargs)
 
     # -- scheduler gate delegation (#617) ----------------------------------
     # MXVpnCollector / MXFirewallCollector take *this* MXCollector as their
@@ -508,9 +514,8 @@ class MXCollector(BaseDeviceCollector):
 
         # NB: do NOT clear the gauge's label series here. This runs once per org
         # (concurrently across orgs, sharing one gauge instance), so a global
-        # _metrics.clear() would wipe every other org's series mid-cycle. Stale
-        # label series (status transitions) are removed by the metric expiration
-        # manager via parent._set_metric tracking instead.
+        # _metrics.clear() would wipe every other org's series mid-cycle. A changed
+        # status replaces the uplink's old series through StateSeries instead.
 
         # Resolve allowed network IDs for filter enforcement on org-wide responses.
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
@@ -553,7 +558,7 @@ class MXCollector(BaseDeviceCollector):
                 )
 
                 ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_UPLINK_STATUS)
-                self.parent._set_metric(self._mx_uplink_info, labels, 1, ttl_seconds=ttl_seconds)
+                self._states.set(self._mx_uplink_info, (serial, interface), labels, ttl_seconds)
 
                 signal_data = uplink.get("signalStat")
                 if interface != "cellular" or not isinstance(signal_data, dict):
