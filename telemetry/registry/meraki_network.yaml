@@ -1,0 +1,76 @@
+file_format: definition/2
+
+# Network metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_network_filter_match
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "1 if the network passes the configured network filter, 0 otherwise."
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_network_filter_networks
+    instrument: gauge
+    unit: "{network}"
+    stability: stable
+    brief: "Number of networks discovered before filtering."
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_network_filter_resolved
+    instrument: gauge
+    unit: "{network}"
+    stability: stable
+    brief: "Number of networks included by the configured network filter."
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_network_firmware_up_to_date
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether the network's switches and access points have no firmware upgrade in flight (1=no upgrade scheduled or started, 0=at least one upgrade is scheduled or started). Not emitted for networks with no switch or access point"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_network_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Network information (join metric: network_id -> network_name)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: network_name
+        requirement_level: required
+  - name: meraki_network_tag_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Network tag membership (one series per network and tag)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: tag
+        requirement_level: required
+  - name: meraki_network_wireless_connection_stats_count
+    instrument: gauge
+    unit: "{connection}"
+    stability: stable
+    brief: "Network-wide wireless connection statistics over the last 30 minutes (assoc/auth/dhcp/dns/success)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: stat_type
+        requirement_level: required

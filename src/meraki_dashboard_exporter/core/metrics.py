@@ -19,185 +19,188 @@ class LabelName(StrEnum):
     """Standard label names used across all metrics."""
 
     # Organization labels
-    ORG_ID = "org_id"
-    ORG_NAME = "org_name"
+    ORG_ID = semconv.LABEL_ORG_ID
+    ORG_NAME = semconv.LABEL_ORG_NAME
 
     # Network labels
-    NETWORK_ID = "network_id"
-    NETWORK_NAME = "network_name"
-    TAG = "tag"
+    NETWORK_ID = semconv.LABEL_NETWORK_ID
+    NETWORK_NAME = semconv.LABEL_NETWORK_NAME
+    TAG = semconv.LABEL_TAG
 
     # Device labels
-    SERIAL = "serial"
-    NAME = "name"  # Device name
-    MODEL = "model"
-    DEVICE_TYPE = "device_type"
+    SERIAL = semconv.LABEL_SERIAL
+    NAME = semconv.LABEL_NAME  # Device name
+    MODEL = semconv.LABEL_MODEL
+    DEVICE_TYPE = semconv.LABEL_DEVICE_TYPE
 
     # Port/Interface labels
-    PORT_ID = "port_id"
-    PORT_NAME = "port_name"
+    PORT_ID = semconv.LABEL_PORT_ID
+    PORT_NAME = semconv.LABEL_PORT_NAME
 
     # Status/State labels
-    STATUS = "status"
-    STATE = "state"
-    STATUS_CODE = "status_code"  # HTTP status code
-    RESULT = "result"  # outcome of an operation (e.g. applied/unknown_serial, #614)
+    STATUS = semconv.LABEL_STATUS
+    STATE = semconv.LABEL_STATE
+    STATUS_CODE = semconv.LABEL_STATUS_CODE  # HTTP status code
+    RESULT = semconv.LABEL_RESULT  # outcome of an operation (e.g. applied/unknown_serial, #614)
 
     # Direction labels
-    DIRECTION = "direction"  # rx/tx, upstream/downstream
+    DIRECTION = semconv.LABEL_DIRECTION  # rx/tx, upstream/downstream
 
     # Metric type labels
-    STAT = "stat"  # min/max/avg
-    STAT_TYPE = "stat_type"
+    STAT = semconv.LABEL_STAT  # min/max/avg
+    STAT_TYPE = semconv.LABEL_STAT_TYPE
 
     # Alert/Error labels
-    SEVERITY = "severity"
-    ALERT_TYPE = "alert_type"
-    CATEGORY = "category"
-    CATEGORY_TYPE = "category_type"
-    ERROR_TYPE = "error_type"
-    WARNING_TYPE = "warning_type"
+    SEVERITY = semconv.LABEL_SEVERITY
+    ALERT_TYPE = semconv.LABEL_ALERT_TYPE
+    CATEGORY = semconv.LABEL_CATEGORY
+    CATEGORY_TYPE = semconv.LABEL_CATEGORY_TYPE
+    ERROR_TYPE = semconv.LABEL_ERROR_TYPE
+    WARNING_TYPE = semconv.LABEL_WARNING_TYPE
 
     # License labels
-    LICENSE_TYPE = "license_type"
+    LICENSE_TYPE = semconv.LABEL_LICENSE_TYPE
 
     # Interface labels
-    INTERFACE = "interface"
+    INTERFACE = semconv.LABEL_INTERFACE
 
     # Wireless specific
-    SSID = "ssid"
-    BAND = "band"
+    SSID = semconv.LABEL_SSID
+    BAND = semconv.LABEL_BAND
     RADIO = "radio"
-    TYPE = "type"  # Generic type label
-    FAILURE_STEP = "failure_step"  # Wireless connection failure step (assoc/auth/dhcp/dns)
+    TYPE = semconv.LABEL_TYPE  # Generic type label
+    # Wireless connection failure step (assoc/auth/dhcp/dns)
+    FAILURE_STEP = semconv.LABEL_FAILURE_STEP
 
     # Sensor specific
-    METRIC = "metric"
-    SENSOR_SERIAL = "sensor_serial"
+    METRIC = semconv.LABEL_METRIC
+    SENSOR_SERIAL = semconv.LABEL_SENSOR_SERIAL
     SENSOR_TYPE = "sensor_type"
 
     # Additional labels found in codebase
-    MODE = "mode"  # Wireless mode
-    DUPLEX = "duplex"  # Port duplex status
-    STANDARD = "standard"  # Port standard
-    RADIO_INDEX = "radio_index"  # Radio index for MR devices
-    PRODUCT_TYPE = "product_type"  # Product type from device availability API
-    UTILIZATION_TYPE = "utilization_type"  # Type of utilization (total/wifi/non_wifi)
+    MODE = semconv.LABEL_MODE  # Wireless mode
+    DUPLEX = semconv.LABEL_DUPLEX  # Port duplex status
+    STANDARD = semconv.LABEL_STANDARD  # Port standard
+    RADIO_INDEX = semconv.LABEL_RADIO_INDEX  # Radio index for MR devices
+    PRODUCT_TYPE = semconv.LABEL_PRODUCT_TYPE  # Product type from device availability API
+    UTILIZATION_TYPE = semconv.LABEL_UTILIZATION_TYPE  # Type of utilization (total/wifi/non_wifi)
 
     # Client specific labels
-    CLIENT_ID = "client_id"
-    MAC = "mac"
-    DESCRIPTION = "description"
-    HOSTNAME = "hostname"
-    MANUFACTURER = "manufacturer"
+    CLIENT_ID = semconv.LABEL_CLIENT_ID
+    MAC = semconv.LABEL_MAC
+    DESCRIPTION = semconv.LABEL_DESCRIPTION
+    HOSTNAME = semconv.LABEL_HOSTNAME
+    MANUFACTURER = semconv.LABEL_MANUFACTURER
     OS = "os"
-    IP = "ip"
-    IP6 = "ip6"  # Global IPv6 address (not the link-local ip6Local)
-    VLAN = "vlan"
+    IP = semconv.LABEL_IP
+    IP6 = semconv.LABEL_IP6  # Global IPv6 address (not the link-local ip6Local)
+    VLAN = semconv.LABEL_VLAN
     FIRST_SEEN = "first_seen"
     LAST_SEEN = "last_seen"
 
     # Switch port specific
-    MEDIA = "media"  # rj45, sfp
-    LINK_SPEED = "link_speed"  # 10, 100, 1000, etc in Mbps
+    MEDIA = semconv.LABEL_MEDIA  # rj45, sfp
+    LINK_SPEED = semconv.LABEL_LINK_SPEED  # 10, 100, 1000, etc in Mbps
 
     # Collector infrastructure labels
     COLLECTOR = semconv.LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME  # Shared by every exporter
     OTEL_COMPONENT_NAME = semconv.LABEL_OTEL_COMPONENT_NAME  # OTLP exporter instance
     OTEL_COMPONENT_TYPE = semconv.LABEL_OTEL_COMPONENT_TYPE  # OTLP exporter kind
-    GROUP = "group"  # Adaptive-scheduler endpoint group (#617); bounded, ~40 static values
-    OPERATION = "operation"  # Meraki SDK operation ID
-    PROFILE = "profile"  # Active collection profile (#701)
-    PHASE = "phase"  # Bounded task lifecycle phase (#710)
+    # Adaptive-scheduler endpoint group (#617); bounded, ~40 static values
+    GROUP = semconv.LABEL_GROUP
+    OPERATION = semconv.LABEL_OPERATION  # Meraki SDK operation ID
+    PROFILE = semconv.LABEL_PROFILE  # Active collection profile (#701)
+    PHASE = semconv.LABEL_PHASE  # Bounded task lifecycle phase (#710)
 
     # API client labels (Phase 2.1)
-    ENDPOINT = "endpoint"  # API endpoint name
-    METHOD = "method"  # HTTP method (GET, POST, etc)
-    RETRY_REASON = "retry_reason"  # Reason for retry (rate_limit, timeout, etc)
+    ENDPOINT = semconv.LABEL_ENDPOINT  # API endpoint name
+    METHOD = semconv.LABEL_METHOD  # HTTP method (GET, POST, etc)
+    RETRY_REASON = semconv.LABEL_RETRY_REASON  # Reason for retry (rate_limit, timeout, etc)
 
     # Webhook labels (Phase 4.2)
-    VALIDATION_ERROR = "validation_error"  # Webhook validation error reason
+    VALIDATION_ERROR = semconv.LABEL_VALIDATION_ERROR  # Webhook validation error reason
 
     # VPN labels
-    PEER_NETWORK_ID = "peer_network_id"
-    PEER_TYPE = "peer_type"
+    PEER_NETWORK_ID = semconv.LABEL_PEER_NETWORK_ID
+    PEER_TYPE = semconv.LABEL_PEER_TYPE
 
     # Switch stack labels
-    STACK_ID = "stack_id"
-    ROLE = "role"
+    STACK_ID = semconv.LABEL_STACK_ID
+    ROLE = semconv.LABEL_ROLE
 
     # Firewall labels
-    RULE_TYPE = "rule_type"
-    EVENT_TYPE = "event_type"
+    RULE_TYPE = semconv.LABEL_RULE_TYPE
+    EVENT_TYPE = semconv.LABEL_EVENT_TYPE
     DEFAULT_POLICY = "default_policy"
-    BLOCKED = "blocked"  # Security event blocked by IPS: true/false/unknown
-    PRIORITY = "priority"  # Security event (IDS rule) priority
+    BLOCKED = semconv.LABEL_BLOCKED  # Security event blocked by IPS: true/false/unknown
+    PRIORITY = semconv.LABEL_PRIORITY  # Security event (IDS rule) priority
 
     # MG cellular gateway labels
-    PROVIDER = "provider"  # Cellular carrier/provider name
-    ROAMING_STATUS = "roaming_status"  # home/roaming/unknown
-    CONNECTION_TYPE = "connection_type"  # Radio access type (LTE/5G/etc)
-    SIGNAL_TYPE = "signal_type"  # Cellular signal type
-    APN = "apn"  # Access point name
+    PROVIDER = semconv.LABEL_PROVIDER  # Cellular carrier/provider name
+    ROAMING_STATUS = semconv.LABEL_ROAMING_STATUS  # home/roaming/unknown
+    CONNECTION_TYPE = semconv.LABEL_CONNECTION_TYPE  # Radio access type (LTE/5G/etc)
+    SIGNAL_TYPE = semconv.LABEL_SIGNAL_TYPE  # Cellular signal type
+    APN = semconv.LABEL_APN  # Access point name
 
     # MV camera labels
-    ZONE_ID = "zone_id"  # Camera analytics zone ID
-    ZONE_NAME = "zone_name"  # Camera analytics zone label/name
-    QUALITY = "quality"  # Camera video quality (Standard/Enhanced/High)
-    RESOLUTION = "resolution"  # Camera video resolution
-    PROFILE_ID = "profile_id"  # Camera quality-and-retention profile ID
+    ZONE_ID = semconv.LABEL_ZONE_ID  # Camera analytics zone ID
+    ZONE_NAME = semconv.LABEL_ZONE_NAME  # Camera analytics zone label/name
+    QUALITY = semconv.LABEL_QUALITY  # Camera video quality (Standard/Enhanced/High)
+    RESOLUTION = semconv.LABEL_RESOLUTION  # Camera video resolution
+    PROFILE_ID = semconv.LABEL_PROFILE_ID  # Camera quality-and-retention profile ID
 
     # Power supply / power module labels
-    SLOT = "slot"  # PSU/power-module slot number
-    PSU_SERIAL = "psu_serial"  # Power supply's own serial (distinct from device serial)
-    PSU_MODEL = "psu_model"  # Power supply's own model/SKU (distinct from parent device model)
+    SLOT = semconv.LABEL_SLOT  # PSU/power-module slot number
+    PSU_SERIAL = semconv.LABEL_PSU_SERIAL  # Power supply's own serial (distinct from device serial)
+    # Power supply's own model/SKU (distinct from parent device model)
+    PSU_MODEL = semconv.LABEL_PSU_MODEL
 
     # Wireless latency labels
-    TRAFFIC_CLASS = "traffic_class"  # background/best_effort/video/voice traffic class
+    TRAFFIC_CLASS = semconv.LABEL_TRAFFIC_CLASS  # background/best_effort/video/voice traffic class
 
     # Admin / security-posture labels
-    AUTHENTICATION_METHOD = (
-        "authentication_method"  # Admin auth method (Email/Cisco SecureX Sign-On)
-    )
-    ACCOUNT_STATUS = "account_status"  # Admin account status (ok/locked/pending/unverified)
+    # Admin auth method (Email/Cisco SecureX Sign-On)
+    AUTHENTICATION_METHOD = semconv.LABEL_AUTHENTICATION_METHOD
+    # Admin account status (ok/locked/pending/unverified)
+    ACCOUNT_STATUS = semconv.LABEL_ACCOUNT_STATUS
 
     # Sensor-gateway connectivity labels
-    GATEWAY_SERIAL = "gateway_serial"  # MT sensor's paired gateway serial
+    GATEWAY_SERIAL = semconv.LABEL_GATEWAY_SERIAL  # MT sensor's paired gateway serial
 
     # Exporter build-info labels
-    VERSION = "version"  # Exporter build version (get_version())
-    COMMIT = "commit"  # Git commit SHA the build was produced from (get_commit())
+    VERSION = semconv.LABEL_VERSION  # Exporter build version (get_version())
+    COMMIT = semconv.LABEL_COMMIT  # Git commit SHA the build was produced from (get_commit())
 
     # Phase 4 (#618)
-    RULESET = "ruleset"
-    SUBNET = "subnet"
-    NAT_TYPE = "nat_type"
-    RF_PROFILE_ID = "rf_profile_id"
-    RF_PROFILE_NAME = "rf_profile_name"
-    IS_DEFAULT = "is_default"
-    IS_ALLOWED = "is_allowed"
-    LAG_ID = "lag_id"
-    FIRMWARE = "firmware"
-    PRESS_TYPE = "press_type"
-    CELL_ID = "cell_id"
-    TAC = "tac"
-    RELATED_SERIAL = "related_serial"
-    THREAT_TYPE = "threat_type"
+    RULESET = semconv.LABEL_RULESET
+    SUBNET = semconv.LABEL_SUBNET
+    NAT_TYPE = semconv.LABEL_NAT_TYPE
+    RF_PROFILE_ID = semconv.LABEL_RF_PROFILE_ID
+    RF_PROFILE_NAME = semconv.LABEL_RF_PROFILE_NAME
+    IS_DEFAULT = semconv.LABEL_IS_DEFAULT
+    IS_ALLOWED = semconv.LABEL_IS_ALLOWED
+    LAG_ID = semconv.LABEL_LAG_ID
+    FIRMWARE = semconv.LABEL_FIRMWARE
+    PRESS_TYPE = semconv.LABEL_PRESS_TYPE
+    CELL_ID = semconv.LABEL_CELL_ID
+    TAC = semconv.LABEL_TAC
+    RELATED_SERIAL = semconv.LABEL_RELATED_SERIAL
+    THREAT_TYPE = semconv.LABEL_THREAT_TYPE
 
     # Phase 4B (#618)
-    CONTROLLER_SERIAL = "controller_serial"  # Catalyst AP's wireless controller cloud ID (#326)
-    COUNTRY_CODE = "country_code"  # ISO-2 country code of a Catalyst AP (#326)
-    EID = "eid"  # Cellular gateway eSIM EID (#327; bounded by physical MG fleet)
-    APPLICATION_ID = (
-        "application_id"  # Meraki Insight monitored-application ID (#613; <=30, capped)
-    )
+    # Catalyst AP's wireless controller cloud ID (#326)
+    CONTROLLER_SERIAL = semconv.LABEL_CONTROLLER_SERIAL
+    COUNTRY_CODE = semconv.LABEL_COUNTRY_CODE  # ISO-2 country code of a Catalyst AP (#326)
+    EID = semconv.LABEL_EID  # Cellular gateway eSIM EID (#327; bounded by physical MG fleet)
+    # Meraki Insight monitored-application ID (#613; <=30, capped)
+    APPLICATION_ID = semconv.LABEL_APPLICATION_ID
 
     # Phase 4C (#622) — OTel data-log self-observability
-    EVENT = "event"  # Built-in data-log event name (bounded by DataLogEvent enum)
+    EVENT = semconv.LABEL_EVENT  # Built-in data-log event name (bounded by DataLogEvent enum)
 
     # Early Access opt-ins (#278, #279); bounded — a handful of opt-ins per org
-    FEATURE = "feature"  # Early Access opt-in shortName (e.g. has_beta_api)
-    OPT_IN_ID = "opt_in_id"  # Early Access opt-in id
+    FEATURE = semconv.LABEL_FEATURE  # Early Access opt-in shortName (e.g. has_beta_api)
+    OPT_IN_ID = semconv.LABEL_OPT_IN_ID  # Early Access opt-in id
 
 
 def create_labels(**kwargs: str | None) -> dict[str, str]:

@@ -1,9 +1,13 @@
 file_format: definition/2
 
-# The exporter's own metrics, except the shared ones in shared.yaml. The names are the published
-# Prometheus names, suffixes included, and the OTLP metrics bridge sends them unchanged with an
-# empty unit. The unit here documents the value. Define a new metric with a dotted name and no
-# suffix; the generator derives its Prometheus name.
+# The exporter's own metrics, except the shared ones in shared.yaml. Meraki's data is in the
+# meraki_*.yaml files, one for each metric name enum.
+#
+# These rules hold for every file here. The names are the published Prometheus names, suffixes
+# included, and the OTLP metrics bridge sends them unchanged with an empty unit. The unit here
+# documents the value, and the brief is the HELP text. The annotation `prometheus_type: info` marks
+# a Prometheus info metric, whose published name also ends in `_info`. Define a new exporter metric
+# with a dotted name and no suffix; the generator derives its Prometheus name.
 metrics:
   - name: meraki_exporter_api_rate_limiter_throttled_total
     instrument: counter
@@ -333,12 +337,12 @@ metrics:
     instrument: gauge
     unit: "s"
     stability: stable
-    brief: "Unix timestamp of the last successful OTLP metrics export. Absent until the first success."
+    brief: "Unix timestamp of the last successful OTLP metrics export; the OTLP-only liveness heartbeat (gap 2). Absent until the first success, then always pushed regardless of include mode."
   - name: meraki_exporter_otlp_metrics_points_dropped_total
     instrument: counter
     unit: "{data_point}"
     stability: stable
-    brief: "Metric data points dropped before export due to translation failures, best-effort."
+    brief: "Metric data points dropped before export due to translation failures, best-effort (#339/#313)."
   - name: meraki_exporter_scheduler_budget_rps
     instrument: gauge
     unit: "{request}/s"

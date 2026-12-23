@@ -1,0 +1,544 @@
+file_format: definition/2
+
+# MX security appliance metrics. Experimental in docs/stability.md. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_mx_content_filtering_allowed_url_patterns
+    instrument: gauge
+    unit: "{pattern}"
+    stability: development
+    brief: "Number of allowed URL patterns configured for content filtering"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_content_filtering_blocked_categories
+    instrument: gauge
+    unit: "{category}"
+    stability: development
+    brief: "Number of blocked URL categories configured for content filtering"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_content_filtering_blocked_url_patterns
+    instrument: gauge
+    unit: "{pattern}"
+    stability: development
+    brief: "Number of blocked URL patterns configured for content filtering"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_dhcp_subnet_free_ips
+    instrument: gauge
+    unit: "{address}"
+    stability: development
+    brief: "Number of free IPs within a DHCP-served subnet on this MX"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: subnet
+        requirement_level: required
+      - ref: vlan
+        requirement_level: required
+  - name: meraki_mx_dhcp_subnet_used_ips
+    instrument: gauge
+    unit: "{address}"
+    stability: development
+    brief: "Number of IPs in use within a DHCP-served subnet on this MX"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: subnet
+        requirement_level: required
+      - ref: vlan
+        requirement_level: required
+  - name: meraki_mx_firewall_default_policy
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Firewall default policy for L3 rules (1=allow, 0=deny)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_firewall_rules
+    instrument: gauge
+    unit: "{rule}"
+    stability: development
+    brief: "Number of user-defined firewall rules by type (excludes default rule)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: rule_type
+        requirement_level: required
+  - name: meraki_mx_ha_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether MX warm spare high availability is enabled for a network (1 = enabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_ha_mode
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MX warm spare high availability mode info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: mode
+        requirement_level: required
+  - name: meraki_mx_ha_role
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MX warm spare designation priority for a device"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_mx_ids_mode
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "IDS/IPS mode one-hot indicator (1=active mode for this network)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: mode
+        requirement_level: required
+  - name: meraki_mx_ids_ruleset
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "IDS/IPS ruleset one-hot indicator (1=active ruleset for this network)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: ruleset
+        requirement_level: required
+  - name: meraki_mx_malware_allowed_files
+    instrument: gauge
+    unit: "{file}"
+    stability: development
+    brief: "Number of files excluded from Advanced Malware Protection scanning"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_malware_allowed_urls
+    instrument: gauge
+    unit: "{url}"
+    stability: development
+    brief: "Number of URLs excluded from Advanced Malware Protection scanning"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_malware_protection_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Advanced Malware Protection enablement (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_nat_rules
+    instrument: gauge
+    unit: "{rule}"
+    stability: development
+    brief: "Number of NAT rules configured for a network by type"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: nat_type
+        requirement_level: required
+  - name: meraki_mx_performance_score
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MX appliance performance score (0-100)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mx_port_forwarding_rules
+    instrument: gauge
+    unit: "{rule}"
+    stability: development
+    brief: "Number of port forwarding rules configured for a network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_security_events_by_network_count
+    instrument: gauge
+    unit: "{event}"
+    stability: development
+    brief: "Security events per appliance network by type, IPS outcome (blocked) and priority in the current collection window (not a monotonic total)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: event_type
+        requirement_level: required
+      - ref: blocked
+        requirement_level: required
+      - ref: priority
+        requirement_level: required
+  - name: meraki_mx_security_events_count
+    instrument: gauge
+    unit: "{event}"
+    stability: development
+    brief: "Security events by type in the current collection window (not a monotonic total)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: event_type
+        requirement_level: required
+  - name: meraki_mx_static_routes
+    instrument: gauge
+    unit: "{route}"
+    stability: development
+    brief: "Total number of static routes configured for a network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_static_routes_enabled
+    instrument: gauge
+    unit: "{route}"
+    stability: development
+    brief: "Number of enabled static routes configured for a network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_uplink_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MX appliance uplink status info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_mx_uplink_latency_seconds
+    instrument: gauge
+    unit: "s"
+    stability: development
+    brief: "MX per-uplink WAN latency in seconds (worst-case across monitored destinations, latest sample)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mx_uplink_loss_percent
+    instrument: gauge
+    unit: "%"
+    stability: development
+    brief: "MX per-uplink WAN loss percent (worst-case across monitored destinations, latest sample)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mx_uplink_recv_bytes
+    instrument: gauge
+    unit: "By"
+    stability: development
+    brief: "MX per-uplink WAN bytes received (last 5 minutes)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mx_uplink_sent_bytes
+    instrument: gauge
+    unit: "By"
+    stability: development
+    brief: "MX per-uplink WAN bytes sent (last 5 minutes)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mx_uplink_signal_rsrp_dbm
+    instrument: gauge
+    unit: "dBm"
+    stability: development
+    brief: "MX cellular uplink RSRP signal strength in dBm"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mx_uplink_signal_rsrq_db
+    instrument: gauge
+    unit: "dB"
+    stability: development
+    brief: "MX cellular uplink RSRQ signal quality in dB"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mx_uplinks_by_status
+    instrument: gauge
+    unit: "{uplink}"
+    stability: development
+    brief: "Number of MX appliance uplinks by status across the organization (point-in-time snapshot)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_mx_vlans
+    instrument: gauge
+    unit: "{vlan}"
+    stability: development
+    brief: "Number of VLANs configured for a network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_hubs
+    instrument: gauge
+    unit: "{hub}"
+    stability: development
+    brief: "Number of configured VPN hubs for a network (spoke mode)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_peer_status
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "VPN peer reachability status (1=reachable, 0=unreachable)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required
+      - ref: peer_type
+        requirement_level: required
+  - name: meraki_mx_vpn_peers
+    instrument: gauge
+    unit: "{peer}"
+    stability: development
+    brief: "Number of VPN peers configured for a network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_site_to_site_mode
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Site-to-site VPN mode one-hot indicator (1=active mode for this network)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: mode
+        requirement_level: required
+  - name: meraki_mx_vpn_stats_avg_jitter_seconds
+    instrument: gauge
+    unit: "s"
+    stability: development
+    brief: "Average VPN jitter in seconds to a peer network (15-min avg), averaged across all sender/receiver uplink combinations"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_stats_avg_latency_seconds
+    instrument: gauge
+    unit: "s"
+    stability: development
+    brief: "Average VPN latency in seconds to a peer network (15-min avg), averaged across all sender/receiver uplink combinations"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_stats_avg_loss_percent
+    instrument: gauge
+    unit: "%"
+    stability: development
+    brief: "Average VPN packet loss in percent (0-100) to a peer network (15-min avg), averaged across all sender/receiver uplink combinations"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_stats_avg_mos
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Average VPN mean opinion score (1-5) to a peer network (15-min avg), averaged across all sender/receiver uplink combinations"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_subnets_advertised
+    instrument: gauge
+    unit: "{subnet}"
+    stability: development
+    brief: "Number of local subnets advertised to the site-to-site VPN"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_usage_recv_bytes
+    instrument: gauge
+    unit: "By"
+    stability: development
+    brief: "VPN usage received in bytes over the last 15 minutes, per peer network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required
+  - name: meraki_mx_vpn_usage_sent_bytes
+    instrument: gauge
+    unit: "By"
+    stability: development
+    brief: "VPN usage sent in bytes over the last 15 minutes, per peer network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: peer_network_id
+        requirement_level: required

@@ -1,0 +1,100 @@
+file_format: definition/2
+
+# Webhook receiver metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_webhook_delivery_attempts_total
+    instrument: counter
+    unit: "{delivery}"
+    stability: stable
+    brief: "Authenticated webhook delivery attempts, including Meraki retries"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_device_state_transitions_total
+    instrument: counter
+    unit: "{transition}"
+    stability: stable
+    brief: "Webhook-driven meraki_device_up fast-path transitions, by direction (down/up) and result (applied = series flipped; unknown_serial = serial not poll-known)"
+    attributes:
+      - ref: direction
+        requirement_level: required
+      - ref: result
+        requirement_level: required
+  - name: meraki_webhook_events_failed_total
+    instrument: counter
+    unit: "{event}"
+    stability: stable
+    brief: "Total webhook events that failed processing"
+    attributes:
+      - ref: error_type
+        requirement_level: required
+  - name: meraki_webhook_events_processed_total
+    instrument: counter
+    unit: "{event}"
+    stability: stable
+    brief: "Total webhook events successfully processed"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_events_received_total
+    instrument: counter
+    unit: "{event}"
+    stability: stable
+    brief: "Total webhook events received by the active WebhookHandler request pipeline (POST /api/webhooks/meraki), labeled by org_id and alert_type"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_processing_duration_seconds
+    instrument: histogram
+    unit: "s"
+    stability: stable
+    brief: "Time spent processing webhook events"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_replays_rejected_total
+    instrument: counter
+    unit: "{delivery}"
+    stability: stable
+    brief: "Authenticated duplicate webhook deliveries suppressed by the per-process cache"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_stale_rejected_total
+    instrument: counter
+    unit: "{delivery}"
+    stability: stable
+    brief: "Authenticated webhook deliveries acknowledged outside the freshness window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_unique_alerts_total
+    instrument: counter
+    unit: "{alert}"
+    stability: stable
+    brief: "Unique authenticated webhook alerts accepted for processing"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+  - name: meraki_webhook_validation_failures_total
+    instrument: counter
+    unit: "{failure}"
+    stability: stable
+    brief: "Total webhook validation failures"
+    attributes:
+      - ref: validation_error
+        requirement_level: required
