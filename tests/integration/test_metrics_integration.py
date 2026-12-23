@@ -188,6 +188,7 @@ class TestMetricsIntegration:
 
         # Mock alerts
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
+            __name__="getOrganizationAssuranceAlerts",
             return_value=[
                 {
                     "id": "alert1",
@@ -199,7 +200,7 @@ class TestMetricsIntegration:
                     "dismissedAt": None,
                     "resolvedAt": None,
                 }
-            ]
+            ],
         )
 
         # Mock network health APIs
@@ -345,7 +346,7 @@ class TestMetricsIntegration:
             __name__="getOrganizationDevices", return_value=[]
         )
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
-            return_value=[]
+            __name__="getOrganizationAssuranceAlerts", return_value=[]
         )
         mock_api_client.api.organizations.getOrganizationDevicesOverviewByModel = MagicMock(
             return_value={"counts": []}
@@ -414,7 +415,7 @@ class TestMetricsIntegration:
         )
         mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(return_value=[])
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
-            return_value=[]
+            __name__="getOrganizationAssuranceAlerts", return_value=[]
         )
         mock_api_client.api.organizations.getOrganizationDevicesOverviewByModel = MagicMock(
             return_value={"counts": []}
