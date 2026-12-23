@@ -199,12 +199,21 @@ Ordered by leverage. These are the only levers that actually reduce the calls a 
    errors/warnings, traffic/usage/PoE/client-count, packet, STP/802.1X, neighbour, and port-info
    series. It removes about **74 observed `meraki_ms_*` samples per observed port**; the
    org-level port overview, switch-level STP, stack, and other MS signals continue to collect.
-6. **Stretch the per-endpoint interval gates.** A handful of expensive per-switch / per-client
-   fetches are also exposed as their own dedicated settings (`setting_pin`s on their endpoint
-   group) and default to **600 s** — raise them to spread the fan-out further:
+6. **Stretch the per-endpoint interval gates.** Some switch and client fetches have dedicated
+   settings (`setting_pin`s on their endpoint group) and default to **600 s** - raise them to
+   reduce their collection frequency:
    `MERAKI_EXPORTER_API__MS_PORT_USAGE_INTERVAL`, `MERAKI_EXPORTER_API__MS_PACKET_STATS_INTERVAL`,
    `MERAKI_EXPORTER_API__CLIENT_APP_USAGE_INTERVAL`,
    `MERAKI_EXPORTER_API__CLIENT_SIGNAL_QUALITY_INTERVAL`.
+
+   By default, a due MS port usage group uses the organisation-wide usage and client overview
+   endpoints to refresh matching switches in inventory. A failed or unavailable
+   organisation-wide endpoint does not trigger per-switch requests. If you set
+   `MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT=false`, the exporter requests each
+   switch's port status instead; each response supplies both status and usage. A run due for
+   either group refreshes both, so increasing the usage interval alone does not necessarily reduce
+   these requests.
+
 7. **Then, only for pacing/headroom**, tune `MERAKI_EXPORTER_API__RATE_LIMIT_SHARED_FRACTION`
    (share the org budget with other tools) and `MERAKI_EXPORTER_API__RATE_LIMIT_REQUESTS_PER_SECOND`
    (default `10`; the client-side pace cap). These smooth calls; they do not reduce them.

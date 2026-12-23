@@ -49,6 +49,14 @@ If you set either value, it now takes effect.
 
 ## Changes after 3.0.0
 
+### Switch port collection with a custom SDK
+
+If you use a Meraki SDK without the organisation-wide switch port status or usage endpoints,
+install the exporter's pinned SDK dependency. The exporter no longer automatically falls back to
+per-switch requests when those endpoints are unavailable, so the affected port metrics fail to
+refresh. You can instead select per-switch collection, which increases API requests; see
+[Scaling Guide](scaling-guide.md#cutting-api-demand).
+
 ### Tagged image build information
 
 Tagged images now report the release version without its leading `v` and the commit checked out
