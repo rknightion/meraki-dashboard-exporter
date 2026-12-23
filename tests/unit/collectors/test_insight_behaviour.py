@@ -431,3 +431,13 @@ class TestSchedule(InsightBehaviourTest):
         await collector.collect()
 
         assert scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APP_HEALTH]) > 300
+
+    async def test_failed_health_is_retried_early(self, collector, scheduler, dashboard) -> None:
+        """docs/observability/scheduler.md: a group succeeds when at least one fetch does."""
+        dashboard.reply(HEALTH, REFUSED, status=403)
+        dashboard.reply(HEALTH, REFUSED, status=403, networkId="N_1")
+
+        await collector.collect()
+
+        assert 0 < scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APP_HEALTH]) <= 300
+        assert scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APPLICATIONS]) > 300
