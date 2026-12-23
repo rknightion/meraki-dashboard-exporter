@@ -22,12 +22,10 @@ The exporter uses OpenTelemetry for three independent, optional planes:
   exporter, or metrics must ride the same collector pipeline as traces/logs). See
   [OTLP metrics export](#otlp-metrics-export) below.
 
-Prometheus `/metrics` remains the **sole, default, and supported** metrics surface for this
-exporter. Enabling the OTLP metrics bridge does not change `/metrics` output in any way, and
-disabling it (the default) leaves the exporter's metrics behaviour exactly as before this feature
-existed — the bridge only *pushes a copy* of what the registry already exposes, it never re-emits
-metrics through a parallel OTel instrument pipeline. Tracing remains spans only, and data logs
-remain log records only.
+Prometheus `/metrics` remains the default metrics surface for this exporter. The OTLP metrics
+bridge pushes snapshots of the registry and adds its own delivery metrics to `/metrics` when
+enabled. It does not use a parallel OTel instrument pipeline. Tracing remains spans only, and
+data logs remain log records only.
 
 ## Enable OTEL Tracing
 
@@ -216,8 +214,9 @@ documented contract.
 
 The OTLP metrics bridge periodically takes a snapshot of the same Prometheus `CollectorRegistry`
 that backs `/metrics` and pushes it over OTLP gRPC to a metrics collector endpoint. It is a pure
-**push mirror** of the scrape surface — no separate OTel instrument pipeline exists, no collector
-re-emits metrics through it, and nothing about `/metrics` changes whether this is enabled or not.
+**push mirror** of the scrape surface - no separate OTel instrument pipeline exists and no collector
+re-emits metrics through it. Enabling the bridge adds delivery metrics to `/metrics`; see the
+[Complete Metrics Reference](../metrics/metrics.md#otelmetricsbridge).
 Use it when you want push delivery (no scraper reachable, or you want metrics riding the same
 OTLP collector pipeline as traces/data logs) rather than as a replacement for scraping.
 
@@ -242,7 +241,7 @@ export MERAKI_EXPORTER_OTEL__METRICS__TEMPORALITY=cumulative
 
 | Setting | Env var | Default | Notes |
 |---|---|---|---|
-| `enabled` | `MERAKI_EXPORTER_OTEL__METRICS__ENABLED` | `false` | Independent of `otel.enabled` (tracing) and `otel.logs.enabled`. Off by default; `/metrics` scrape is unchanged either way. |
+| `enabled` | `MERAKI_EXPORTER_OTEL__METRICS__ENABLED` | `false` | Independent of `otel.enabled` (tracing) and `otel.logs.enabled`. Off by default; enabling it adds bridge delivery metrics to `/metrics`. |
 | `endpoint` | `MERAKI_EXPORTER_OTEL__METRICS__ENDPOINT` | `null` (inherits `otel.endpoint`) | OTLP gRPC endpoint for metrics. An endpoint must resolve (own or inherited) when `metrics.enabled` is `true`, or startup fails. |
 | `insecure` | `MERAKI_EXPORTER_OTEL__METRICS__INSECURE` | `null` (inherits `otel.insecure`) | Plaintext vs TLS transport for the metrics OTLP channel. See [TLS / mTLS for OTLP channels](#tls-mtls-for-otlp-channels) above. |
 | `export_interval_seconds` | `MERAKI_EXPORTER_OTEL__METRICS__EXPORT_INTERVAL_SECONDS` | `60` | Seconds between registry snapshots pushed via OTLP. Range 10–3600. |
@@ -262,7 +261,7 @@ the known, deliberate differences:
 |---|---|---|---|
 | Liveness / `up` | Prometheus's own `up{job=...}` from the scrape itself | No `up` series is faked. Instead a self-obs gauge `meraki_exporter_otlp_metrics_last_success_timestamp_seconds` (unix timestamp of the last successful export) is pushed on every export after the first successful one, in every `include` mode. | Faking `up` would collide with backend scrape semantics that assume it comes from the scrape loop itself, not from pushed data. Alert on staleness instead: `time() - meraki_exporter_otlp_metrics_last_success_timestamp_seconds > 3 * export_interval_seconds`, plus `absent(meraki_exporter_otlp_metrics_last_success_timestamp_seconds)` to catch a total outage (the metric itself never arriving). |
 | `job` / `instance` identity | Set by the Prometheus scrape config | Derived from the same OTel resource (`service.name` → `job`, `service.instance.id` → `instance`, remaining resource attributes → `target_info`) used by traces and data logs, so dashboard label selectors can target either path with the same values. `service.instance.id` falls back to the `HOSTNAME` env var or the literal `"unknown"` — running multiple instances without `HOSTNAME` set will collide on `instance` (this is pre-existing OTel-resource behaviour, not specific to the metrics bridge). | Reuses the single shared resource-builder so all three OTLP channels stay identity-consistent. |
-| Metric/series names | Prometheus text-exposition names exactly as scraped (`_total`, `_bucket`/`_sum`/`_count`, `_info`, etc.) | The names shared by every exporter (`io_m7kni_exporter_*`) and OpenTelemetry's own (`otel_sdk_exporter_*`) go out in OpenTelemetry form, such as `io.m7kni.exporter.collector.duration` with unit `s`. A backend that applies the standard OTLP to Prometheus translation shows the scrape name again. The attribute `io.m7kni.exporter.collector.name` replaces the label `io_m7kni_exporter_collector_name` on every metric that has it, and an empty `error_type` is left out. Every other name is byte-identical to the scrape name: counters keep their `_total` suffix, info series keep `_info`, and the OTLP `Metric.unit` field is always left empty (our names already embed units like `_bytes`/`_seconds`, so a populated `unit` field risks a backend appending a second unit suffix). | The bridge hand-builds the OTLP metric name from the same family/sample name the scrape endpoint would render — no separate normalization step to drift out of sync. |
+| Metric/series names | Prometheus text-exposition names exactly as scraped (`_total`, `_bucket`/`_sum`/`_count`, `_info`, etc.) | The names shared by every exporter (`io_m7kni_exporter_*`) and OpenTelemetry's own (`otel_sdk_exporter_*`) go out in OpenTelemetry form, such as `io.m7kni.exporter.collector.duration` with unit `s`. A backend that applies the standard OTLP to Prometheus translation shows the scrape name again. The attribute `io.m7kni.exporter.collector.name` replaces the label `io_m7kni_exporter_collector_name` on every metric that has it. Delivery metrics use `otel.component.name`, `otel.component.type` and, for failures, `error.type` attributes; an empty `error_type` is left out. Other metric names stay the same as their scrape names, and their OTLP `Metric.unit` field is empty. | The bridge translates shared names, units and attributes using the telemetry registry. |
 | Temporality | N/A (Prometheus counters are cumulative-since-process-start by definition) | `Sum`/`Histogram` are always tagged `AggregationTemporality.CUMULATIVE` | Matches `prometheus_client` semantics; see the `temporality` setting above. |
 | Series lifetime / staleness | A series that `MetricExpirationManager` expires simply stops appearing in the next scrape; Prometheus's own staleness handling marks it stale after the configured lookback. | An expired series likewise stops appearing in the next push, but push-based backends (e.g. Grafana Cloud/Mimir) apply their own ingest-side staleness window (commonly ~5 minutes) before marking it stale — so an expired series can visibly linger longer on the OTLP path than on the scrape path. When a counter is later recreated, its fresh `prometheus_client`-issued `_created` timestamp becomes the pushed point's new OTLP start time, so backends see a clean counter reset rather than a value going backwards. | The bridge has no extra state beyond the live registry snapshot each interval; it relies on `_created` to signal resets. |
 | `_created` series | Present in Prometheus text exposition for every counter/histogram | Never pushed as its own series — `_created` samples are consumed only as each data point's OTLP start time. | `_created` is a Prometheus exposition-format artifact, not real data; the push path has fewer series than the scrape path for this reason alone. |
@@ -274,8 +273,8 @@ self-observability another way (e.g. you also scrape `/metrics`) and only need p
 
 ### Bridge parity vs the Prometheus scrape
 
-Aside from the table above, the OTLP bridge is a **faithful mirror** of the `/metrics` scrape: every
-`meraki_*` metric family is pushed, all data labels are preserved (including `org_id`), and sample
+Aside from the table above, the OTLP bridge is a **faithful mirror** of the `/metrics` scrape: selected
+`meraki_*` metric families are pushed, product data labels are preserved (including `org_id`), and sample
 values agree with what a concurrent scrape would read. Two further differences are deliberate and
 worth calling out on their own, because they are easy to trip over when writing a query that's meant
 to work identically against both paths:
