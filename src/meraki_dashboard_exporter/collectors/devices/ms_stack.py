@@ -120,6 +120,8 @@ class MSStackCollector(SubCollectorMixin):
             stack_count=len(stacks),
         )
 
+        counts: list[dict[str, str]] = []
+        statuses: list[dict[str, str]] = []
         for stack in stacks:
             stack_id = stack.get("id", "")
             members: list[dict[str, Any]] = stack.get("members") or []
@@ -136,13 +138,11 @@ class MSStackCollector(SubCollectorMixin):
             # Emit via ``parent._set_metric`` (not raw ``.labels().set()``) so
             # these series are tracked by the MetricExpirationManager and expire
             # when a member/stack is removed instead of lingering forever (F-175).
+            count_labels = {"org_id": org_id, "network_id": network_id, "stack_id": stack_id}
+            counts.append(count_labels)
             self.parent._set_metric(
                 self._stack_members_total,
-                {
-                    "org_id": org_id,
-                    "network_id": network_id,
-                    "stack_id": stack_id,
-                },
+                count_labels,
                 len(members) if members else len(serials),
                 MSMetricName.MS_STACK_MEMBERS.value,
                 ttl_seconds=stacks_ttl,
@@ -154,15 +154,11 @@ class MSStackCollector(SubCollectorMixin):
                     serial = member.get("serial", "")
                     role = member.get("role", "")
                     # Presence in stack response means the switch is online/active
+                    member_labels = {**count_labels, "serial": serial, "role": role}
+                    statuses.append(member_labels)
                     self.parent._set_metric(
                         self._stack_member_status,
-                        {
-                            "org_id": org_id,
-                            "network_id": network_id,
-                            "stack_id": stack_id,
-                            "serial": serial,
-                            "role": role,
-                        },
+                        member_labels,
                         1,
                         MSMetricName.MS_STACK_MEMBER_STATUS.value,
                         ttl_seconds=stacks_ttl,
@@ -173,20 +169,18 @@ class MSStackCollector(SubCollectorMixin):
                 for i, serial in enumerate(serials):
                     role = "primary" if i == 0 else "member"
                     # Presence in stack response means the switch is online/active
+                    member_labels = {**count_labels, "serial": serial, "role": role}
+                    statuses.append(member_labels)
                     self.parent._set_metric(
                         self._stack_member_status,
-                        {
-                            "org_id": org_id,
-                            "network_id": network_id,
-                            "stack_id": stack_id,
-                            "serial": serial,
-                            "role": role,
-                        },
+                        member_labels,
                         1,
                         MSMetricName.MS_STACK_MEMBER_STATUS.value,
                         ttl_seconds=stacks_ttl,
                     )
 
+        self.parent._expire_absent_series(self._stack_members_total, (network_id,), counts)
+        self.parent._expire_absent_series(self._stack_member_status, (network_id,), statuses)
         return True
 
     async def collect_for_org(

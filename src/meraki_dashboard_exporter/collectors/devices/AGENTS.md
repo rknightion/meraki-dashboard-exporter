@@ -28,9 +28,9 @@ filenames, so a change to the MX coordinator does not reach them.
 ## Never clear a shared gauge's label series
 
 An org-wide sub-collector method runs once per org, concurrently across orgs, against one shared
-gauge instance. Clearing the gauge's series there wipes every other org's series mid-cycle. Stale
-label series after a status transition are removed by the metric expiration manager via
-`parent._set_metric` tracking instead.
+gauge instance. Clearing the gauge's series there wipes every other org's series mid-cycle. After an
+answered request, drop the series of a state that has ended with `parent._expire_absent_series`, for
+the port, network or organisation that the answer describes. Anything else is left to its TTL.
 
 ## Device family quirks
 

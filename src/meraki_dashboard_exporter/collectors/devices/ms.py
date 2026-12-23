@@ -635,11 +635,8 @@ class MSCollector(BaseDeviceCollector):
         """Emit gauges for a port's currently active errors/warnings.
 
         Only strings present in the port's ``errors``/``warnings`` arrays *this*
-        collection cycle are emitted (value 1). Emission goes through
-        ``parent._set_metric`` (not ``.labels().set()``) so that an error/warning
-        which clears (i.e. stops appearing in the API response) expires
-        automatically via the metric expiration manager instead of leaving a
-        stale series behind. Ports with no errors/warnings emit nothing.
+        collection cycle are emitted (value 1). One that has cleared loses its
+        series in the same pass. Ports with no errors/warnings emit nothing.
 
         Parameters
         ----------
@@ -657,6 +654,8 @@ class MSCollector(BaseDeviceCollector):
             ``_set_metric``. ``None`` ⇒ tier-derived TTL.
 
         """
+        scope = (device.get("serial", ""), str(port.get("portId", "")))
+        errors: list[dict[str, str]] = []
         for error_type in port.get("errors") or []:
             error_labels = create_port_labels(
                 device, port, org_id=org_id, org_name=org_name, error_type=error_type
@@ -668,7 +667,10 @@ class MSCollector(BaseDeviceCollector):
                 MSMetricName.MS_PORT_ERROR_ACTIVE.value,
                 ttl_seconds=ttl_seconds,
             )
+            errors.append(error_labels)
+        self.parent._expire_absent_series(self._switch_port_errors, scope, errors)
 
+        warnings: list[dict[str, str]] = []
         for warning_type in port.get("warnings") or []:
             warning_labels = create_port_labels(
                 device, port, org_id=org_id, org_name=org_name, warning_type=warning_type
@@ -680,6 +682,8 @@ class MSCollector(BaseDeviceCollector):
                 MSMetricName.MS_PORT_WARNING_ACTIVE.value,
                 ttl_seconds=ttl_seconds,
             )
+            warnings.append(warning_labels)
+        self.parent._expire_absent_series(self._switch_port_warnings, scope, warnings)
 
     def _remove_stale_label_series(
         self,
@@ -789,6 +793,7 @@ class MSCollector(BaseDeviceCollector):
                 self._remove_stale_label_series(
                     self._switch_port_8021x_status, stale_labels, _8021X_STATUS_LABEL_ORDER
                 )
+            self.parent._expire_absent_series(self._switch_port_8021x_active, port_key, [])
             return
 
         active = secure.get("active", False)
@@ -800,6 +805,7 @@ class MSCollector(BaseDeviceCollector):
             MSMetricName.MS_PORT_8021X_ACTIVE.value,
             ttl_seconds=ttl_seconds,
         )
+        self.parent._expire_absent_series(self._switch_port_8021x_active, port_key, [active_labels])
 
         auth = secure.get("authenticationStatus")
         current_statuses: set[str] = {auth} if auth else set()
@@ -845,10 +851,9 @@ class MSCollector(BaseDeviceCollector):
         shape) - no additional API call. Only *presence* of a neighbor
         advertisement is emitted (value 1); the remote system name/platform
         strings inside the cdp/lldp objects are deliberately NOT emitted
-        (attacker-influenced free text - cardinality/injection risk). Absence
-        is conveyed by the series not being (re-)set this cycle - mirrors
-        ``MS_PORT_ERROR_ACTIVE``: no explicit zero or removal, TTL expiration
-        is the sole backstop once a neighbor stops being advertised.
+        (attacker-influenced free text - cardinality/injection risk). The
+        series goes in the pass that no longer reports the neighbor, as for
+        ``MS_PORT_ERROR_ACTIVE``.
 
         Parameters
         ----------
@@ -866,6 +871,7 @@ class MSCollector(BaseDeviceCollector):
             ``_set_metric``. ``None`` ⇒ tier-derived TTL.
 
         """
+        neighbors: list[dict[str, str]] = []
         for protocol in ("cdp", "lldp"):
             neighbor = port.get(protocol)
             if not neighbor:
@@ -880,6 +886,12 @@ class MSCollector(BaseDeviceCollector):
                 MSMetricName.MS_PORT_NEIGHBOR_PRESENT.value,
                 ttl_seconds=ttl_seconds,
             )
+            neighbors.append(neighbor_labels)
+        self.parent._expire_absent_series(
+            self._switch_port_neighbor_present,
+            (device.get("serial", ""), str(port.get("portId", ""))),
+            neighbors,
+        )
 
     def _emit_port_status(
         self,
@@ -2359,24 +2371,28 @@ class MSCollector(BaseDeviceCollector):
                     # ⚠ shape unverified against a live org (#618 Phase-6
                     # notes): expects each LAG as {"id": ..., "switchPorts":
                     # [{"serial": ..., "portId": ...}, ...]}.
+                    members: list[dict[str, str]] = []
                     for lag in lags:
                         lag_id = str(lag.get("id", ""))
                         for member in lag.get("switchPorts", []) or []:
-                            member_serial = member.get("serial", "")
-                            member_port_id = str(member.get("portId", ""))
+                            member_labels = create_labels(
+                                org_id=org_id,
+                                network_id=network_id,
+                                lag_id=lag_id,
+                                serial=member.get("serial", ""),
+                                port_id=str(member.get("portId", "")),
+                            )
                             self.parent._set_metric(
                                 self._ms_link_aggregation_member,
-                                create_labels(
-                                    org_id=org_id,
-                                    network_id=network_id,
-                                    lag_id=lag_id,
-                                    serial=member_serial,
-                                    port_id=member_port_id,
-                                ),
+                                member_labels,
                                 1,
                                 MSMetricName.MS_LINK_AGGREGATION_MEMBER.value,
                                 ttl_seconds=ttl,
                             )
+                            members.append(member_labels)
+                    self.parent._expire_absent_series(
+                        self._ms_link_aggregation_member, (network_id,), members
+                    )
                 except Exception as exc:
                     if categorize_error(exc) == ErrorCategory.API_NOT_AVAILABLE:
                         answered += 1

@@ -139,6 +139,9 @@ class MetricCollector(ABC):
         self.scheduler = scheduler
         self.data_log_emitter = data_log_emitter
         self._metrics: dict[str, Any] = {}
+        # Series last seen per gauge and scope, for _expire_absent_series.
+        self._scoped_series: dict[tuple[Gauge, tuple[str, ...]], set[frozenset[tuple[str, str]]]]
+        self._scoped_series = {}
 
         # Per-metric cardinality control (#309): families named in
         # cardinality.disabled_metrics are created UNREGISTERED (never exposed
@@ -997,6 +1000,32 @@ class MetricCollector(ABC):
         120.0,
         300.0,
     )
+
+    def _expire_absent_series(
+        self, metric: Gauge, scope: tuple[str, ...], current: list[dict[str, str]]
+    ) -> None:
+        """Drop the series of a scope that its latest complete answer no longer has.
+
+        For a gauge that is set to 1 while something holds, such as an active port error. Call it
+        only after an answered request, so that a failed one leaves the series to their TTL.
+
+        Parameters
+        ----------
+        metric : Gauge
+            The Gauge owning the series.
+        scope : tuple[str, ...]
+            What the answer describes completely, such as a network id, or a serial and a port id.
+        current : list[dict[str, str]]
+            Every label set that the answer produced for the scope.
+
+        """
+        seen = {frozenset(labels.items()) for labels in current}
+        for gone in self._scoped_series.get((metric, scope), set()) - seen:
+            self._expire_metric_series(metric, dict(gone))
+        if seen:
+            self._scoped_series[metric, scope] = seen
+        else:
+            self._scoped_series.pop((metric, scope), None)
 
     @classmethod
     def _initialize_performance_metrics(cls, buckets: list[float] | None = None) -> None:

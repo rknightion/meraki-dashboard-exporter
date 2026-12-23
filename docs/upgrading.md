@@ -230,6 +230,17 @@ show the old and the new state together until the old series expired. The old se
 same pass. The same holds for `meraki_mg_uplink_status_info`, `meraki_mg_serving_cell_info`,
 `meraki_mg_esim_info`, `meraki_mg_esim_active` and `meraki_mg_ha_role`.
 
+### A switch state that ended leaves at once
+
+These series used to stay at `1` for up to their lifetime after the state had ended, or beside the
+series of the new state. They now go in the pass that no longer reports the state:
+
+- `meraki_ms_port_error_active`, `meraki_ms_port_warning_active`, `meraki_ms_port_8021x_active` and
+  `meraki_ms_port_neighbor_present`
+- `meraki_ms_power_supply_status`
+- `meraki_ms_link_aggregation_member`, `meraki_ms_stack_members` and
+  `meraki_ms_stack_member_status`
+
 ### Cellular gateway series follow the documented responses
 
 `meraki_mg_cellular_bands` and `meraki_mg_serving_cell_info` were never published, because the exporter read
