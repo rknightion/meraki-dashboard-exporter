@@ -556,6 +556,47 @@ class TestOrganisations(DeviceBehaviour):
         assert published.value(TOTAL, org_id="2", serial=AP) == 400 * 1024
         assert published.value(TOTAL, org_id="1") is None
 
+    async def test_departed_mx_mv_pacing(self, collector, dashboard, inventory) -> None:
+        """Only a complete fleet inventory can retire shared pacing keys."""
+        dashboard.reply("getOrganizations", [{"id": "1"}, {"id": "2"}])
+        dashboard.reply("getOrganizationNetworks", [])
+        dashboard.reply(AVAILABILITIES, [])
+        dashboard.reply(
+            "getOrganizationDevices",
+            [device("router", "MX67", "appliance"), device("camera", "MV12", "camera")],
+            organizationId="2",
+        )
+        mx, mv = collector.mx_collector, collector.mv_collector
+        fw = mx.firewall_collector
+        groups = (
+            ((mx.performance, mx.dhcp_subnets), "router", "old-router"),
+            ((mv.analytics, mv.sense), "camera", "old-camera"),
+            ((fw.firewall, fw.security, fw.nat, fw.vlan, fw._appliance_settings), "N_1", "N_2"),
+        )
+        for timers, live, departed in groups:
+            for timer in timers:
+                timer.done(live)
+                timer.done(departed)
+
+        original = [
+            device("old-router", "MX67", "appliance", "N_2"),
+            device("old-camera", "MV12", "camera", "N_2"),
+        ]
+        for body, status in ((original, 200), (EXHAUSTED, 403), ([{"model": "MX67"}], 200)):
+            dashboard.reply("getOrganizationDevices", body, status=status, organizationId="1")
+            await inventory.invalidate()
+            await collector.collect()
+            for timers, live, departed in groups:
+                for timer in timers:
+                    assert set(timer.stamps) == {live, departed}
+
+        dashboard.reply("getOrganizationDevices", [], organizationId="1")
+        await inventory.invalidate()
+        await collector.collect()
+        for timers, live, _ in groups:
+            for timer in timers:
+                assert set(timer.stamps) == {live}, "departed pacing key survived full inventory"
+
     async def test_failing_organisation_backs_off_alone(
         self, collector, dashboard, published, inventory
     ) -> None:

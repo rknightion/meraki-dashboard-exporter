@@ -86,6 +86,13 @@ class MXFirewallCollector(SubCollectorMixin):
         self._deployment_modes: dict[str, str] = {}
         self._initialize_metrics()
 
+    def prune_networks(self, networks: set[str]) -> None:
+        """Forget pacing and cached settings for departed appliance networks."""
+        for timer in (self.firewall, self.security, self.nat, self.vlan, self._appliance_settings):
+            timer.prune(networks)
+        for network_id in self._deployment_modes.keys() - networks:
+            del self._deployment_modes[network_id]
+
     def _mark_answered(
         self, group: EndpointGroupName, failures: Sequence[ErrorCategory | None]
     ) -> None:
