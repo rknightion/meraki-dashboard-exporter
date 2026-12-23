@@ -304,12 +304,19 @@ class InsightCollector(MetricCollector):
             return
 
         health_complete = True
+        health_asked: list[str] = []
+        health_answered: list[str] = []
         for org in organizations:
             org_id = org["id"]
             org_name = org.get("name", org_id)
             with LogContext(org_id=org_id, org_name=org_name):
                 completed = await self._collect_org(
-                    org_id, org_name, apps_due=apps_due, health_due=health_due
+                    org_id,
+                    org_name,
+                    apps_due=apps_due,
+                    health_due=health_due,
+                    health_asked=health_asked,
+                    health_answered=health_answered,
                 )
             # `with_error_handling` returns None when it swallowed an exception or
             # the deadline; only an explicit True means the org finished.
@@ -318,10 +325,11 @@ class InsightCollector(MetricCollector):
 
         # Advance the scheduler's last-ran clock for each group that was due. The
         # health group is marked only when every organization's fan-out finished,
-        # so a cut-short run is recorded as a failure and retried (#980).
+        # so a cut-short run is recorded as a failure and retried (#980). The same
+        # holds for a fan-out in which every request failed.
         if apps_due:
             self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
-        if health_due and health_complete:
+        if health_due and health_complete and (health_answered or not health_asked):
             self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
 
     @with_error_handling(
@@ -337,6 +345,8 @@ class InsightCollector(MetricCollector):
         *,
         apps_due: bool,
         health_due: bool,
+        health_asked: list[str],
+        health_answered: list[str],
     ) -> bool:
         """Collect Insight metrics for one organization.
 
@@ -351,6 +361,10 @@ class InsightCollector(MetricCollector):
         health_due : bool
             Whether the per-network application-health group is due (and
             enabled) this heartbeat.
+        health_asked : list[str]
+            Gains the network id of each health request.
+        health_answered : list[str]
+            Gains the network id of each health request that Meraki answered.
 
         Returns
         -------
@@ -379,7 +393,9 @@ class InsightCollector(MetricCollector):
 
         selected = self._app_cache.get(org_id, [])
         if health_due and selected:
-            await self._collect_application_health(org_id, org_name, selected)
+            await self._collect_application_health(
+                org_id, org_name, selected, health_asked, health_answered
+            )
         return True
 
     def _select_applications(
@@ -465,6 +481,8 @@ class InsightCollector(MetricCollector):
         org_id: str,
         org_name: str,
         selected: list[InsightApplication],
+        asked: list[str],
+        answered: list[str],
     ) -> None:
         """Fan out per-(network × application) health collection.
 
@@ -476,6 +494,10 @@ class InsightCollector(MetricCollector):
             Organization name.
         selected : list[InsightApplication]
             The (post-cap) monitored applications to query per network.
+        asked : list[str]
+            Gains the network id of each request.
+        answered : list[str]
+            Gains the network id of each request that Meraki answered.
 
         """
         # Insight data exists only for appliance networks; use the same selector as
@@ -499,8 +521,9 @@ class InsightCollector(MetricCollector):
             for network in networks:
                 network_id = network["id"]
                 for app in selected:
+                    asked.append(network_id)
                     await group.create_task(
-                        self._collect_app_health(org_id, network_id, app, ttl),
+                        self._collect_app_health(org_id, network_id, app, ttl, answered),
                         name=f"{network_id}:{app.applicationId}",
                     )
 
@@ -515,6 +538,7 @@ class InsightCollector(MetricCollector):
         network_id: str,
         app: InsightApplication,
         ttl: float | None,
+        answered: list[str],
     ) -> None:
         """Fetch and emit health for one (network, application) pair.
 
@@ -528,10 +552,13 @@ class InsightCollector(MetricCollector):
             The monitored application.
         ttl : float | None
             Per-series TTL for the INSIGHT_APP_HEALTH group.
+        answered : list[str]
+            Gains the network id when Meraki answers, also when it has no Insight data.
 
         """
         application_id = cast(str, app.applicationId)
         raw = await self._fetch_application_health(network_id, application_id)
+        answered.append(network_id)
         if raw is None:
             return
         buckets = [InsightHealthBucket.model_validate(b) for b in raw]
