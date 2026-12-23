@@ -426,36 +426,6 @@ class MetricExpirationManager:
                 metric_name, entries, config.max_series_per_family, config.action
             )
 
-    def check_family_cardinality(
-        self, metric_name: str, max_series: int, action: str = "warn"
-    ) -> int:
-        """Check one metric family against a cardinality budget.
-
-        Parameters
-        ----------
-        metric_name : str
-            Metric family (full wire name) to check.
-        max_series : int
-            Maximum number of tracked series allowed for this family.
-        action : str
-            ``"warn"`` (alarm only, keep all series — the default) or
-            ``"drop"`` (shed the oldest series down to the budget).
-
-        Returns
-        -------
-        int
-            Number of series shed (always 0 with ``action="warn"``).
-
-        """
-        entries = [
-            (key, entry.ts)
-            for key, entry in self._metric_timestamps.items()
-            if key[1] == metric_name
-        ]
-        if len(entries) <= max_series:
-            return 0
-        return self._alarm_and_maybe_shed(metric_name, entries, max_series, action)
-
     def _alarm_and_maybe_shed(
         self,
         metric_name: str,

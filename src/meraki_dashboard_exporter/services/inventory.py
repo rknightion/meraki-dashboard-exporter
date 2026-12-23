@@ -183,27 +183,12 @@ class OrganizationInventory:
             selected = self._network_filter.apply(networks)
         return [dict(network) for network in selected]
 
-    def _resolved_network_ids(self, org_id: str) -> set[str] | None:
-        """Return the set of allowed network IDs for ``org_id``, or None.
-
-        Returns None when no filter is active. Reads from the existing
-        ``_networks[org_id]`` cache; callers must ensure the cache has
-        been populated (typically via a prior ``get_networks`` call).
-        """
-        if self._network_filter is None or not self._network_filter.is_active:
-            return None
-        full = self._networks.get(org_id)
-        if full is None:
-            return None
-        return self._network_filter.resolved_ids(full)
-
     async def get_allowed_network_ids(
         self, org_id: str, *, force_refresh: bool = False
     ) -> set[str] | None:
         """Return network IDs that pass the configured filter, or None.
 
-        Unlike :meth:`_resolved_network_ids` (sync, may return ``None`` on
-        cache miss), this awaits the network cache populate path so callers
+        This awaits the network cache populate path so callers
         always receive a usable answer when a filter is active. Collectors
         that iterate org-wide SDK responses should use this as an allow-list
         to skip rows whose ``networkId`` falls outside the filter.

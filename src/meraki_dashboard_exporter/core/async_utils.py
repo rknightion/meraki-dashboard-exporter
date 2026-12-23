@@ -5,9 +5,8 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine
+from collections.abc import Callable, Coroutine
 from concurrent.futures import Executor
-from contextlib import asynccontextmanager
 from contextvars import copy_context
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -495,125 +494,6 @@ class ManagedTaskGroup:
             "active_count": self._active_count,
         }
 
-    async def wait_for_capacity(self, target_active: int = 1) -> None:
-        """Wait until the number of active tasks drops below target.
-
-        Useful for implementing backpressure in producer-consumer patterns.
-
-        Parameters
-        ----------
-        target_active : int
-            Target number of active tasks to wait for.
-
-        """
-        while len(self.tasks) >= (self.max_concurrency or target_active):
-            # Wait a bit and check again
-            await asyncio.sleep(0.1)
-
-    async def create_tasks_batch(
-        self,
-        coros: list[Coroutine[Any, Any, T]],
-        name_prefix: str = "task",
-    ) -> list[Task[T]]:
-        """Create multiple tasks at once with optional backpressure.
-
-        Parameters
-        ----------
-        coros : list[Coroutine]
-            List of coroutines to create tasks for.
-        name_prefix : str
-            Prefix for task names.
-
-        Returns
-        -------
-        list[Task[T]]
-            List of created tasks.
-
-        """
-        tasks = []
-        for i, coro in enumerate(coros):
-            task = await self.create_task(coro, name=f"{name_prefix}_{i}")
-            tasks.append(task)
-        return tasks
-
-
-async def with_timeout[T](
-    coro: Coroutine[Any, Any, T],
-    timeout: float,
-    operation: str = "operation",
-    default: T | None = None,
-) -> T | None:
-    """Execute coroutine with timeout and proper error handling.
-
-    Parameters
-    ----------
-    coro : Coroutine
-        The coroutine to execute.
-    timeout : float
-        Timeout in seconds.
-    operation : str
-        Description of the operation for logging.
-    default : T | None
-        Default value to return on timeout.
-
-    Returns
-    -------
-    T | None
-        Result from coroutine or default on timeout.
-
-    """
-    try:
-        return await asyncio.wait_for(coro, timeout=timeout)
-    except TimeoutError:
-        logger.warning(
-            f"Timeout during {operation}",
-            timeout=timeout,
-        )
-        return default
-    except Exception:
-        logger.exception(f"Error during {operation}")
-        return default
-
-
-@asynccontextmanager
-async def managed_resource[T](
-    resource_factory: Callable[[], Coroutine[Any, Any, T]],
-    cleanup_func: Callable[[T], Coroutine[Any, Any, None]] | None = None,
-    resource_name: str = "resource",
-) -> AsyncGenerator[T]:
-    """Context manager for async resource management with cleanup.
-
-    Parameters
-    ----------
-    resource_factory : Callable
-        Async function that creates the resource.
-    cleanup_func : Callable | None
-        Async function to clean up the resource.
-    resource_name : str
-        Name of the resource for logging.
-
-    Yields
-    ------
-    T
-        The created resource.
-
-    """
-    resource = None
-    try:
-        logger.debug(f"Creating {resource_name}")
-        resource = await resource_factory()
-        yield resource
-    except Exception:
-        logger.exception(f"Error with {resource_name}")
-        raise
-    finally:
-        if resource is not None and cleanup_func:
-            try:
-                logger.debug(f"Cleaning up {resource_name}")
-                await cleanup_func(resource)
-            except Exception:
-                logger.exception(f"Error cleaning up {resource_name}")
-
 
 class AsyncRetry:
     """Async retry logic with exponential backoff.
@@ -715,34 +595,3 @@ class AsyncRetry:
 
         # Should never reach here
         raise RuntimeError(f"Unexpected error in retry logic for {operation}")
-
-
-async def chunked_async_iter[T](
-    items: list[T],
-    chunk_size: int,
-    delay_between_chunks: float = 0.0,
-) -> AsyncIterator[list[T]]:
-    """Async iterator that yields chunks of items with optional delay.
-
-    Parameters
-    ----------
-    items : list[T]
-        Items to chunk.
-    chunk_size : int
-        Size of each chunk.
-    delay_between_chunks : float
-        Delay in seconds between chunks.
-
-    Yields
-    ------
-    list[T]
-        Chunks of items.
-
-    """
-    for i in range(0, len(items), chunk_size):
-        chunk = items[i : i + chunk_size]
-        yield chunk
-
-        # Delay between chunks (except for the last chunk)
-        if i + chunk_size < len(items) and delay_between_chunks > 0:
-            await asyncio.sleep(delay_between_chunks)

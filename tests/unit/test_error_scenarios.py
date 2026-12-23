@@ -12,7 +12,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from meraki_dashboard_exporter.core.error_handling import (
-    APINotAvailableError,
     CollectorError,
     ErrorCategory,
     RetryableAPIError,
@@ -482,17 +481,6 @@ class TestTimeoutErrors:
 class TestAPIUnavailable404:
     """Tests for 404 / API unavailable error handling."""
 
-    async def test_api_not_available_error_category(self) -> None:
-        """APINotAvailableError should have API_NOT_AVAILABLE category."""
-        error = APINotAvailableError("/api/v1/organizations/123/appliance/vpn/stats")
-        assert error.category == ErrorCategory.API_NOT_AVAILABLE
-
-    async def test_api_not_available_error_message(self) -> None:
-        """APINotAvailableError message should include the endpoint path."""
-        endpoint = "/api/v1/organizations/123/appliance/vpn/stats"
-        error = APINotAvailableError(endpoint)
-        assert endpoint in str(error)
-
     async def test_404_in_message_categorized_as_not_available(self) -> None:
         """Exception message containing '404' should be categorized as API_NOT_AVAILABLE."""
         error = Exception("404 Not Found")
@@ -544,12 +532,6 @@ class TestAPIUnavailable404:
         result = await call_api(collector)
         assert result is None
         assert call_count == 1  # Single call, no retries
-
-    async def test_api_not_available_error_with_context(self) -> None:
-        """APINotAvailableError can carry extra context."""
-        context = {"org_id": "123456", "network_id": "N_abc"}
-        error = APINotAvailableError("/api/v1/endpoint", context=context)
-        assert error.context == context
 
     async def test_not_found_in_message_categorized_as_not_available(self) -> None:
         """Exception containing 'not found' should be categorized as API_NOT_AVAILABLE."""

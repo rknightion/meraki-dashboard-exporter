@@ -37,7 +37,6 @@ from .core.error_handling import StartupConfigurationError
 from .core.logging import get_logger, setup_logging
 from .core.metric_expiration import MetricExpirationManager
 from .core.otel_data_logs import DataLogEmitter
-from .core.otel_logging import OTELLoggingConfig
 from .core.otel_metrics import OTelMetricsBridge
 from .core.otel_tracing import TracingConfig
 from .core.webhook_handler import (
@@ -198,11 +197,6 @@ class ExporterApp:
         self.tracing = TracingConfig(self.settings)
         self.tracing.setup_tracing()
 
-        # Initialize OTEL logging if enabled
-        self.otel_logging = OTELLoggingConfig(self.settings)
-        if self.settings.otel.enabled:
-            self.otel_logging.setup_otel_logging()
-
         # Initialize the OTLP data-log emitter (#622): a dedicated log channel for
         # high-cardinality per-entity product data. Independent of tracing; hard
         # off by default. Constructing it while disabled is a cheap no-op.
@@ -352,11 +346,6 @@ class ExporterApp:
             "commit": get_commit(),
         }
 
-    def _handle_shutdown(self) -> None:
-        """Handle shutdown request."""
-        logger.info("Shutdown requested, stopping collection...")
-        self._shutdown_event.set()
-
     async def _shutdown(self) -> None:
         """Drain process-owned work in dependency order; safe to call repeatedly."""
         async with self._shutdown_lock:
@@ -387,9 +376,6 @@ class ExporterApp:
             logger.info("Shutdown phase complete", phase="otel_metrics_stopped")
             self.tracing.shutdown()
             logger.info("Shutdown phase complete", phase="tracing_stopped")
-            if self.settings.otel.enabled:
-                self.otel_logging.shutdown()
-                logger.info("Shutdown phase complete", phase="otel_logging_stopped")
             self.data_log_emitter.shutdown()
             logger.info("Shutdown phase complete", phase="data_log_stopped")
 

@@ -1,7 +1,7 @@
 """OpenTelemetry data-log emitter for high-cardinality per-entity product data (#622).
 
 This is a NEW, dedicated OTLP **log** channel — distinct from tracing
-(``otel_tracing.py``) and from trace-context-in-logs (``otel_logging.py``,
+(``otel_tracing.py``) and from trace-context-in-logs (``logging.py``,
 which despite its name does NOT export logs). It carries per-entity detail whose
 entity population is unbounded or churny (per-client packet loss, per-connection
 rows, ...) so that data never becomes a labelled Prometheus series and never

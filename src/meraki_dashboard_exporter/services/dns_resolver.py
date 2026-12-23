@@ -71,7 +71,7 @@ class DNSResolver:
         self._total_resolution_time: float = 0.0
 
         # Dedicated, bounded thread pool for blocking reverse-DNS lookups (F-075).
-        # `socket.gethostbyaddr` cannot be interrupted, so when `with_timeout`
+        # `socket.gethostbyaddr` cannot be interrupted, so when `asyncio.wait_for`
         # abandons the await the underlying thread keeps running until the OS
         # resolver returns. Routing these lookups through the loop's DEFAULT
         # executor (`run_in_executor(None, ...)`) would let hung DNS threads
@@ -367,9 +367,8 @@ class DNSResolver:
 
         """
         try:
-            # Do not use ``with_timeout`` here: it returns its default for
-            # both deadline expiry and arbitrary exceptions. DNS accounting
-            # must expose those outcomes separately.
+            # Deadline expiry and other exceptions are caught separately:
+            # DNS accounting must expose those outcomes separately.
             hostname = await asyncio.wait_for(self._system_dns_lookup(ip), timeout=self.timeout)
             return _LookupResult(hostname)
         except TimeoutError:
@@ -612,14 +611,3 @@ class DNSResolver:
             "queue_peak_depth": self._stats["queue_peak_depth"],
             "lookup_timeouts": self._stats["lookup_timeouts"],
         }
-
-    def get_lookup_stats(self) -> dict[str, float]:
-        """Get DNS lookup statistics.
-
-        Returns
-        -------
-        dict[str, int]
-            DNS lookup statistics.
-
-        """
-        return self._stats.copy()

@@ -89,6 +89,14 @@ def _add_series(
     mgr._metric_timestamps[key] = _TrackedSeries(ts, collector, None)
 
 
+def _enforce(mgr: MetricExpirationManager, *, max_series: int, action: str = "warn") -> int:
+    """Run the cleanup loop's budget pass under this budget; return the series shed."""
+    mgr.settings.cardinality = SimpleNamespace(max_series_per_family=max_series, action=action)
+    before = len(mgr._metric_timestamps)
+    mgr._enforce_cardinality_budgets()
+    return before - len(mgr._metric_timestamps)
+
+
 def _limit_counter_value(mgr: MetricExpirationManager, metric: str) -> float:
     """Read the cardinality_limit_reached counter for a metric family."""
     return mgr._cardinality_limit_reached_total.labels(metric=metric)._value.get()
@@ -165,7 +173,7 @@ class TestWarnAction:
         for i in range(15):
             _add_series(manager, f"S{i:03d}", timestamp=now + i)
 
-        shed = manager.check_family_cardinality(_METRIC, max_series=10, action="warn")
+        shed = _enforce(manager, max_series=10, action="warn")
 
         assert shed == 0
         assert len(manager._metric_timestamps) == 15
@@ -179,10 +187,10 @@ class TestWarnAction:
         for i in range(15):
             _add_series(manager, f"S{i:03d}", timestamp=now + i)
 
-        manager.check_family_cardinality(_METRIC, max_series=10, action="warn")
+        _enforce(manager, max_series=10, action="warn")
         assert _limit_counter_value(manager, _METRIC) == 1
 
-        manager.check_family_cardinality(_METRIC, max_series=10, action="warn")
+        _enforce(manager, max_series=10, action="warn")
         assert _limit_counter_value(manager, _METRIC) == 2
 
     def test_within_budget_family_does_not_alarm(self, manager: MetricExpirationManager) -> None:
@@ -190,7 +198,7 @@ class TestWarnAction:
         for i in range(5):
             _add_series(manager, f"S{i:03d}")
 
-        shed = manager.check_family_cardinality(_METRIC, max_series=10, action="warn")
+        shed = _enforce(manager, max_series=10, action="warn")
 
         assert shed == 0
         assert _limit_counter_value(manager, _METRIC) == 0
@@ -212,9 +220,7 @@ class TestWarnAction:
                 metric=gauge,
             )
 
-        shed = manager.check_family_cardinality(
-            "meraki_test_warn_survivors", max_series=3, action="warn"
-        )
+        shed = _enforce(manager, max_series=3, action="warn")
 
         assert shed == 0
         assert len(gauge._metrics) == 8
@@ -234,7 +240,7 @@ class TestDropAction:
         for i in range(15):
             _add_series(manager, f"S{i:03d}", timestamp=now + i)
 
-        shed = manager.check_family_cardinality(_METRIC, max_series=10, action="drop")
+        shed = _enforce(manager, max_series=10, action="drop")
 
         assert shed == 5
         remaining = [k for k in manager._metric_timestamps if k[1] == _METRIC]
@@ -248,7 +254,7 @@ class TestDropAction:
         for idx, serial in enumerate(serials):
             _add_series(manager, serial, timestamp=base_time + idx)
 
-        manager.check_family_cardinality(_METRIC, max_series=5, action="drop")
+        _enforce(manager, max_series=5, action="drop")
 
         remaining_serials = set()
         for _col, _metric, frozen in manager._metric_timestamps:
@@ -268,7 +274,7 @@ class TestDropAction:
         for i in range(8):
             _add_series(manager, f"O{i:03d}", metric=other_metric, timestamp=now + i)
 
-        manager.check_family_cardinality(_METRIC, max_series=10, action="drop")
+        _enforce(manager, max_series=10, action="drop")
 
         other_entries = [k for k in manager._metric_timestamps if k[1] == other_metric]
         assert len(other_entries) == 8
@@ -279,7 +285,7 @@ class TestDropAction:
         for i in range(15):
             _add_series(manager, f"S{i:03d}", timestamp=now + i)
 
-        manager.check_family_cardinality(_METRIC, max_series=10, action="drop")
+        _enforce(manager, max_series=10, action="drop")
 
         assert _limit_counter_value(manager, _METRIC) == 1
 
@@ -303,9 +309,7 @@ class TestDropAction:
             key = (_COLLECTOR, "meraki_test_drop_shed", manager._freeze_labels(labels))
             manager._metric_timestamps[key] = _TrackedSeries(base_time + i, _COLLECTOR, None)
 
-        shed = manager.check_family_cardinality(
-            "meraki_test_drop_shed", max_series=2, action="drop"
-        )
+        shed = _enforce(manager, max_series=2, action="drop")
 
         assert shed == 3
         assert ("o1", "s0") not in gauge._metrics

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -155,66 +155,3 @@ class Settings(BaseSettings):
                 use_instead=replacement,
             )
         return self
-
-    def get_collector_config(self, collector_name: str) -> dict[str, Any]:
-        """Get configuration specific to a collector.
-
-        Parameters
-        ----------
-        collector_name : str
-            Name of the collector.
-
-        Returns
-        -------
-        dict[str, Any]
-            Collector-specific configuration.
-
-        """
-        return {
-            "enabled": collector_name in self.collectors.active_collectors,
-            "timeout": self.collectors.collector_timeout,
-        }
-
-    def to_summary(self) -> dict[str, Any]:
-        """Get a summary of the configuration (safe for logging).
-
-        Returns
-        -------
-        dict[str, Any]
-            Configuration summary without sensitive data.
-
-        """
-        from .config_logger import redact_url_setting  # noqa: PLC0415 (import cycle)
-
-        api = self.api.model_dump()
-        if api.get("requests_proxy"):
-            api["requests_proxy"] = redact_url_setting(api["requests_proxy"])
-        return {
-            "meraki": {
-                "org_id": self.meraki.org_id,
-                "api_base_url": redact_url_setting(self.meraki.api_base_url),
-            },
-            "logging": self.logging.model_dump(),
-            "api": api,
-            "scheduler": self.scheduler.model_dump(),
-            "server": self.server.model_dump(),
-            "otel": {
-                "enabled": self.otel.enabled,
-                "endpoint": redact_url_setting(self.otel.endpoint) if self.otel.endpoint else None,
-                "service_name": self.otel.service_name,
-            },
-            "monitoring": self.monitoring.model_dump(),
-            "collectors": {
-                "active": sorted(self.collectors.active_collectors),
-                "timeout": self.collectors.collector_timeout,
-            },
-            "network_filter": {
-                "is_active": self.network_filter.is_active,
-                "include_names": self.network_filter.include_names,
-                "include_ids": self.network_filter.include_ids,
-                "include_tags": self.network_filter.include_tags,
-                "exclude_names": self.network_filter.exclude_names,
-                "exclude_ids": self.network_filter.exclude_ids,
-                "exclude_tags": self.network_filter.exclude_tags,
-            },
-        }

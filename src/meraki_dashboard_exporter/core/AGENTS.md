@@ -9,8 +9,7 @@
   `meraki_exporter_*` for the exporter's own instrumentation (`CollectorMetricName`).
 - `ConfigMetricName` is deliberately an empty enum. Configuration-change metrics live under
   `OrgMetricName`; it does not need populating.
-- Two symbols are not in the module their name suggests: `batch_with_concurrency_limit()` is in
-  `error_handling.py`, not `async_utils.py`, and `CollectorProtocol` is in `collector.py`.
+- `CollectorProtocol` is not in the module its name suggests: it is in `collector.py`.
 - `OrgRateLimiter` also runs AIMD on top of the token bucket: a real 429 or `Retry-After` halves the
   effective budget, floored at 0.5 rps and at most one halving per 30s cooldown, and
   `effective_rate_per_second()` feeds straight into the scheduler's next solve. A throttled org's
@@ -19,9 +18,8 @@
   doubling to a 3600s cap, while healthy orgs keep collecting. An org that vanishes from output for
   minutes at a time is that backoff, not a collector bug.
 - Cardinality endpoints are top-level routes, not nested under `/status` (see `setup_cardinality_endpoint`).
-- `constants/config_constants.py` (`APIConfig`, `RegionalURLs`, `MerakiAPIConfig`) is legacy: its
-  `MERAKI_API_BASE_URL*` constants back the regional-origin allowlist and nothing else. Runtime
-  config comes from `Settings` / `APISettings`.
+- `constants/config_constants.py` holds only the `MERAKI_API_BASE_URL*` constants, which back the
+  regional-origin allowlist. Runtime config comes from `Settings` / `APISettings`.
 - A new enum member goes in the matching domain file under `constants/` and gets re-exported from
   `constants/__init__.py`'s `__all__`. Do not add another top-level constants module.
 

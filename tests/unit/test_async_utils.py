@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
 
 import pytest
 
 from meraki_dashboard_exporter.core.async_utils import (
     AsyncRetry,
     ManagedTaskGroup,
-    chunked_async_iter,
-    managed_resource,
-    with_timeout,
 )
 
 
@@ -134,94 +130,6 @@ class TestManagedTaskGroup:
             assert results == []
 
 
-class TestWithTimeout:
-    """Test with_timeout utility."""
-
-    async def test_successful_operation(self):
-        """Test operation that completes within timeout."""
-
-        async def quick_operation() -> str:
-            await asyncio.sleep(0.01)
-            return "success"
-
-        result = await with_timeout(quick_operation(), timeout=1.0, operation="test")
-        assert result == "success"
-
-    async def test_timeout(self):
-        """Test operation that exceeds timeout."""
-
-        async def slow_operation() -> str:
-            await asyncio.sleep(0.5)
-            return "never_reached"
-
-        result = await with_timeout(
-            slow_operation(), timeout=0.1, operation="slow_op", default="timeout_default"
-        )
-        assert result == "timeout_default"
-
-    async def test_exception_handling(self):
-        """Test handling of exceptions in operation."""
-
-        async def failing_operation() -> str:
-            raise ValueError("Operation failed")
-
-        result = await with_timeout(
-            failing_operation(), timeout=1.0, operation="failing_op", default="error_default"
-        )
-        assert result == "error_default"
-
-
-class TestManagedResource:
-    """Test managed_resource context manager."""
-
-    async def test_resource_lifecycle(self):
-        """Test resource creation and cleanup."""
-        created = False
-        cleaned = False
-
-        async def create_resource() -> dict[str, Any]:
-            nonlocal created
-            created = True
-            return {"resource": "data"}
-
-        async def cleanup_resource(resource: dict[str, Any]) -> None:
-            nonlocal cleaned
-            assert resource["resource"] == "data"
-            cleaned = True
-
-        async with managed_resource(create_resource, cleanup_resource, "test_resource") as resource:
-            assert created
-            assert resource["resource"] == "data"
-
-        assert cleaned
-
-    async def test_cleanup_on_exception(self):
-        """Test resource cleanup when exception occurs."""
-        cleaned = False
-
-        async def create_resource() -> dict[str, Any]:
-            return {"resource": "data"}
-
-        async def cleanup_resource(resource: dict[str, Any]) -> None:
-            nonlocal cleaned
-            cleaned = True
-
-        with pytest.raises(ValueError):
-            async with managed_resource(create_resource, cleanup_resource, "test_resource"):
-                raise ValueError("Test error")
-
-        assert cleaned
-
-    async def test_no_cleanup_function(self):
-        """Test resource without cleanup function."""
-
-        async def create_resource() -> str:
-            return "resource"
-
-        async with managed_resource(create_resource, resource_name="test") as resource:
-            assert resource == "resource"
-
-
 class TestAsyncRetry:
     """Test AsyncRetry functionality."""
 
@@ -316,38 +224,3 @@ class TestAsyncRetry:
         assert len(delays) == 3
         assert delays[1] >= 0.009  # Allow small variance
         assert delays[2] >= 0.019
-
-
-class TestChunkedAsyncIter:
-    """Test chunked_async_iter functionality."""
-
-    async def test_basic_chunking(self):
-        """Test basic chunking of items."""
-        items = list(range(10))
-        chunks = []
-
-        async for chunk in chunked_async_iter(items, chunk_size=3):
-            chunks.append(chunk)
-
-        assert chunks == [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9]]
-
-    async def test_chunk_delay(self):
-        """Test delay between chunks."""
-        items = list(range(6))
-        times = []
-
-        async for _chunk in chunked_async_iter(items, chunk_size=2, delay_between_chunks=0.02):
-            times.append(asyncio.get_event_loop().time())
-
-        # Should have delays between chunks (but not after last)
-        assert len(times) == 3
-        assert times[1] - times[0] >= 0.019
-        assert times[2] - times[1] >= 0.019
-
-    async def test_empty_list(self):
-        """Test chunking empty list."""
-        chunks = []
-        async for chunk in chunked_async_iter([], chunk_size=5):
-            chunks.append(chunk)
-
-        assert chunks == []
