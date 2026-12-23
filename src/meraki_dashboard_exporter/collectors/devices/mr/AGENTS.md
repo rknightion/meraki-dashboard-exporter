@@ -68,9 +68,9 @@ sweep.
 ## Stale-value retention in performance.py
 
 `MRPerformanceCollector._set_packet_metric_value` caches the last non-zero value for any metric whose
-name contains `total` but not `percent`, and reuses it when the API returns `None` or `0` for the
+name contains `total` but neither `percent` nor `lost`, and reuses it when the API returns `None` or `0` for the
 same label set, so total-packet-count gauges do not drop to zero on a transient empty response.
-Percent and loss metrics are never cached this way. A "stuck" total is this guard, not a dead
+Percent and lost-packet metrics are never cached: 0 is a real reading for them. A "stuck" total is this guard, not a dead
 collector.
 
 ## SSID usage is org-scoped only

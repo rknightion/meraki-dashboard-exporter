@@ -1334,7 +1334,9 @@ class MRPerformanceCollector(MRSubCollector):
         self._active_packet_keys.add(cache_key)
 
         # Determine if this is a "total" metric that should retain values
-        is_total_metric = "total" in metric_name and "percent" not in metric_name
+        is_total_metric = (
+            "total" in metric_name and "percent" not in metric_name and "lost" not in metric_name
+        )
 
         # For total metrics, use cached value if current value is None or 0
         if is_total_metric:
