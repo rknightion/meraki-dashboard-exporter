@@ -19,6 +19,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
 from ...core.scheduler import EndpointGroupName
+from ..subcollector_mixin import StateSeries
 from .base import BaseDeviceCollector
 
 if TYPE_CHECKING:
@@ -119,6 +120,7 @@ class MVCollector(BaseDeviceCollector):
 
         """
         super().__init__(parent)
+        self._states = StateSeries(parent)
 
         # Tracks the last time the mv_analytics group (analytics zones, recent
         # person-count, quality/retention) was collected, keyed by serial, so
@@ -418,13 +420,7 @@ class MVCollector(BaseDeviceCollector):
                 zone_id=zone_id,
                 zone_name=zone_name,
             )
-            self.parent._set_metric(
-                self._mv_zone_info,
-                labels,
-                1,
-                MVMetricName.MV_ZONE_INFO.value,
-                ttl_seconds=ttl_seconds,
-            )
+            self._states.set(self._mv_zone_info, (serial, zone_id), labels, ttl_seconds)
 
     @log_api_call("getDeviceCameraAnalyticsZones")
     @with_error_handling(
@@ -628,13 +624,7 @@ class MVCollector(BaseDeviceCollector):
             resolution=str(qr_model.resolution or ""),
             profile_id=str(qr_model.profileId or ""),
         )
-        self.parent._set_metric(
-            self._mv_quality_retention_info,
-            quality_labels,
-            1,
-            MVMetricName.MV_QUALITY_RETENTION_INFO.value,
-            ttl_seconds=ttl_seconds,
-        )
+        self._states.set(self._mv_quality_retention_info, (serial,), quality_labels, ttl_seconds)
 
         return True
 
@@ -715,10 +705,8 @@ class MVCollector(BaseDeviceCollector):
 
         Single org-wide call via ``getOrganizationCameraOnboardingStatuses``
         (the SDK method takes no ``total_pages``/pagination kwarg - this
-        endpoint is not paginated). Stale ``status`` label transitions are
-        removed by the metric-expiration manager (``parent._set_metric``
-        tracking), not by an explicit gauge-clear - mirrors
-        ``mx.py``'s ``collect_uplink_statuses``.
+        endpoint is not paginated). A changed ``status`` replaces the camera's
+        old series (``StateSeries``); the gauge is never cleared.
 
         This is NOT invoked by ``DeviceCollector`` yet (#618 Phase-4 lane
         boundary: this lane does not edit ``device.py``) - see the wiring
@@ -784,12 +772,6 @@ class MVCollector(BaseDeviceCollector):
                 serial=entry.serial,
                 status=status,
             )
-            self.parent._set_metric(
-                self._mv_onboarding_status,
-                labels,
-                1,
-                MVMetricName.MV_ONBOARDING_STATUS.value,
-                ttl_seconds=ttl_seconds,
-            )
+            self._states.set(self._mv_onboarding_status, (entry.serial,), labels, ttl_seconds)
 
         self.parent._mark_group_ran(EndpointGroupName.MV_ONBOARDING)
