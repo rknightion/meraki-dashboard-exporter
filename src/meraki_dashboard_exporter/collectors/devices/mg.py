@@ -18,6 +18,8 @@ from ...core.scheduler import EndpointGroupName
 from .base import BaseDeviceCollector
 
 if TYPE_CHECKING:
+    from prometheus_client import Gauge
+
     from ..device import DeviceCollector
 
 logger = get_logger(__name__)
@@ -386,6 +388,10 @@ class MGCollector(BaseDeviceCollector):
         """
         super().__init__(parent)
 
+        # (metric, org, entity) -> the label set last emitted, for the series
+        # whose labels carry a value that changes.
+        self._emitted: dict[tuple[str, ...], dict[str, str]] = {}
+
         self._mg_uplink_status_info = self.parent._create_gauge(
             MGMetricName.MG_UPLINK_STATUS_INFO,
             "MG cellular gateway uplink status info (1 = present)",
@@ -513,6 +519,40 @@ class MGCollector(BaseDeviceCollector):
                 LabelName.ROLE,
             ],
         )
+
+    def _set_current(
+        self,
+        gauge: Gauge,
+        name: MGMetricName,
+        entity: tuple[str, ...],
+        labels: dict[str, str],
+        value: float,
+        ttl_seconds: float | None,
+    ) -> None:
+        """Set one entity's series, removing the one its old labels named.
+
+        Parameters
+        ----------
+        gauge : Gauge
+            The gauge to set.
+        name : MGMetricName
+            Its metric name.
+        entity : tuple[str, ...]
+            The identity that must have one series, starting with the organization.
+        labels : dict[str, str]
+            The current label set.
+        value : float
+            The value to set.
+        ttl_seconds : float | None
+            Series lifetime.
+
+        """
+        key = (name.value, *entity)
+        previous = self._emitted.get(key)
+        if previous is not None and previous != labels:
+            self.parent._expire_metric_series(gauge, previous, name.value)
+        self.parent._set_metric(gauge, labels, value, name.value, ttl_seconds=ttl_seconds)
+        self._emitted[key] = labels
 
     async def collect(self, device: dict[str, Any]) -> None:
         """Collect MG-specific metrics.
@@ -667,12 +707,13 @@ class MGCollector(BaseDeviceCollector):
                     apn=uplink.apn or "",
                     ip=uplink.ip or "",
                 )
-                self.parent._set_metric(
+                self._set_current(
                     self._mg_uplink_status_info,
+                    MGMetricName.MG_UPLINK_STATUS_INFO,
+                    (org_id, serial, interface),
                     info_labels,
                     1,
-                    MGMetricName.MG_UPLINK_STATUS_INFO.value,
-                    ttl_seconds=ttl_seconds,
+                    ttl_seconds,
                 )
 
                 signal_labels = create_device_labels(
@@ -942,12 +983,13 @@ class MGCollector(BaseDeviceCollector):
                 cell_id=cell_id,
                 tac=tac,
             )
-            self.parent._set_metric(
+            self._set_current(
                 self._mg_serving_cell_info,
+                MGMetricName.MG_SERVING_CELL_INFO,
+                (org_id, serial),
                 labels,
                 1,
-                MGMetricName.MG_SERVING_CELL_INFO.value,
-                ttl_seconds=ttl_seconds,
+                ttl_seconds,
             )
             emitted += 1
 
@@ -1047,12 +1089,13 @@ class MGCollector(BaseDeviceCollector):
                 network_id=network_id,
                 provider=esim.active_provider_name(),
             )
-            self.parent._set_metric(
+            self._set_current(
                 self._mg_esim_info,
+                MGMetricName.MG_ESIM_INFO,
+                (org_id, esim.eid),
                 info_labels,
                 1,
-                MGMetricName.MG_ESIM_INFO.value,
-                ttl_seconds=ttl_seconds,
+                ttl_seconds,
             )
 
             if esim.active is not None:
@@ -1061,12 +1104,13 @@ class MGCollector(BaseDeviceCollector):
                     eid=esim.eid,
                     serial=serial,
                 )
-                self.parent._set_metric(
+                self._set_current(
                     self._mg_esim_active,
+                    MGMetricName.MG_ESIM_ACTIVE,
+                    (org_id, esim.eid),
                     active_labels,
                     1.0 if esim.active else 0.0,
-                    MGMetricName.MG_ESIM_ACTIVE.value,
-                    ttl_seconds=ttl_seconds,
+                    ttl_seconds,
                 )
             emitted += 1
 
@@ -1184,12 +1228,13 @@ class MGCollector(BaseDeviceCollector):
                     serial=serial,
                     role=ha.role,
                 )
-                self.parent._set_metric(
+                self._set_current(
                     self._mg_ha_role,
+                    MGMetricName.MG_HA_ROLE,
+                    (org_id, serial),
                     role_labels,
                     1,
-                    MGMetricName.MG_HA_ROLE.value,
-                    ttl_seconds=ttl_seconds,
+                    ttl_seconds,
                 )
 
             emitted += 1
