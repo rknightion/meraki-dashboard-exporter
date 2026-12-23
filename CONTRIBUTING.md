@@ -23,7 +23,8 @@ when you add, delete or move a module under `src/`. A change to the `Dockerfile`
 the entrypoint or the image's runtime shape is gated by `just ci` (it adds an image build, a
 structure test and a smoke test, and needs a Docker daemon); pull request CI runs it, so you may
 leave it to CI. When metrics, config, endpoints, collectors or the settings schema change, run
-`just gen`: generated files are committed and never edited by hand. A metric or label rename also
+`just gen` (it needs a Docker daemon; each `just docs-*` recipe runs without one): generated files
+are committed and never edited by hand. A metric or label rename also
 updates `grafana/dashboards/` and `grafana/alerts/`. The docs live in `docs/`.
 
 Contributor guides: [adding a collector](contributing/extending-collectors.md), the

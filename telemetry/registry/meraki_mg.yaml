@@ -1,0 +1,194 @@
+file_format: definition/2
+
+# MG cellular gateway metrics. Experimental in docs/stability.md. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_mg_cellular_bands
+    instrument: gauge
+    unit: "{band}"
+    stability: development
+    brief: "Count of cellular bands in a given state, per SIM slot and radio access technology"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: slot
+        requirement_level: required
+      - ref: connection_type
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_mg_esim_active
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Cellular gateway eSIM active status (1 = active)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: eid
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_mg_esim_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Cellular gateway eSIM inventory info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: eid
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: provider
+        requirement_level: required
+  - name: meraki_mg_esims
+    instrument: gauge
+    unit: "{esim}"
+    stability: development
+    brief: "Number of eSIMs in the organization's cellular gateway eSIM inventory"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_mg_ha_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether high availability is enabled for the cellular gateway (1 = enabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_mg_ha_role
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Cellular gateway high-availability role (1 = current role)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: role
+        requirement_level: required
+  - name: meraki_mg_serving_cell_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MG cellular gateway current serving cell tower info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: cell_id
+        requirement_level: required
+      - ref: tac
+        requirement_level: required
+  - name: meraki_mg_uplink_roaming
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MG cellular gateway uplink roaming status (1 = roaming, 0 = home)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mg_uplink_signal_rsrp_dbm
+    instrument: gauge
+    unit: "dBm"
+    stability: development
+    brief: "MG cellular gateway uplink RSRP signal strength in dBm"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mg_uplink_signal_rsrq_db
+    instrument: gauge
+    unit: "dB"
+    stability: development
+    brief: "MG cellular gateway uplink RSRQ signal quality in dB"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+  - name: meraki_mg_uplink_status_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MG cellular gateway uplink status info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: interface
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+      - ref: provider
+        requirement_level: required
+      - ref: connection_type
+        requirement_level: required
+      - ref: signal_type
+        requirement_level: required
+      - ref: roaming_status
+        requirement_level: required
+      - ref: apn
+        requirement_level: required
+      - ref: ip
+        requirement_level: required

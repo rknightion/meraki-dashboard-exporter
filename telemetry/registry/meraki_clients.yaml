@@ -1,0 +1,178 @@
+file_format: definition/2
+
+# Client metrics, off by default. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_client_application_usage_recv_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Bytes received by client per application in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+      - ref: type
+        requirement_level: required
+  - name: meraki_client_application_usage_sent_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Bytes sent by client per application in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+      - ref: type
+        requirement_level: required
+  - name: meraki_client_application_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total bytes transferred by client per application in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+      - ref: type
+        requirement_level: required
+  - name: meraki_client_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Client information join metric (client_id -> mac/description/hostname/ip/ip6/ssid); value is always 1. The superseded series is removed as soon as a client's hostname/description/IP/SSID changes, so exactly one series per client is exposed."
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+      - ref: mac
+        requirement_level: required
+      - ref: description
+        requirement_level: required
+      - ref: hostname
+        requirement_level: required
+      - ref: ip
+        requirement_level: required
+      - ref: ip6
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_client_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Client online status (1 = online, 0 = offline)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+  - name: meraki_client_usage_recv_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Bytes received by client in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+  - name: meraki_client_usage_sent_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Bytes sent by client in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+  - name: meraki_client_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total bytes transferred by client in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+  - name: meraki_clients_per_ssid_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Count of clients per SSID, over the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_clients_per_vlan_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Count of clients per VLAN, over the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: vlan
+        requirement_level: required
+  - name: meraki_wireless_client_capabilities_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Count of wireless clients by capability, over the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: type
+        requirement_level: required
+  - name: meraki_wireless_client_rssi
+    instrument: gauge
+    unit: "dBm"
+    stability: stable
+    brief: "Wireless client RSSI (Received Signal Strength Indicator) in dBm, most recent 5-min sample; collected only when MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED=true"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+  - name: meraki_wireless_client_snr
+    instrument: gauge
+    unit: "dB"
+    stability: stable
+    brief: "Wireless client SNR (Signal-to-Noise Ratio) in dB, most recent 5-min sample; collected only when MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED=true"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required

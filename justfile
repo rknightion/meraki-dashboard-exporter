@@ -17,7 +17,7 @@ weaver := 'docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "' + justfile_
 semconv_file := "src/meraki_dashboard_exporter/core/constants/semconv.py"
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
-# Every path a scripts/generate_*.py writes. `gen-check` diffs exactly these.
+# Every path a scripts/generate_*.py writes. `docs-check` diffs exactly these.
 generated := "docs/config.md docs/metrics/metrics.md docs/collectors/reference.md docs/reference/endpoints.md docs/scaling-guide.md .env.example charts/meraki-dashboard-exporter/values.yaml charts/meraki-dashboard-exporter/templates/configmap.yaml charts/meraki-dashboard-exporter/templates/_validation.tpl"
 
 version := `sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml 2>/dev/null || echo 0.0.0`
@@ -92,15 +92,19 @@ api-suggest:
 harness-validate:
     uv run --locked python -m tests.harness.runner validate-corpus
 
-# fail if generated artefacts drift, without rewriting the checkout
+# fail if any generated artefact drifts, the metric constants included; needs Docker
+[group('check')]
+gen-check: semconv-check docs-check
+
+# fail if a scripts/generate_*.py artefact drifts, without rewriting the checkout
 [group('check')]
 [script('bash')]
-gen-check:
+docs-check:
     set -euo pipefail
     scratch=$(mktemp -d)
     trap 'rm -rf -- "$scratch"' EXIT
     cp -R -- src scripts docs charts pyproject.toml README.md .env.example "$scratch/"
-    GENERATOR_ROOT="$scratch" just gen
+    GENERATOR_ROOT="$scratch" just _gen-docs
     stale=0
     for path in {{ generated }}; do
         if ! diff -u -- "$path" "$scratch/$path"; then stale=1; fi
@@ -232,7 +236,7 @@ smoke tag="meraki-dashboard-exporter:latest":
 
 # the source-tree gate: the CI test job runs this, then groma-check
 [group('check')]
-check: fmt-check lint typecheck gen-check api-conformance security-exceptions cloud-setup-check test
+check: fmt-check lint typecheck docs-check api-conformance security-exceptions cloud-setup-check test
 
 # validate reviewed Trivy vulnerability exceptions and their expiry dates
 [group('check')]
@@ -255,9 +259,11 @@ cloud-setup-check:
 [group('check')]
 ci: check semconv-check image image-verify image-structure smoke
 
-# regenerate every committed generated artefact from the source tree
+# regenerate every committed generated artefact from the source tree; needs Docker
 [group('gen')]
-gen: docs-config docs-env docs-helm docs-scaling docs-metrics docs-collectors docs-endpoints validate-env-docs
+gen: semconv _gen-docs
+
+_gen-docs: docs-config docs-env docs-helm docs-scaling docs-metrics docs-collectors docs-endpoints validate-env-docs
 
 # check the telemetry registry and regenerate the metric name constants; needs Docker
 [group('gen')]

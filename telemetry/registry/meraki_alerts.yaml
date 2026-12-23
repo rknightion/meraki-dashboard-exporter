@@ -1,0 +1,68 @@
+file_format: definition/2
+
+# Alert metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_alerts_active
+    instrument: gauge
+    unit: "{alert}"
+    stability: stable
+    brief: "Number of active Meraki assurance alerts"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: alert_type
+        requirement_level: required
+      - ref: category_type
+        requirement_level: required
+      - ref: severity
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_alerts_by_network
+    instrument: gauge
+    unit: "{alert}"
+    stability: stable
+    brief: "Number of active alerts per network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_alerts_by_severity
+    instrument: gauge
+    unit: "{alert}"
+    stability: stable
+    brief: "Number of active alerts by severity"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: severity
+        requirement_level: required
+  - name: meraki_network_health_alerts
+    instrument: gauge
+    unit: "{alert}"
+    stability: stable
+    brief: "Number of active network health alerts by category and severity"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: category
+        requirement_level: required
+      - ref: severity
+        requirement_level: required
+  - name: meraki_sensor_alerts_count
+    instrument: gauge
+    unit: "{alert}"
+    stability: stable
+    brief: "Number of sensor alerts in the last hour by metric type"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: metric
+        requirement_level: required
