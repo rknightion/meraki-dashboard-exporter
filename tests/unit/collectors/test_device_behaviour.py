@@ -17,7 +17,11 @@ from pydantic import SecretStr
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.core.config import Settings
-from meraki_dashboard_exporter.core.error_handling import CollectorError, NothingCollectedError
+from meraki_dashboard_exporter.core.error_handling import (
+    CollectorError,
+    ErrorCategory,
+    NothingCollectedError,
+)
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.network_filter import NetworkFilter
 from meraki_dashboard_exporter.core.org_health import OrgHealthTracker
@@ -1444,6 +1448,22 @@ class TestFamilies(DeviceBehaviour):
         assert len(dashboard.sent(operation)) == 1
         errors = "meraki_exporter_collector_errors_total"
         assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+
+    async def test_unavailable_endpoint_is_not_a_counted_failure(
+        self, collector, dashboard, published
+    ) -> None:
+        """An endpoint this organisation does not have must not set off the collector error alert."""
+        serve(dashboard, [device()])
+        await collector.collect()
+        errors = {"collector": "DeviceCollector", "error_type": "api_not_available"}
+        before = published.value("meraki_exporter_collector_errors_total", **errors)
+
+        collector._track_logged_failure(CollectorError("gone", ErrorCategory.API_NOT_AVAILABLE))
+        assert published.value("meraki_exporter_collector_errors_total", **errors) == before
+
+        collector._track_logged_failure(CollectorError("slow", ErrorCategory.TIMEOUT))
+        errors["error_type"] = "timeout"
+        assert published.value("meraki_exporter_collector_errors_total", **errors) == 1
 
     async def test_failed_switch_is_counted(
         self, collector, dashboard, published, settings

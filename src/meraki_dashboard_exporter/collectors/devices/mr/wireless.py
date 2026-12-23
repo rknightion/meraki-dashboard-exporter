@@ -287,7 +287,8 @@ class MRWirelessCollector:
                     skipped_count=skipped,
                 )
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect SSID status",
                 org_id=org_id,
@@ -395,7 +396,8 @@ class MRWirelessCollector:
                     ttl_seconds=ttl,
                 )
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect SSID usage",
                 org_id=org_id,
