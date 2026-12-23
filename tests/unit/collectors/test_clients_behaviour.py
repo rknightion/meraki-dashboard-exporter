@@ -759,10 +759,21 @@ class TestFailures(SignalOn):
         serve(dashboard, client())
         dashboard.reply(operation, {"errors": ["Boom"]}, status=status)
 
-        await collector.collect()
+        expected_kinds = {kind}
+        if operation == CLIENTS_OP:
+            # The only network did not answer the client-list request.
+            with pytest.raises(NothingCollectedError):
+                await collector.collect()
+            expected_kinds.add("NothingCollectedError")
+        else:
+            await collector.collect()
 
-        assert {dict(key)["error_type"]: n for key, n in published.series(ERRORS).items()} == {
-            kind: 1
+        assert published.series(ERRORS) == {
+            frozenset({
+                ("io_m7kni_exporter_collector_name", "ClientsCollector"),
+                ("error_type", error_type),
+            }): 1
+            for error_type in expected_kinds
         }
 
     @pytest.mark.parametrize("operation", [CLIENTS_OP, APPS_OP, SIGNAL_OP])
@@ -789,7 +800,11 @@ class TestLogs(SignalOn):
         dashboard.reply(operation, {"errors": ["about secret-id"]}, status=400)
 
         with capture_logs() as lines:
-            await collector.collect()
+            if operation == CLIENTS_OP:
+                with pytest.raises(NothingCollectedError):
+                    await collector.collect()
+            else:
+                await collector.collect()
 
         shown = [line for line in lines if line["log_level"] in {"error", "warning", "info"}]
         assert [line for line in shown if line["log_level"] == "error"]
