@@ -340,10 +340,9 @@ class AlertsCollector(MetricCollector):
                 api_calls_made += sensor_successes
 
             # One answer is enough to advance the clock, and so is having no sensor
-            # network to ask. When every network failed the group has not run.
-            if sensor_networks and sensor_successes == 0:
-                self._mark_group_failed(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
-            else:
+            # network to ask. When every network failed the attempt stays open, and
+            # the scheduler counts it as a failure when the run ends.
+            if not sensor_networks or sensor_successes > 0:
                 self._mark_group_ran(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
 
         # Log collection summary

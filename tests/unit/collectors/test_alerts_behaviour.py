@@ -927,9 +927,14 @@ class TestSchedule(Scheduled):
     async def test_no_sensor_network_answering_is_a_failure(
         self, collector, dashboard, scheduler
     ) -> None:
-        """With every network failing the group has not succeeded."""
+        """With every network failing the group has not succeeded, and one failure is counted."""
         dashboard.reply(SENSORS, SDK_ERROR, status=404)
+        assert scheduler._group_failures is not None
+        # The counter belongs to the process, so compare it with its value before the run.
+        failures = scheduler._group_failures.labels(group=EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
+        before = failures._value.get()
 
         await collector.collect()
 
         assert self.succeeded(scheduler) == {EndpointGroupName.ALERTS_ASSURANCE}
+        assert failures._value.get() == before + 1
