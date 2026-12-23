@@ -1284,6 +1284,7 @@ class ClientsCollector(MetricCollector):
 
         # Update aggregated metrics after processing all clients
         # 1. Wireless capabilities metrics
+        capabilities_series: list[dict[str, str]] = []
         for capability, count in capabilities_count.items():
             # Use create_network_labels for network-level metrics
             network_data = {"id": network_id, "name": network_name}
@@ -1293,6 +1294,7 @@ class ClientsCollector(MetricCollector):
                 org_name=org_name,
                 type=capability,
             )
+            capabilities_series.append(cap_labels)
             self._set_metric(
                 self.client_capabilities_count,
                 cap_labels,
@@ -1306,8 +1308,12 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
+        self._expire_absent_series(
+            self.client_capabilities_count, (network_id,), capabilities_series
+        )
 
         # 2. SSID metrics
+        ssid_series: list[dict[str, str]] = []
         for ssid_name, count in ssid_count.items():
             # Use create_network_labels for network-level metrics
             network_data = {"id": network_id, "name": network_name}
@@ -1317,6 +1323,7 @@ class ClientsCollector(MetricCollector):
                 org_name=org_name,
                 ssid=ssid_name,
             )
+            ssid_series.append(ssid_labels)
             self._set_metric(
                 self.clients_per_ssid,
                 ssid_labels,
@@ -1330,8 +1337,10 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
+        self._expire_absent_series(self.clients_per_ssid, (network_id,), ssid_series)
 
         # 3. VLAN metrics
+        vlan_series: list[dict[str, str]] = []
         for vlan_id, count in vlan_count.items():
             # Use create_network_labels for network-level metrics
             network_data = {"id": network_id, "name": network_name}
@@ -1341,6 +1350,7 @@ class ClientsCollector(MetricCollector):
                 org_name=org_name,
                 vlan=vlan_id,
             )
+            vlan_series.append(vlan_labels)
             self._set_metric(
                 self.clients_per_vlan,
                 vlan_labels,
@@ -1354,6 +1364,7 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
+        self._expire_absent_series(self.clients_per_vlan, (network_id,), vlan_series)
 
     @with_error_handling(
         operation="Collect application usage",
