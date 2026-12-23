@@ -215,6 +215,25 @@ class TestHealth(InsightBehaviourTest):
         for name, _, _, _ in READINGS:
             assert published.value(f"{PREFIX}{name}", network_id="N_1") == 0
 
+    @pytest.mark.parametrize("newest_first", [False, True])
+    async def test_the_latest_complete_bucket_is_used(
+        self, newest_first, collector, dashboard, published
+    ) -> None:
+        """The metrics page: the most recent complete five minutes, so not the running ones.
+
+        The API reference does not give the order of the rows.
+        """
+        rows = [
+            bucket(35, wanLatencyMs=1000),
+            bucket(5, wanLatencyMs=2000),
+            bucket(-3, wanLatencyMs=3000),
+        ]
+        dashboard.reply(HEALTH, rows[::-1] if newest_first else rows, networkId="N_1")
+
+        await collector.collect()
+
+        assert published.value(WAN, network_id="N_1") == 2
+
     async def test_an_empty_bucket_is_passed_over(self, collector, dashboard, published) -> None:
         """Without any reading, the newest five minutes say nothing."""
         empty = bucket(5, **{field: None for _, field, _, _ in READINGS})
