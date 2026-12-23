@@ -955,72 +955,26 @@ class DeviceCollector(MetricCollector):
                 spread_window = self._get_smoothing_window()
                 min_delay = self.settings.api.smoothing_min_batch_delay
                 max_delay = self.settings.api.smoothing_max_batch_delay
-                used_fallback = False
+                read_per_switch = False
 
                 if self.settings.api.ms_port_status_use_org_endpoint:
-                    status_result = await self.ms_collector.collect_port_statuses_by_switch(
+                    await self.ms_collector.collect_port_statuses_by_switch(
                         org_id,
                         org_name,
                         ms_devices,
                     )
-                    if status_result is False:
-                        # #997: False means the SDK lacks the org endpoint. A
-                        # transient failure returns None and is not answered
-                        # with a call per switch.
-                        used_fallback = True
-                        logger.warning(
-                            "Org-level switch port status endpoint unavailable; falling back to per-device status",
-                            org_id=org_id,
-                        )
-                        # Record an attempt for MS_PORT_USAGE so a failed pass is
-                        # finalised as failed; the result is not needed.
-                        self._should_run_group(EndpointGroupName.MS_PORT_USAGE)
-                        await self._collect_ms_per_switch_pass(
-                            org_id, ms_devices, spread_window, min_delay, max_delay
-                        )
-                    elif status_result is None:
-                        logger.warning(
-                            "Org-level switch port status collection failed; "
-                            "skipping the per-device fallback this cycle",
-                            org_id=org_id,
-                        )
 
-                    if not used_fallback:
-                        usage_devices = [
-                            device
-                            for device in ms_devices
-                            if self.ms_collector._should_collect_port_usage(
-                                device.get("serial", "")
-                            )
-                        ]
-
-                        if usage_devices:
-                            # Prefer the org-wide usage/PoE endpoints (2 calls per
-                            # org) over the per-switch loop (~1 call per switch) -
-                            # F-168. Falls back to the per-device batched loop only
-                            # when the SDK lacks the org-wide endpoints.
-                            usage_result = await self.ms_collector.collect_port_usage_by_switch(
-                                org_id,
-                                org_name,
-                                usage_devices,
-                            )
-                            if usage_result is False:
-                                await process_in_batches_with_errors(
-                                    usage_devices,
-                                    self.ms_collector.collect_device_port_usage_metrics,
-                                    batch_size=self.settings.api.device_batch_size,
-                                    delay_between_batches=self.settings.api.batch_delay,
-                                    spread_over_seconds=spread_window,
-                                    initial_delay=self._get_smoothing_offset(f"{org_id}:ms_usage"),
-                                    min_batch_delay=min_delay,
-                                    max_batch_delay=max_delay,
-                                    max_concurrency=self.settings.api.concurrency_limit,
-                                    item_description="MS port usage",
-                                    error_context_func=lambda device: {"serial": device["serial"]},
-                                    on_error=lambda error: self._track_error(
-                                        categorize_error(error)
-                                    ),
-                                )
+                    usage_devices = [
+                        device
+                        for device in ms_devices
+                        if self.ms_collector._should_collect_port_usage(device.get("serial", ""))
+                    ]
+                    if usage_devices:
+                        await self.ms_collector.collect_port_usage_by_switch(
+                            org_id,
+                            org_name,
+                            usage_devices,
+                        )
                 else:
                     # Per-switch collection is the only path here. Gate it on both
                     # port groups (no short-circuit: each needs its attempt
@@ -1040,13 +994,13 @@ class DeviceCollector(MetricCollector):
                     status_due = self._should_run_group(EndpointGroupName.MS_PORT_STATUS)
                     usage_due = self._should_run_group(EndpointGroupName.MS_PORT_USAGE)
                     if status_due or usage_due:
-                        used_fallback = True
+                        read_per_switch = True
                         await self._collect_ms_per_switch_pass(
                             org_id, ms_devices, spread_window, min_delay, max_delay
                         )
 
                 # Collect packet statistics with smoothing and interval gating
-                if not used_fallback:
+                if not read_per_switch:
                     # Filter before batching: the batch helper sleeps its smoothing
                     # delays for every item it is given, due or not (#975).
                     packet_devices = [

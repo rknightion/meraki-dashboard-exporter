@@ -184,7 +184,7 @@ class TestMSPortStatusGate(_MSGatingBase):
     async def test_org_port_status_gate_skips_fetch(
         self, mock_api, settings, isolated_registry, inventory
     ) -> None:
-        """A not-due gate skips the fetch and returns True (no coordinator fallback)."""
+        """A not-due gate skips the fetch and returns True."""
         sched = _FakeScheduler({EndpointGroupName.MS_PORT_STATUS: False})
         dc = self._device_collector(mock_api, settings, isolated_registry, inventory, sched)
         devices = [{"serial": "Q2XX-1", "networkId": "net1", "name": "sw1"}]
@@ -826,7 +826,7 @@ class TestMSPowerSummaryGate(_MSGatingBase):
 
 
 class TestMSPortFallback(_MSGatingBase):
-    """#997: the per-switch port pass runs only when the org endpoint is absent or opted out."""
+    """#997: the per-switch port pass runs only when the org endpoint is opted out."""
 
     _SWITCHES = ("Q2XX-1", "Q2XX-2")
 
@@ -872,20 +872,23 @@ class TestMSPortFallback(_MSGatingBase):
         mock_api.switch.getDeviceSwitchPortsStatuses.assert_not_called()
         assert EndpointGroupName.MS_PORT_STATUS not in sched.marked
 
-    async def test_unsupported_endpoint_falls_back_and_marks(
+    async def test_endpoint_missing_from_the_library_is_a_counted_failure(
         self, mock_api, settings, isolated_registry, inventory
     ) -> None:
-        """An SDK without the org endpoint takes the per-switch pass and closes both groups."""
+        """A library without the org endpoints fails that data; it does not ask switch by switch."""
         sched = _FakeScheduler()
         dc = self._build(mock_api, settings, isolated_registry, inventory, sched)
-        dc.ms_collector._org_port_status_supported = False
+        del mock_api.switch.getOrganizationSwitchPortsStatusesBySwitch
+        del mock_api.switch.getOrganizationSwitchPortsUsageHistoryByDeviceByInterval
+        dc._track_error = MagicMock()  # type: ignore[method-assign]
 
         await dc._collect_org_devices("org1", "Org")
 
-        assert mock_api.switch.getDeviceSwitchPortsStatuses.call_count == len(self._SWITCHES)
-        assert EndpointGroupName.MS_PORT_STATUS in sched.marked
-        assert EndpointGroupName.MS_PORT_USAGE in sched.marked
-        assert dc.ms_collector._active_serials == set(self._SWITCHES)
+        mock_api.switch.getDeviceSwitchPortsStatuses.assert_not_called()
+        assert dc._track_error.call_count >= 2
+        assert EndpointGroupName.MS_PORT_STATUS not in sched.marked
+        assert EndpointGroupName.MS_PORT_USAGE not in sched.marked
+        assert mock_api.switch.getDeviceSwitchPortsStatusesPackets.call_count == len(self._SWITCHES)
 
     async def test_flag_off_pass_is_gated_and_marked(
         self, mock_api, settings, isolated_registry, inventory

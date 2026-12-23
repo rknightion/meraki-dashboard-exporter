@@ -98,10 +98,10 @@ Per-device calls make one API request per device, which creates high API call vo
 
 | Endpoint | Collector File | Can Replace With | Estimated Savings |
 |----------|---------------|-----------------|---------|
-| `getDeviceSwitchPortsStatuses` | `collectors/devices/ms.py:508`, `collectors/devices/ms.py:646` | `getOrganizationSwitchPortsStatusesBySwitch` | ~N calls → 1 call (N = number of MS devices) |
+| `getDeviceSwitchPortsStatuses` | `collectors/devices/ms.py` | `getOrganizationSwitchPortsStatusesBySwitch` | ~N calls → 1 call (N = number of MS devices) |
 | `getDeviceSwitchPortsStatusesPackets` | `collectors/devices/ms.py:852` | No org-level equivalent currently | Cannot reduce |
 
-**Note:** `getDeviceSwitchPortsStatuses` already has a preferred org-level alternative (`getOrganizationSwitchPortsStatusesBySwitch`) implemented in `collect_port_statuses_by_switch()`. The per-device fallback at lines 508 and 646 is only used when the org-level endpoint is unavailable in the SDK. This is correct conditional behavior, not a reduction opportunity.
+**Note:** `getDeviceSwitchPortsStatuses` already has a preferred org-level alternative (`getOrganizationSwitchPortsStatusesBySwitch`) implemented in `collect_port_statuses_by_switch()`. The per-device call is only used when `MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT` is `false`. This is a setting, not a reduction opportunity.
 
 ---
 
@@ -179,10 +179,10 @@ Assuming: 1 org, 20 networks (10 wireless), 50 MS switches, 30 MR APs.
 | Per-org inventory (cached) | ~6 | Shared via `OrganizationInventory` |
 | Per-org non-cached | ~20 | One-shot org-level endpoints |
 | Per-network network health calls | 50 | No org-wide equivalent |
-| Per-device fallback (MS ports) | 0* | Org-level path preferred |
+| Per-device calls (MS ports) | 0* | Org-level path preferred |
 | **Total direct API calls** | **~76** | |
 
-\* Per-device fallback for MS port statuses is only triggered if the SDK lacks the org-level endpoint, which is expected to be rare.
+\* Per-device calls for MS port statuses are only made when `MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT` is `false`.
 
 The ~15% reduction projected by the original audit has largely been realised
 via the inventory-routing refactor. Remaining opportunities (notably
