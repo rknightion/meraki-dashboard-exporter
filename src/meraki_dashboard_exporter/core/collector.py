@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from opentelemetry import trace
@@ -1038,6 +1039,36 @@ class MetricCollector(ABC):
             self._scoped_series[metric, scope] = seen
         else:
             self._scoped_series.pop((metric, scope), None)
+
+    def _publish_readings(
+        self,
+        metric: Gauge,
+        scope: tuple[str, ...],
+        readings: Sequence[tuple[dict[str, str], float | None]],
+        *,
+        ttl_seconds: float | None = None,
+    ) -> None:
+        """Publish what a complete answer gives for one gauge, and drop its other series.
+
+        A reading of None is a figure that Meraki left out. It is not published, and an earlier
+        value for the same labels goes with it.
+
+        Parameters
+        ----------
+        metric : Gauge
+            The Gauge owning the series.
+        scope : tuple[str, ...]
+            What the answer describes completely, as for ``_expire_absent_series``.
+        readings : Sequence[tuple[dict[str, str], float | None]]
+            Labels and value of every row of the answer.
+        ttl_seconds : float | None
+            Per-series TTL, as for ``_set_metric``.
+
+        """
+        given = [(labels, value) for labels, value in readings if value is not None]
+        self._expire_absent_series(metric, scope, [labels for labels, _ in given])
+        for labels, value in given:
+            self._set_metric(metric, labels, value, ttl_seconds=ttl_seconds)
 
     @classmethod
     def _initialize_performance_metrics(cls, buckets: list[float] | None = None) -> None:

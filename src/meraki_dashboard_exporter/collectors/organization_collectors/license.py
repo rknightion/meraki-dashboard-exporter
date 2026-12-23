@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -228,8 +229,8 @@ class LicenseCollector(BaseOrganizationCollector):
     def _publish(
         self,
         org_id: str,
-        totals: list[tuple[dict[str, str], int]],
-        expiring: list[tuple[dict[str, str], int]],
+        totals: Sequence[tuple[dict[str, str], float | None]],
+        expiring: Sequence[tuple[dict[str, str], float | None]],
     ) -> None:
         """Publish the current licence counts and drop the ones that are gone.
 
@@ -237,19 +238,17 @@ class LicenseCollector(BaseOrganizationCollector):
         ----------
         org_id : str
             Organization ID.
-        totals : list[tuple[dict[str, str], int]]
+        totals : Sequence[tuple[dict[str, str], float | None]]
             Labels and count for each license type and status.
-        expiring : list[tuple[dict[str, str], int]]
+        expiring : Sequence[tuple[dict[str, str], float | None]]
             Labels and count for each license type.
 
         """
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_LICENSES)
         for name, series in (("_licenses_total", totals), ("_licenses_expiring", expiring)):
-            self.parent._expire_absent_series(
-                getattr(self.parent, name), (org_id,), [labels for labels, _ in series]
+            self.parent._publish_readings(
+                getattr(self.parent, name), (org_id,), series, ttl_seconds=ttl
             )
-            for labels, count in series:
-                self._set_metric_value(name, labels, count, ttl_seconds=ttl)
 
     def _process_licensing_states(self, org_id: str, org_name: str, states: dict[str, Any]) -> None:
         """Process the licenses-overview ``states`` counts.
@@ -403,7 +402,7 @@ class LicenseCollector(BaseOrganizationCollector):
         # `status` - gating on status == "OK" meant an org reported in any
         # other status (e.g. "EXPIRED") never had its expiring gauge
         # updated, leaving it stale or absent (F-097).
-        expiring: list[tuple[dict[str, str], int]] = []
+        expiring: list[tuple[dict[str, str], float | None]] = []
         expiration_date = overview.get("expirationDate")
         exp_dt = self._parse_meraki_date(expiration_date) if expiration_date else None
         if exp_dt:

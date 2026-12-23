@@ -586,8 +586,7 @@ class InsightCollector(MetricCollector):
                 network_id=network_id,
                 application_id=application_id,
             )
-            return
-        self._emit_health(org_id, network_id, application_id, bucket, ttl)
+        self._emit_health(org_id, network_id, application_id, bucket or InsightHealthBucket(), ttl)
 
     @staticmethod
     def _newest_complete_bucket(
@@ -639,7 +638,7 @@ class InsightCollector(MetricCollector):
         application_id : str
             Monitored-application ID.
         bucket : InsightHealthBucket
-            The selected complete bucket.
+            The selected complete bucket, or an empty one when there is none.
         ttl : float | None
             Per-series TTL for the INSIGHT_APP_HEALTH group.
 
@@ -650,53 +649,45 @@ class InsightCollector(MetricCollector):
             application_id=application_id,
         )
 
-        def _emit(metric: Gauge, name: str, value: float | None) -> None:
-            if value is None:
-                return
-            self._set_metric(metric, labels, value, name, ttl_seconds=ttl)
+        def _emit(metric: Gauge, value: float | None) -> None:
+            self._publish_readings(
+                metric, (org_id, network_id, application_id), [(labels, value)], ttl_seconds=ttl
+            )
 
         # Latency/response-duration: API milliseconds -> seconds.
         _emit(
             self._wan_latency,
-            InsightMetricName.INSIGHT_APPLICATION_WAN_LATENCY_SECONDS.value,
             None if bucket.wanLatencyMs is None else bucket.wanLatencyMs / 1000,
         )
         _emit(
             self._lan_latency,
-            InsightMetricName.INSIGHT_APPLICATION_LAN_LATENCY_SECONDS.value,
             None if bucket.lanLatencyMs is None else bucket.lanLatencyMs / 1000,
         )
         _emit(
             self._response_duration,
-            InsightMetricName.INSIGHT_APPLICATION_RESPONSE_DURATION_SECONDS.value,
             None if bucket.responseDuration is None else bucket.responseDuration / 1000,
         )
         # Loss: percent, as-is.
         _emit(
             self._wan_loss,
-            InsightMetricName.INSIGHT_APPLICATION_WAN_LOSS_PERCENT.value,
             bucket.wanLossPercent,
         )
         _emit(
             self._lan_loss,
-            InsightMetricName.INSIGHT_APPLICATION_LAN_LOSS_PERCENT.value,
             bucket.lanLossPercent,
         )
         # Throughput: API decimal kilobytes/second -> bytes/second (×1000).
         _emit(
             self._sent_bytes_per_second,
-            InsightMetricName.INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND.value,
             None if bucket.sent is None else bucket.sent * 1000,
         )
         _emit(
             self._recv_bytes_per_second,
-            InsightMetricName.INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND.value,
             None if bucket.recv is None else bucket.recv * 1000,
         )
         # Windowed client count.
         _emit(
             self._clients_count,
-            InsightMetricName.INSIGHT_APPLICATION_CLIENTS_COUNT.value,
             None if bucket.numClients is None else float(bucket.numClients),
         )
 

@@ -110,7 +110,8 @@ Check your own queries and thresholds.
 - A device model, application category, licence state, Early Access opt-in or leaderboard row that is
   no longer in Meraki's answer now goes absent at once. It used to keep its last value until it
   expired.
-- A usage, count or adaptive policy figure that Meraki leaves out is now absent. It used to read `0`.
+- A usage, count or adaptive policy figure that Meraki leaves out is now absent, also when an earlier
+  answer had it. It used to read `0`.
 - When one of the three top usage requests fails, the other two leaderboards are still published.
 - `meraki_org_top_client_usage_total_bytes` and `meraki_org_webhook_deliveries_count` now leave out
   the networks that the network filter excludes, and so do the webhook delivery log records.
@@ -146,7 +147,7 @@ organisation without the licensing model (400, 402 or 404) is still left out qui
 ### Meraki Insight series follow the documented buckets
 
 - Application health now comes from the most recent complete five-minute bucket. The bucket that is
-  still filling is ignored.
+  still filling is ignored. A reading that the bucket does not have goes absent at once.
 - A renamed application keeps one info series, with its new name.
 - An organisation without an Insight licence adds no collector errors.
 - A run that cannot read any application list now fails, and health that could not be read is tried

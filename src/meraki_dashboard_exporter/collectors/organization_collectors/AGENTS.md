@@ -62,9 +62,10 @@ exhausted-retry error shape raises instead of poisoning that cache with zeros.
 
 ## Rows that leave an answer
 
-Pass every label set of a successful answer to `parent._expire_absent_series(gauge, (org_id,), labels)`,
-so that a series the answer no longer has goes at once instead of keeping its last value until it
-expires.
+Publish each gauge of a successful answer with
+`parent._publish_readings(gauge, (org_id,), [(labels, value), ...], ttl_seconds=ttl)`, with `None` for a
+figure that Meraki left out. A series without a reading in the answer then goes at once instead of
+keeping its last value until it expires. `parent._expire_absent_series` is the part that only drops.
 
 ## Fixed request parameters
 

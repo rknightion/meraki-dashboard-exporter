@@ -1146,32 +1146,18 @@ class OrganizationCollector(MetricCollector):
         org_data = {"id": org_id, "name": org_name}
 
         if self._devices_by_model_total:
-            self._expire_absent_series(
+            self._publish_readings(
                 self._devices_by_model_total,
                 (org_id,),
                 [
-                    create_org_labels(org_data, model=row.get("model", "Unknown"))
+                    (
+                        create_org_labels(org_data, model=row.get("model", "Unknown")),
+                        row.get("total"),
+                    )
                     for row in counts or []
                 ],
+                ttl_seconds=ttl,
             )
-            for model_data in counts or []:
-                model = model_data.get("model", "Unknown")
-                count = model_data.get("total")
-                if count is None:
-                    continue
-                labels = create_org_labels(
-                    org_data,
-                    model=model,
-                )
-                # Route through _set_metric so models that drop out of the
-                # fleet expire instead of freezing at their last count.
-                self._set_metric(
-                    self._devices_by_model_total,
-                    labels,
-                    count,
-                    OrgMetricName.ORG_DEVICES_BY_MODEL.value,
-                    ttl_seconds=ttl,
-                )
         else:
             logger.error("_devices_by_model_total metric not initialized")
 
@@ -1347,12 +1333,11 @@ class OrganizationCollector(MetricCollector):
             org_data = {"id": org_id, "name": org_name}
             org_labels = create_org_labels(org_data)
 
-            if total is not None:
-                self._set_metric(self._packetcaptures_total, org_labels, total, ttl_seconds=ttl)
-            if remaining is not None:
-                self._set_metric(
-                    self._packetcaptures_remaining, org_labels, remaining, ttl_seconds=ttl
-                )
+            for gauge, figure in (
+                (self._packetcaptures_total, total),
+                (self._packetcaptures_remaining, remaining),
+            ):
+                self._publish_readings(gauge, (org_id,), [(org_labels, figure)], ttl_seconds=ttl)
 
             logger.debug(
                 "Collected packet capture metrics",
@@ -1463,44 +1448,34 @@ class OrganizationCollector(MetricCollector):
         self._mark_group_ran(EndpointGroupName.ORG_APP_USAGE)
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.ORG_APP_USAGE)
 
-        for gauge in (
-            self._application_usage_total_mb,
-            self._application_usage_downstream_mb,
-            self._application_usage_upstream_mb,
-            self._application_usage_percentage,
+        # API values are in Meraki MB; convert to bytes (x MERAKI_MB_BYTES) so the gauges
+        # (renamed meraki_org_application_usage_*_bytes, issue #531) carry
+        # base-unit values. A figure that Meraki leaves out stays unpublished.
+        labelled = [
+            (
+                create_org_labels(
+                    {"id": org_id, "name": org_name},
+                    category=self._sanitize_category_name(row.get("category", "Unknown")),
+                ),
+                row,
+            )
+            for row in response
+        ]
+        for gauge, field, factor in (
+            (self._application_usage_total_mb, "total", MERAKI_MB_BYTES),
+            (self._application_usage_downstream_mb, "downstream", MERAKI_MB_BYTES),
+            (self._application_usage_upstream_mb, "upstream", MERAKI_MB_BYTES),
+            (self._application_usage_percentage, "percentage", 1),
         ):
-            self._expire_absent_series(
+            self._publish_readings(
                 gauge,
                 (org_id,),
                 [
-                    create_org_labels(
-                        {"id": org_id},
-                        category=self._sanitize_category_name(row.get("category", "Unknown")),
-                    )
-                    for row in response
+                    (labels, None if row.get(field) is None else row[field] * factor)
+                    for labels, row in labelled
                 ],
+                ttl_seconds=ttl_seconds,
             )
-
-        # Process each category
-        for category_data in response:
-            category = category_data.get("category", "Unknown")
-            sanitized_category = self._sanitize_category_name(category)
-
-            # API values are in Meraki MB; convert to bytes (x MERAKI_MB_BYTES) so the gauges
-            # (renamed meraki_org_application_usage_*_bytes, issue #531) carry
-            # base-unit values. A figure that Meraki leaves out stays unpublished.
-            labels = create_org_labels(
-                {"id": org_id, "name": org_name}, category=sanitized_category
-            )
-            for gauge, field, factor in (
-                (self._application_usage_total_mb, "total", MERAKI_MB_BYTES),
-                (self._application_usage_downstream_mb, "downstream", MERAKI_MB_BYTES),
-                (self._application_usage_upstream_mb, "upstream", MERAKI_MB_BYTES),
-                (self._application_usage_percentage, "percentage", 1),
-            ):
-                figure = category_data.get(field)
-                if figure is not None:
-                    self._set_metric(gauge, labels, figure * factor, ttl_seconds=ttl_seconds)
 
         logger.debug(
             "Collected application usage metrics",
@@ -1666,24 +1641,12 @@ class OrganizationCollector(MetricCollector):
 
         counts = overview.get("counts", {}) if isinstance(overview, dict) else {}
         labels = create_org_labels({"id": org_id, "name": org_name})
-        self._set_metric_value(
-            "_org_adaptive_policy_groups",
-            labels,
-            counts.get("groups"),
-            ttl_seconds=ttl,
-        )
-        self._set_metric_value(
-            "_org_adaptive_policy_acls",
-            labels,
-            counts.get("customAcls"),
-            ttl_seconds=ttl,
-        )
-        self._set_metric_value(
-            "_org_adaptive_policy_policies",
-            labels,
-            counts.get("policies"),
-            ttl_seconds=ttl,
-        )
+        for gauge, field in (
+            (self._org_adaptive_policy_groups, "groups"),
+            (self._org_adaptive_policy_acls, "customAcls"),
+            (self._org_adaptive_policy_policies, "policies"),
+        ):
+            self._publish_readings(gauge, (org_id,), [(labels, counts.get(field))], ttl_seconds=ttl)
         logger.debug(
             "Collected adaptive policy metrics",
             org_id=org_id,
