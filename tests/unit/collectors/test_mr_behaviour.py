@@ -205,6 +205,29 @@ class TestClients(WirelessBehaviour):
 
         assert serials(published, "meraki_mr_clients_connected") == {AP, AP2}
 
+    @pytest.mark.parametrize(
+        "row",
+        [
+            client_row(online=None),
+            {**client_row(), "counts": {}},
+            {**client_row(), "counts": {"byStatus": {}}},
+            {**client_row(), "counts": None},
+            {**client_row(), "counts": {"byStatus": None}},
+            {**client_row(), "serial": None},
+        ],
+        ids=["null", "no-status", "no-online", "null-counts", "null-status", "no-serial"],
+    )
+    async def test_unknown_count_is_not_zero(
+        self, collector, dashboard, published, row: dict[str, Any]
+    ) -> None:
+        """A row without a count says nothing, and the row after it is still read."""
+        serve(dashboard, device(), device(AP2))
+        dashboard.reply(CLIENTS, items(row, client_row(AP2, 3)))
+
+        await collector.collect()
+
+        assert published.series("meraki_mr_clients_connected") == {labels(AP2): 3}
+
 
 def connection_row(serial: str = AP, **stats: Any) -> dict[str, Any]:
     """Build one connection statistics row."""
@@ -254,6 +277,27 @@ class TestConnections(WirelessBehaviour):
 
         metric = "meraki_mr_connection_stats_count"
         assert published.value(metric, serial=AP, stat_type="assoc") == 0
+
+    async def test_missing_statistics(self, collector, dashboard, published) -> None:
+        """An absent figure is not 0, and does not stop the next row."""
+        serve(dashboard, device(), device(AP2), device(AP3))
+        dashboard.reply(
+            CONNECTIONS,
+            [
+                {"serial": AP, "connectionStats": None},
+                {"serial": AP3, "connectionStats": {"success": 5, "dns": None}},
+                connection_row(AP2),
+            ],
+        )
+
+        await collector.collect()
+
+        metric = "meraki_mr_connection_stats_count"
+        assert serials(published, metric) == {AP2, AP3}
+        assert published.series(metric).keys() >= {labels(AP2, stat_type="success")}
+        assert {
+            dict(key)["stat_type"] for key in published.series(metric) if dict(key)["serial"] == AP3
+        } == {"success"}
 
 
 def ethernet_row(serial: str = AP, network: str = "N_1", **fields: Any) -> dict[str, Any]:
@@ -360,6 +404,50 @@ class TestEthernet(WirelessBehaviour):
         for metric in (AGGREGATION, AGGREGATION_SPEED, STANDARD, DUPLEX, SPEED):
             assert serials(published, metric) == {AP2}, metric
 
+    @pytest.mark.parametrize(
+        ("fields", "missing"),
+        [
+            ({"power": None}, {POWER, AC, POE}),
+            ({"power": {}}, {POWER, AC, POE}),
+            ({"power": {"mode": None, "ac": None, "poe": None}}, {POWER, AC, POE}),
+            (
+                {"power": {"mode": "full", "ac": {}, "poe": {"isConnected": None}}},
+                {AC, POE},
+            ),
+            ({"aggregation": None}, {AGGREGATION, AGGREGATION_SPEED}),
+            ({"aggregation": {}}, {AGGREGATION, AGGREGATION_SPEED}),
+            ({"ports": []}, {STANDARD, DUPLEX, SPEED}),
+            ({"ports": None}, {STANDARD, DUPLEX, SPEED}),
+            (
+                {"ports": [{"name": "Ethernet 0", "poe": None, "linkNegotiation": None}]},
+                {STANDARD, DUPLEX, SPEED},
+            ),
+        ],
+        ids=[
+            "null-power",
+            "empty-power",
+            "null-power-fields",
+            "unknown-connection",
+            "null-aggregation",
+            "empty-aggregation",
+            "no-ports",
+            "null-ports",
+            "null-port-fields",
+        ],
+    )
+    async def test_missing_field_hides_only_itself(
+        self, collector, dashboard, published, fields: dict[str, Any], missing: set[str]
+    ) -> None:
+        """An absent flag is not "disconnected", and the next access point is still read."""
+        serve(dashboard, device(), device(AP2))
+        dashboard.reply(ETHERNET, [ethernet_row(**fields), ethernet_row(AP2)])
+
+        await collector.collect()
+
+        every = {POWER, AC, POE, AGGREGATION, AGGREGATION_SPEED, STANDARD, DUPLEX, SPEED}
+        assert {metric for metric in every if AP not in serials(published, metric)} == missing
+        assert all(AP2 in serials(published, metric) for metric in every)
+
     async def test_two_ports(self, collector, dashboard, published) -> None:
         """Each port keeps its own speed."""
         serve(dashboard)
@@ -420,6 +508,24 @@ class TestPowerMode(WirelessBehaviour):
         serve(dashboard, device(), device(AP2))
         rows = [mode_row(), mode_row((self.EARLY, "full"), serial=AP2)]
         dashboard.reply(MODES, {"items": rows})
+
+        await collector.collect()
+
+        assert serials(published, self.METRIC) == {AP2}
+
+    async def test_null_events(self, collector, dashboard, published) -> None:
+        """No change in the last day says nothing about the mode."""
+        serve(dashboard, device(), device(AP2), device(AP3))
+        dashboard.reply(
+            MODES,
+            {
+                "items": [
+                    mode_row(),
+                    {**mode_row(serial=AP3), "events": None},
+                    mode_row((self.EARLY, "full"), serial=AP2),
+                ]
+            },
+        )
 
         await collector.collect()
 
@@ -595,6 +701,42 @@ class TestPacketLoss(WirelessBehaviour):
             assert self.one(published, f"{prefix}packets_{direction}_lost_count") == 0
             assert self.one(published, f"{prefix}packet_loss_{direction}_percent") == 0
         assert self.one(published, prefix + "packets_count") == 1300
+
+    @pytest.mark.parametrize("empty", ["upstream", "downstream"])
+    @pytest.mark.parametrize("operation", [LOSS, NETWORK_LOSS])
+    async def test_null_direction_does_not_stop_the_next_row(
+        self, collector, dashboard, published, operation: str, empty: str
+    ) -> None:
+        """Every row stands alone."""
+        serve(dashboard, device(), device(AP2, network="N_2"))
+        serials_ = (AP, AP2) if operation == LOSS else (None, None)
+        rows = [
+            loss_row(serial=serials_[0]),
+            loss_row(serial=serials_[1], network="N_2"),
+        ]
+        dashboard.reply(operation, [{**rows[0], empty: None}, rows[1]])
+
+        await collector.collect()
+
+        prefix = "meraki_mr_" if operation == LOSS else "meraki_mr_network_"
+        assert published.value(prefix + "packets_count", network_id="N_2") == 1500
+        assert published.value(prefix + "packets_count", network_id="N_1") is None
+
+    @pytest.mark.parametrize("operation", [LOSS, NETWORK_LOSS])
+    async def test_unknown_lost_count_is_not_zero(
+        self, collector, dashboard, published, operation: str
+    ) -> None:
+        """A null lost count leaves no total: 0 lost would be a guess."""
+        serve(dashboard)
+        serial = AP if operation == LOSS else None
+        dashboard.reply(operation, [loss_row(up=(500, None, None), serial=serial)])
+
+        await collector.collect()
+
+        prefix = "meraki_mr_" if operation == LOSS else "meraki_mr_network_"
+        assert set(published.series(prefix + "packets_count").values()) == {1500}
+        assert published.series(prefix + "packets_lost_count") == {}
+        assert published.series(prefix + "packet_loss_total_percent") == {}
 
     @pytest.mark.parametrize(("prefix", "operation", "serial"), SCOPES, ids=["device", "network"])
     async def test_one_direction_missing(
@@ -785,6 +927,22 @@ class TestRadios(WirelessBehaviour):
         for metric in (BROADCASTING, CHANNEL, WIDTH, TX_POWER):
             assert serials(published, metric) == {AP2}
 
+    async def test_null_radio(self, collector, dashboard, published) -> None:
+        """A row without a radio does not stop the next one."""
+        serve(dashboard, device(), device(AP2), device(AP3))
+        dashboard.reply(
+            RADIOS,
+            pages=[
+                items(radio_row(), radio_row({**service_set(), "radio": None}, serial=AP3)),
+                items(radio_row(service_set(), serial=AP2)),
+            ],
+        )
+
+        await collector.collect()
+
+        for metric in (BROADCASTING, CHANNEL, WIDTH, TX_POWER):
+            assert serials(published, metric) == {AP2}
+
     @pytest.mark.parametrize(
         ("field", "metric"),
         [
@@ -840,6 +998,26 @@ class TestSsidUsage(WirelessBehaviour):
         # The operation's window is one day unless it is told otherwise.
         assert int(request.query.get("timespan", 86400)) == 86400
         assert int(request.query["quantity"]) == 50
+
+    async def test_missing_figures(self, collector, dashboard, published) -> None:
+        """An absent figure is not 0, and does not hide the next SSID."""
+        serve(dashboard)
+        dashboard.reply(
+            SSID_USAGE,
+            [
+                {"name": "Bare", "usage": None, "clients": None},
+                usage_row("Part", total=None),
+                usage_row(total=0),
+            ],
+        )
+
+        await collector.collect()
+
+        assert published.value(self.TOTAL, ssid="Lab") == 0
+        assert published.value(self.TOTAL, ssid="Part") is None
+        assert published.value(self.UP, ssid="Part") == 8 * 1024 * 1024
+        for metric in (self.TOTAL, self.DOWN, self.UP, self.SHARE, self.COUNT):
+            assert published.value(metric, ssid="Bare") is None
 
     async def test_ssid_that_leaves_the_list(
         self, collector, dashboard, published, inventory
