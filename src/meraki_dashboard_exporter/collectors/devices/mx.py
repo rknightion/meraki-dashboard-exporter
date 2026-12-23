@@ -367,15 +367,9 @@ class MXCollector(BaseDeviceCollector):
             return
 
         resp = await facade_for(self).call(
-            "getDeviceApplianceDhcpSubnets",
             self.api.appliance.getDeviceApplianceDhcpSubnets,
             serial,
-        )
-
-        resp = validate_response_format(
-            resp,
-            expected_type=list,
-            operation="getDeviceApplianceDhcpSubnets",
+            expect=list,
         )
 
         # Mark after a successful fetch (before emit) so a failed call retries on
@@ -444,16 +438,10 @@ class MXCollector(BaseDeviceCollector):
             return
 
         uplink_statuses = await facade_for(self).call(
-            "getOrganizationApplianceUplinkStatuses",
             self.api.appliance.getOrganizationApplianceUplinkStatuses,
             org_id,
             total_pages="all",
-        )
-
-        uplink_statuses = validate_response_format(
-            uplink_statuses,
-            expected_type=list,
-            operation="getOrganizationApplianceUplinkStatuses",
+            expect=list,
         )
 
         if not uplink_statuses:
@@ -576,15 +564,9 @@ class MXCollector(BaseDeviceCollector):
             return
 
         resp = await facade_for(self).call(
-            "getOrganizationApplianceUplinksStatusesOverview",
             self.api.appliance.getOrganizationApplianceUplinksStatusesOverview,
             org_id,
-        )
-
-        resp = validate_response_format(
-            resp,
-            expected_type=dict,
-            operation="getOrganizationApplianceUplinksStatusesOverview",
+            expect=dict,
         )
 
         by_status = (resp.get("counts") or {}).get("byStatus") or {}

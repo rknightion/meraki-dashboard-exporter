@@ -80,6 +80,25 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getNetworkApplianceFirewallL3FirewallRules",
             "getNetworkApplianceFirewallL7FirewallRules",
             "getNetworkApplianceSecurityIntrusion",
+            "getNetworkApplianceSecurityMalware",
+            "getNetworkApplianceContentFiltering",
+            "getNetworkApplianceFirewallPortForwardingRules",
+            "getNetworkApplianceFirewallOneToOneNatRules",
+            "getNetworkApplianceFirewallOneToManyNatRules",
+            "getNetworkApplianceSettings",
+            "getNetworkApplianceVlans",
+            "getNetworkApplianceStaticRoutes",
+            "getNetworkApplianceVpnSiteToSiteVpn",
+            "getDeviceAppliancePerformance",
+            "getDeviceApplianceDhcpSubnets",
+            "getOrganizationApplianceUplinkStatuses",
+            "getOrganizationApplianceUplinksStatusesOverview",
+            "getOrganizationApplianceDevicesRedundancyByNetwork",
+            "getOrganizationApplianceUplinksUsageByNetwork",
+            "getOrganizationDevicesUplinksLossAndLatency",
+            "getOrganizationApplianceSecurityEvents",
+            "getOrganizationApplianceVpnStatuses",
+            "getOrganizationApplianceVpnStats",
             "getOrganizationCameraOnboardingStatuses",
             "getDeviceCameraAnalyticsZones",
             "getDeviceCameraAnalyticsRecent",
@@ -188,6 +207,26 @@ def serve(dashboard: FakeDashboard) -> None:
     dashboard.reply("getNetworkSwitchStacks", [])
     dashboard.reply("getNetworkApplianceFirewallL3FirewallRules", {"rules": []})
     dashboard.reply("getNetworkApplianceFirewallL7FirewallRules", {"rules": []})
+    dashboard.reply("getNetworkApplianceSecurityIntrusion", {"mode": "disabled"})
+    dashboard.reply("getNetworkApplianceSecurityMalware", {"mode": "disabled"})
+    dashboard.reply("getNetworkApplianceContentFiltering", {"blockedUrlCategories": []})
+    dashboard.reply("getNetworkApplianceFirewallPortForwardingRules", {"rules": []})
+    dashboard.reply("getNetworkApplianceFirewallOneToOneNatRules", {"rules": []})
+    dashboard.reply("getNetworkApplianceFirewallOneToManyNatRules", {"rules": []})
+    dashboard.reply("getNetworkApplianceSettings", {"deploymentMode": "routed"})
+    dashboard.reply("getNetworkApplianceVlans", [])
+    dashboard.reply("getNetworkApplianceStaticRoutes", [])
+    dashboard.reply("getNetworkApplianceVpnSiteToSiteVpn", {"mode": "none"})
+    dashboard.reply("getDeviceAppliancePerformance", {"perfScore": 10})
+    dashboard.reply("getDeviceApplianceDhcpSubnets", [])
+    dashboard.reply("getOrganizationApplianceUplinkStatuses", [])
+    dashboard.reply("getOrganizationApplianceUplinksStatusesOverview", {"counts": {"byStatus": {}}})
+    dashboard.reply("getOrganizationApplianceDevicesRedundancyByNetwork", [])
+    dashboard.reply("getOrganizationApplianceUplinksUsageByNetwork", [])
+    dashboard.reply("getOrganizationDevicesUplinksLossAndLatency", [])
+    dashboard.reply("getOrganizationApplianceSecurityEvents", [])
+    dashboard.reply("getOrganizationApplianceVpnStatuses", [])
+    dashboard.reply("getOrganizationApplianceVpnStats", [])
     dashboard.reply("getOrganizationCameraOnboardingStatuses", [])
     dashboard.reply("getDeviceCameraAnalyticsZones", [])
     dashboard.reply("getDeviceCameraAnalyticsRecent", [])
@@ -375,6 +414,11 @@ class TestRequestCounts(CollectorBehaviourTest):
         if isinstance(collector, DeviceCollector):
             # Without a scheduler, memory history is due even on the cached inventory run.
             assert sent["getOrganizationDevicesSystemMemoryUsageHistoryByInterval"] == 2
+            # MX per-network settings and per-device performance stay paced.
+            assert sent["getNetworkApplianceSettings"] == 1
+            assert sent["getNetworkApplianceVlans"] == 1
+            assert sent["getNetworkApplianceStaticRoutes"] == 1
+            assert sent["getDeviceAppliancePerformance"] == 1
         if isinstance(collector, MTSensorCollector):
             # Both sensor reads stay due when only the inventory is cached.
             assert sent["getOrganizationSensorReadingsLatest"] == 2

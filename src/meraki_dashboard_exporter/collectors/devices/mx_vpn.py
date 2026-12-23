@@ -10,7 +10,7 @@ from ...core.constants.api_constants import MERAKI_KB_BYTES
 from ...core.constants.device_constants import ProductType
 from ...core.constants.metrics_constants import MXMetricName
 from ...core.domain_models import ApplianceVpnSiteToSite, ApplianceVpnStats
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
@@ -180,16 +180,10 @@ class MXVpnCollector(SubCollectorMixin):
 
         """
         vpn_statuses = await facade_for(self).call(
-            "getOrganizationApplianceVpnStatuses",
             self.api.appliance.getOrganizationApplianceVpnStatuses,
             org_id,
             total_pages="all",
-        )
-
-        vpn_statuses = validate_response_format(
-            vpn_statuses,
-            expected_type=list,
-            operation="getOrganizationApplianceVpnStatuses",
+            expect=list,
         )
 
         statuses = await self.parent.inventory.allowed_rows(
@@ -335,15 +329,10 @@ class MXVpnCollector(SubCollectorMixin):
             The category of a failed request, None after a successful one.
 
         """
-        response = await facade_for(self).call(
-            "getNetworkApplianceVpnSiteToSiteVpn",
+        data = await facade_for(self).call(
             self.api.appliance.getNetworkApplianceVpnSiteToSiteVpn,
             network_id,
-        )
-        data = validate_response_format(
-            response,
-            expected_type=dict,
-            operation="getNetworkApplianceVpnSiteToSiteVpn",
+            expect=dict,
         )
         topology = ApplianceVpnSiteToSite.model_validate(data)
 
@@ -412,18 +401,12 @@ class MXVpnCollector(SubCollectorMixin):
         if not due:
             return
 
-        resp = await facade_for(self).call(
-            "getOrganizationApplianceVpnStats",
+        rows = await facade_for(self).call(
             self.api.appliance.getOrganizationApplianceVpnStats,
             org_id,
             total_pages="all",
             timespan=1200,
-        )
-
-        rows = validate_response_format(
-            resp,
-            expected_type=list,
-            operation="getOrganizationApplianceVpnStats",
+            expect=list,
         )
 
         stats = await self.parent.inventory.allowed_rows(
