@@ -167,6 +167,8 @@ class MRClientLogsCollector(MRSubCollector):
         operation="Collect MR per-client data logs",
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
+        # Many requests, each with its own deadline.
+        apply_deadline=False,
     )
     async def collect_client_logs(self, org_id: str, org_name: str) -> None:
         """Fetch + emit per-client packet-loss (and optionally signal-quality) logs.
@@ -352,6 +354,8 @@ class MRClientLogsCollector(MRSubCollector):
         operation="Collect MR client signal quality logs",
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
+        # Many requests, each with its own deadline.
+        apply_deadline=False,
     )
     async def _collect_signal_quality(
         self,

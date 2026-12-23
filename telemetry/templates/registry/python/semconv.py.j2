@@ -14,18 +14,23 @@ from typing import NamedTuple
 
 
 class Metric(NamedTuple):
-    """One metric as the registry defines it."""
+    """One metric as the registry defines it. The instrument is the Prometheus type."""
 
     name: str
     instrument: str
     unit: str
+    help: str
     attributes: tuple[str, ...]
 
 
-# Attribute keys, and the Prometheus labels they become
+# Attribute keys whose Prometheus label differs
 {% for key in ctx.dotted_attributes %}
 ATTR_{{ constant(key) }} = "{{ key }}"
-LABEL_{{ constant(key) }} = "{{ key | replace('.', '_') }}"
+{% endfor %}
+
+# Prometheus labels
+{% for label in ctx.labels %}
+LABEL_{{ label | upper }} = "{{ label }}"
 {% endfor %}
 
 # Prometheus metric names
@@ -38,8 +43,9 @@ METRICS: dict[str, Metric] = {
 {% for metric in ctx.metrics %}
     PROM_{{ constant(prometheus_name(metric)) }}: Metric(
         "{{ metric.name }}",
-        "{{ metric.instrument }}",
+        "{{ (metric.annotations | default({})).prometheus_type | default(metric.instrument) }}",
         "{{ metric.unit }}",
+        "{{ metric.brief | replace('\\', '\\\\') | replace('"', '\\"') }}",
         ({% for attribute in metric.attributes | default([]) | sort(attribute='key') %}"{{ attribute.key }}", {% endfor %}),
     ),
 {% endfor %}

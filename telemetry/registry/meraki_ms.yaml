@@ -1,0 +1,752 @@
+file_format: definition/2
+
+# MS switch metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_ms_dai_supported
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch supports Dynamic ARP Inspection (1 = supported, 0 = not supported)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_ms_dai_trusted_port_configured
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch has at least one Dynamic ARP Inspection trusted port configured (1 = configured, 0 = not configured)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_ms_dhcp_servers_seen_count
+    instrument: gauge
+    unit: "{server}"
+    stability: stable
+    brief: "Number of DHCPv4 servers seen on the network by allow-list status (1-day window, resets each collection cycle)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: is_allowed
+        requirement_level: required
+  - name: meraki_ms_link_aggregation_member
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port is a member of a link aggregation group (value 1)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: lag_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+  - name: meraki_ms_link_aggregations
+    instrument: gauge
+    unit: "{group}"
+    stability: stable
+    brief: "Number of link aggregation (LACP) groups configured in the network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_ms_org_poe_draw_watts
+    instrument: gauge
+    unit: "W"
+    stability: stable
+    brief: "Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_ms_poe_budget_watts
+    instrument: gauge
+    unit: "W"
+    stability: stable
+    brief: "Total POE power budget for switch in watts"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_ms_poe_network_total_energy_joules
+    instrument: gauge
+    unit: "J"
+    stability: stable
+    brief: "Total POE energy consumption for all switches in network in joules"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_ms_poe_port_energy_joules
+    instrument: gauge
+    unit: "J"
+    stability: stable
+    brief: "Per-port POE energy consumption in joules over the last 1 hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+  - name: meraki_ms_poe_total_energy_joules
+    instrument: gauge
+    unit: "J"
+    stability: stable
+    brief: "Total POE energy consumption for switch in joules"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_ms_port_8021x_active
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port secure-port (802.1X) active state (1 = active, 0 = inactive)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+  - name: meraki_ms_port_8021x_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port 802.1X authentication status (1 = currently active for this status)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_ms_port_client_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Number of clients connected to switch port"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+  - name: meraki_ms_port_error_active
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Active switch port errors (1 = currently active for this error_type)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: error_type
+        requirement_level: required
+  - name: meraki_ms_port_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port info (value 1); join port_name via on(serial, port_id)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: port_name
+        requirement_level: required
+  - name: meraki_ms_port_neighbor_present
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port has an advertised CDP/LLDP neighbor this cycle (value 1; series absent when no neighbor is advertised via this protocol)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: type
+        requirement_level: required
+  - name: meraki_ms_port_packets_broadcast_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Broadcast packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_collisions_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Collision packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_crcerrors_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "CRC align error packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_fragments_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Fragment packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_multicast_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Multicast packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "Total packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate_broadcast
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "Broadcast packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate_collisions
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "Collision packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate_crcerrors
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "CRC align error packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate_fragments
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "Fragment packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate_multicast
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "Multicast packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_rate_topologychanges
+    instrument: gauge
+    unit: "{packet}/s"
+    stability: stable
+    brief: "Topology change packet rate on switch port (packets per second, 5-minute average)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_packets_topologychanges_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Topology change packets on switch port (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port status (1 = connected, 0 = disconnected)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: link_speed
+        requirement_level: required
+      - ref: duplex
+        requirement_level: required
+  - name: meraki_ms_port_stp_state
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch port STP state (1 = currently active for this state)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: state
+        requirement_level: required
+  - name: meraki_ms_port_traffic_bytes_per_second
+    instrument: gauge
+    unit: "By/s"
+    stability: stable
+    brief: "Switch port traffic rate in bytes per second (averaged over 1 hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_usage_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Switch port data usage in bytes (Meraki KB x1024) over the last 1 hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: direction
+        requirement_level: required
+  - name: meraki_ms_port_warning_active
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Active switch port warnings (1 = currently active for this warning_type)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_id
+        requirement_level: required
+      - ref: warning_type
+        requirement_level: required
+  - name: meraki_ms_ports_active
+    instrument: gauge
+    unit: "{port}"
+    stability: stable
+    brief: "Number of active switch ports"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_ms_ports_by_link_speed
+    instrument: gauge
+    unit: "{port}"
+    stability: stable
+    brief: "Number of active switch ports by link speed"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: media
+        requirement_level: required
+      - ref: link_speed
+        requirement_level: required
+  - name: meraki_ms_ports_by_media
+    instrument: gauge
+    unit: "{port}"
+    stability: stable
+    brief: "Number of switch ports by media type"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: media
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_ms_ports_inactive
+    instrument: gauge
+    unit: "{port}"
+    stability: stable
+    brief: "Number of inactive switch ports"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_ms_power_supply_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "MS/rackmount power-supply module status (1 = reported this cycle)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: slot
+        requirement_level: required
+      - ref: psu_serial
+        requirement_level: required
+      - ref: psu_model
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_ms_power_usage_watts
+    instrument: gauge
+    unit: "W"
+    stability: stable
+    brief: "Switch power usage in watts"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_ms_stack_member_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch stack member status (1=present/online, 0=absent/offline)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: stack_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: role
+        requirement_level: required
+  - name: meraki_ms_stack_members
+    instrument: gauge
+    unit: "{member}"
+    stability: stable
+    brief: "Number of members in switch stack"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: stack_id
+        requirement_level: required
+  - name: meraki_ms_stp_priority
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Switch STP (Spanning Tree Protocol) priority"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required

@@ -9,12 +9,12 @@ Collectors gather metrics from the Meraki API. New collectors live in `src/merak
 
 ## Measured extension cost
 
-This is a closed-set measurement, not an estimate. A new top-level collector changes **three
+This is a closed-set measurement, not an estimate. A new top-level collector changes **four
 existing files**: its module is added to `collectors/manager.py`'s import-to-register list, its
-endpoint groups are declared, and its metrics are added to
-`core/constants/metrics_constants.py` (excluding the new module, generated docs, and tests).
+endpoint groups are declared, its metrics are described in `telemetry/registry`, and they are added to
+`core/constants/metrics_constants.py` (excluding the new module, generated files, and tests).
 
-A genuinely new Meraki **product family** changes **six existing seams**:
+A genuinely new Meraki **product family** changes **seven existing seams**:
 
 1. `DeviceType` and `ProductType` in `src/meraki_dashboard_exporter/core/constants/device_constants.py`.
 2. The exports of `src/meraki_dashboard_exporter/collectors/devices/__init__.py`.
@@ -22,6 +22,7 @@ A genuinely new Meraki **product family** changes **six existing seams**:
 4. `EndpointGroupName` and `OrgShape` in `src/meraki_dashboard_exporter/core/scheduler.py`.
 5. `OrganizationInventory.get_org_shape` in `src/meraki_dashboard_exporter/services/inventory.py`.
 6. `src/meraki_dashboard_exporter/core/constants/metrics_constants.py` — metric enum.
+7. `telemetry/registry` — the family's metrics and any new label.
 
 A new **model subtype** of an existing family costs **zero structural seams**: Catalyst/CS already
 routes through MS and Catalyst CW through MR. Do not introduce declarative family registration to
@@ -36,7 +37,7 @@ avoid a cost that this measurement does not show for model subtypes.
    - `self.inventory` for org/network/device lookups. **Network fetches must go through `inventory.get_networks(org_id)`** (or `self.parent.inventory.get_networks(org_id)` from sub-collectors). Calling `getOrganizationNetworks` directly bypasses the configured `NetworkFilter` (`core/network_filter.py`).
    - `ManagedTaskGroup` with `settings.api.concurrency_limit` for bounded parallelism.
    - `_set_metric()` to ensure metric expiration tracking is applied.
-6. Add metric enums to `core/constants/metrics_constants.py` and tests under `tests/`.
+6. Describe each metric in the matching `telemetry/registry/meraki_*.yaml` file, and a new label in `attributes.yaml`. Run `just semconv`, add enum members to `core/constants/metrics_constants.py` (labels: `LabelName` in `core/metrics.py`) that use the generated constants, and add tests under `tests/`.
 7. Regenerate docs with `just gen` (or an individual `just docs-*` recipe).
 
 ```python

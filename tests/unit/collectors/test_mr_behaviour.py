@@ -2016,6 +2016,33 @@ class TestClientLogs(DataLogs):
         assert len(self.records(exported, SIGNAL_EVENT)) == 2
         assert len(dashboard.sent(SIGNAL)) == 2
 
+    async def test_fetch_deadline_is_for_each_request(
+        self, collector, dashboard, exported, settings, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """MERAKI_EXPORTER_API__PER_FETCH_DEADLINE_SECONDS bounds one request, not the whole run."""
+        settings.collectors.collect_ap_signal_quality = False
+        settings.api.per_fetch_deadline_seconds = 120
+        settings.api.concurrency_limit = 1
+        serve(dashboard)
+        dashboard.reply(NETWORK_CLIENTS, [network_client(f"k0{number}") for number in range(4)])
+        dashboard.reply(SIGNAL, [signal_row(-58, 37)])
+        loop, answer = asyncio.get_running_loop(), dashboard._answer
+        clock, late = loop.time, [0.0]
+        monkeypatch.setattr(loop, "time", lambda: clock() + late[0])
+
+        def slow(request: Any) -> Any:
+            # Each request takes 50 seconds of the loop's clock.
+            if request.url.path.endswith("/signalQualityHistory"):
+                late[0] += 50
+            return answer(request)
+
+        monkeypatch.setattr(dashboard, "_answer", slow)
+
+        await collector.collect()
+
+        assert late == [200]
+        assert len(self.records(exported, SIGNAL_EVENT)) == 4
+
     async def test_signal_interval(
         self, collector, dashboard, inventory, monkeypatch: pytest.MonkeyPatch, settings
     ) -> None:

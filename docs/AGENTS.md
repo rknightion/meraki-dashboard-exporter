@@ -10,7 +10,7 @@ presentation, builds and publishes.
 
 ## Generated pages and their generators
 
-Regenerate with `just gen`; each has its own `just docs-*` recipe for one artefact at a time.
+Regenerate with `just gen` (needs Docker for `just semconv`, which it runs first); each has its own `just docs-*` recipe for one artefact at a time.
 
 | committed artefact | generator |
 |---|---|
