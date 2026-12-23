@@ -258,6 +258,34 @@ count as a success. It now counts as a failed run, and an endpoint group whose r
 is tried again sooner. `meraki_mt_water_detected` used to read `0` when a reading carried no value,
 and now keeps its last value until it expires.
 
+### Appliance and camera states replace the old series
+
+`meraki_mx_uplink_info`, `meraki_mx_ha_mode`, `meraki_mx_vpn_site_to_site_mode`, `meraki_mx_ids_mode`,
+`meraki_mx_ids_ruleset`, `meraki_mv_zone_info`, `meraki_mv_quality_retention_info` and
+`meraki_mv_onboarding_status` used to show the old and the new state together until the old series
+expired. The old series now goes in the same pass.
+
+### Appliance and camera series without a reading are absent
+
+A field that Meraki leaves out used to be read as `0`. The series is now absent. This affects
+`meraki_mx_vpn_peer_status`, `meraki_mx_ha_enabled`, `meraki_mx_malware_protection_enabled`,
+`meraki_mv_people_count`, `meraki_mv_sense_enabled` and the motion retention, audio recording and
+restricted bandwidth flags of a camera. `meraki_mx_firewall_default_policy` is absent when the rule
+list does not end with the default rule. It used to show the policy of the last user rule. The
+documented camera onboarding status `pending onboarding` is no longer reported as `other`.
+
+### Appliance requests fail one by one
+
+A failed appliance request no longer stops the other requests of its group. A failed layer 3 rule
+request, for example, leaves the layer 7 rule count current. Each failed request adds one to
+`io_m7kni_exporter_collector_errors_total`, so several failures in one group now add more than one.
+A site-to-site VPN settings run in which every request failed now counts as a failure of the
+`mx_vpn_config` endpoint group.
+
+`meraki_exporter_scheduler_group_success_timestamp_seconds` now has a series for `mx_performance`,
+`mx_dhcp_subnets`, `mx_firewall_config`, `mx_security_config`, `mx_nat_config`, `mx_vlan_config` and
+`mx_appliance_settings`. The stale endpoint group alert can now fire for these groups.
+
 ## Changes after 2.3.0
 
 Device-down alerts no longer fire for devices Meraki reports as dormant or alerting. To alert on
