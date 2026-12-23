@@ -937,6 +937,9 @@ class TestSchedule(MGBehaviour):
         await collector.collect()
 
         assert [len(dashboard.sent(operation)) for operation in MG_OPERATIONS] == [1] * 5
+        succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
+        for group in ("mg_uplink_status", "mg_cellular_config", "mg_esims", "mg_ha"):
+            assert PublishedMetrics(REGISTRY).value(succeeded, group=group), group
 
     @pytest.mark.parametrize(
         ("operation", "group"),
