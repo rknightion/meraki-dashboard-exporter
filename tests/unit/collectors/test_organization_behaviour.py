@@ -1096,21 +1096,7 @@ class TestFailures(OrganizationBehaviour):
 
     @pytest.mark.parametrize(
         "operation",
-        [
-            name
-            for name in FAMILIES
-            if name
-            not in {
-                API_USAGE,
-                CLIENTS,
-                TEMPLATES,
-                POLICY,
-                LICENCES,
-                TOP_CLIENTS,
-                TOP_MAKERS,
-                TOP_SSIDS,
-            }
-        ],
+        [name for name in FAMILIES if name not in {LICENCES, TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS}],
     )
     @pytest.mark.parametrize(("status", "body"), FAILURES)
     async def test_a_failure_is_counted_and_spares_the_rest(
