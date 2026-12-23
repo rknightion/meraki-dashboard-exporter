@@ -27,6 +27,7 @@ from meraki_dashboard_exporter.core.api_facade import (
     FacadeRateLimitExhaustedError,
     MerakiApiFacade,
     facade_for,
+    run_call_counter,
 )
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.error_handling import DataValidationError, RetryableAPIError
@@ -506,6 +507,7 @@ class _FakePagedSession(RestSession):
         throttle_once: frozenset[int] = frozenset(),
         items_shape: bool = False,
         page_delay: dict[int, float] | None = None,
+        errors_once: dict[int, str] | None = None,
     ) -> None:
         self._logger = None
         self._validate_kwargs = False
@@ -514,6 +516,7 @@ class _FakePagedSession(RestSession):
         self._throttle_once = set(throttle_once)
         self._items_shape = items_shape
         self._page_delay = page_delay or {}
+        self._errors_once = errors_once or {}
         self.requested_pages: list[int] = []
         self.first_params: object = None
 
@@ -545,7 +548,77 @@ class _FakePagedSession(RestSession):
                     "counts": {"items": {"total": self._pages, "remaining": self._pages - page}}
                 },
             }
+        if error := self._errors_once.pop(page, None):
+            body = {"errors": [error], "items": [{"invalid": True}]}
         return _FakePageResponse(200, body, links)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page", [1, 2])
+@pytest.mark.parametrize("items_shape", [False, True])
+async def test_inventory_error_body_is_never_merged(
+    metric_facade: MerakiApiFacade, page: int, items_shape: bool
+) -> None:
+    """Reject the error before following its link or caching its keys or items."""
+    session = _FakePagedSession(3, items_shape=items_shape, errors_once={page: "invalid filter"})
+    inventory = OrganizationInventory(
+        SimpleNamespace(organizations=Organizations(session)),
+        metric_facade._settings,
+        rate_limiter=metric_facade._rate_limiter,
+    )
+    AsyncMerakiClient.record_auth_outcome(False)
+    with pytest.raises(DataValidationError, match="getOrganizationDevices: API returned errors"):
+        await inventory.get_devices("org-id")
+    assert session.requested_pages == list(range(1, page + 1))
+    assert AsyncMerakiClient.get_auth_ok() is False
+
+
+@pytest.mark.asyncio
+async def test_inventory_error_body_retries_only_the_affected_page(
+    metric_facade: MerakiApiFacade, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One retry per page succeeds even though the logical call needs two retries."""
+    monkeypatch.setattr("asyncio.sleep", AsyncMock())
+    session = _FakePagedSession(3, errors_once={1: "throttled", 2: "too many requests"})
+    limiter = metric_facade._rate_limiter
+    inventory = OrganizationInventory(
+        SimpleNamespace(organizations=Organizations(session)), metric_facade._settings, limiter
+    )
+    calls: list[str] = []
+    with run_call_counter.set(calls.append):
+        result = await inventory.get_devices("org-id")
+    assert calls == ["getOrganizationDevices"]
+    assert session.requested_pages == [1, 1, 2, 2, 3]
+    assert (
+        metric_facade.requests_total().labels("getOrganizationDevices", "GET", "200")._value.get()
+        == 5
+    )
+    assert result == [{"serial": f"Q2XX-PAGE-{page:04d}"} for page in range(1, 4)]
+    assert limiter.acquire.await_count == 5
+    assert limiter.record_throttle_event.call_count == 2
+    retries = AsyncMerakiClient._api_retry_attempts
+    assert retries is not None
+    assert retries.labels("getOrganizationDevices", "http_200_rate_limit")._value.get() == 2
+    assert retries.labels("getOrganizationDevices", "http_429_rate_limit")._value.get() == 0
+
+
+@pytest.mark.asyncio
+async def test_inventory_error_body_retry_reason(
+    metric_facade: MerakiApiFacade, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A decoded throttle body is not an HTTP 429, even without page capture."""
+    monkeypatch.setattr("asyncio.sleep", AsyncMock())
+    api = MockAPIBuilder().build()
+    api.organizations.getOrganizationDevices.side_effect = [{"errors": ["throttled"]}, []]
+    inventory = OrganizationInventory(api, metric_facade._settings, metric_facade._rate_limiter)
+    assert await inventory.get_devices("org-id") == []
+    retries = AsyncMerakiClient._api_retry_attempts
+    assert retries is not None
+    assert (
+        retries.labels("getOrganizationDevices", "http_200_rate_limit")._value.get(),
+        retries.labels("getOrganizationDevices", "http_429_rate_limit")._value.get(),
+    ) == (1, 0)
+    metric_facade._rate_limiter.record_throttle_event.assert_called_once_with("org-id", None)
 
 
 def _paged_facade(limiter: SimpleNamespace, *, deadline: float = 30) -> MerakiApiFacade:
