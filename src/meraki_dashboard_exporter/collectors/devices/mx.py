@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from ...core.api_facade import facade_for
 from ...core.constants import MXMetricName
 from ...core.domain_models import ApplianceDhcpSubnet, CellularGatewayUplinkSignalStat
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.fanout_cursor import PacedKeys
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
@@ -296,20 +296,14 @@ class MXCollector(BaseDeviceCollector):
         # window available and matches this collector's per-cycle granularity,
         # so re-running collect() doesn't average over an ever-shifting range.
         resp = await facade_for(self).call(
-            "getDeviceAppliancePerformance",
             self.api.appliance.getDeviceAppliancePerformance,
             serial,
             timespan=1800,
+            expect=dict,
+            allow_none=True,
         )
 
-        # #642: some MX models/states (observed on DevNet's MX100) have no
-        # performance score available at all and the SDK returns None rather
-        # than a dict. That is "no score available", not an error -- guard for
-        # it BEFORE validate_response_format (which would otherwise raise
-        # DataValidationError and flood error logs at the ~2/min fan-out rate).
-        # Skip emission. Only None is swallowed here -- a genuine error-shaped
-        # dict (e.g. {"errors": [...]}) still falls through to
-        # validate_response_format and is handled/logged as a real failure.
+        # A 204 means the device has no score available, not a failed fetch.
         if resp is None:
             logger.debug(
                 "No performance score available for MX device",
@@ -318,11 +312,6 @@ class MXCollector(BaseDeviceCollector):
             self._mark_group_ran(EndpointGroupName.MX_PERFORMANCE)
             return
 
-        resp = validate_response_format(
-            resp,
-            expected_type=dict,
-            operation="getDeviceAppliancePerformance",
-        )
         self._mark_group_ran(EndpointGroupName.MX_PERFORMANCE)
 
         perf = resp.get("perfScore")

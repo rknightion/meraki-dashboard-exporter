@@ -204,6 +204,38 @@ async def test_method_schema_preserves_or_unwraps_the_same_envelope(
 
 
 @pytest.mark.asyncio
+async def test_no_content_requires_opt_in(metric_facade: MerakiApiFacade) -> None:
+    """Only the facade consumes the nullable schema option, not the SDK."""
+    method = MagicMock(__name__="getDeviceAppliancePerformance", return_value=None)
+    with pytest.raises(DataValidationError, match="Expected dict, got NoneType"):
+        await metric_facade.call(method, "device", timespan=1800, expect=dict)
+
+    success = MagicMock()
+    result = await metric_facade.call(
+        method, "device", timespan=1800, expect=dict, allow_none=True, on_success=success
+    )
+    assert result is None
+    success.assert_called_once_with()
+    method.assert_called_with("device", timespan=1800)
+
+    method.return_value = {"perfScore": 0}
+    assert await metric_facade.call(method, "device", expect=dict, allow_none=True) == {
+        "perfScore": 0
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [[], False, 0, "", {"errors": ["invalid filter"]}])
+async def test_nullable_schema_still_rejects_invalid_bodies(
+    metric_facade: MerakiApiFacade, body: object
+) -> None:
+    """Falsy non-dicts and API errors are not no-content responses."""
+    method = MagicMock(__name__="getDeviceAppliancePerformance", return_value=body)
+    with pytest.raises(DataValidationError, match="getDeviceAppliancePerformance"):
+        await metric_facade.call(method, "device", expect=dict, allow_none=True)
+
+
+@pytest.mark.asyncio
 async def test_preserving_an_envelope_does_not_bypass_throttle_detection(
     metric_facade: MerakiApiFacade, monkeypatch: pytest.MonkeyPatch
 ) -> None:
