@@ -441,3 +441,15 @@ class TestSchedule(InsightBehaviourTest):
 
         assert 0 < scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APP_HEALTH]) <= 300
         assert scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APPLICATIONS]) > 300
+
+    async def test_a_failed_application_list_fails_the_run(
+        self, collector, scheduler, dashboard, published
+    ) -> None:
+        """The success time must not advance, and the list is asked for again early (#509)."""
+        dashboard.reply(APPLICATIONS, REFUSED, status=403)
+
+        with pytest.raises(NothingCollectedError):
+            await collector.collect()
+
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
+        assert 0 < scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APPLICATIONS]) <= 300
