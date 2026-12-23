@@ -26,6 +26,7 @@ from prometheus_client import CollectorRegistry, generate_latest
 from prometheus_client.parser import text_string_to_metric_families
 
 from meraki_dashboard_exporter.api.client import AsyncMerakiClient
+from meraki_dashboard_exporter.core.api_facade import MerakiApiFacade
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.network_filter import NetworkFilter
 from meraki_dashboard_exporter.core.rate_limiter import OrgRateLimiter
@@ -242,8 +243,13 @@ class CollectorBehaviourTest(BaseCollectorTest):
     """Drives a collector through ``collect()``: fake HTTP in, published metrics out."""
 
     @pytest.fixture
-    def dashboard(self, settings: Settings) -> Iterable[FakeDashboard]:
+    def dashboard(
+        self, settings: Settings, monkeypatch: pytest.MonkeyPatch
+    ) -> Iterable[FakeDashboard]:
         """Provide the fake Dashboard, and fail the test on any undocumented request."""
+        # The request counters belong to the process, and other tests read them.
+        monkeypatch.setattr(MerakiApiFacade, "_attempts_total", None)
+        monkeypatch.setattr(MerakiApiFacade, "_requests_total", None)
         fake = FakeDashboard(settings)
         yield fake
         fake.client.executor.shutdown(wait=False)
