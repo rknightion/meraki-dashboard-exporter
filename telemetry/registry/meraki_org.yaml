@@ -18,7 +18,7 @@ metrics:
     instrument: gauge
     unit: "{acl}"
     stability: stable
-    brief: "Number of adaptive policy custom ACLs in the organization"
+    brief: "Number of adaptive policy custom ACLs in the organization (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -26,7 +26,7 @@ metrics:
     instrument: gauge
     unit: "{group}"
     stability: stable
-    brief: "Number of adaptive policy groups in the organization"
+    brief: "Number of adaptive policy groups in the organization (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -34,7 +34,7 @@ metrics:
     instrument: gauge
     unit: "{policy}"
     stability: stable
-    brief: "Number of adaptive policies in the organization"
+    brief: "Number of adaptive policies in the organization (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -42,7 +42,7 @@ metrics:
     instrument: gauge
     unit: "{admin}"
     stability: stable
-    brief: "Number of org dashboard admins by authentication method and account status"
+    brief: "Number of org dashboard admins by authentication method and account status (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -54,7 +54,7 @@ metrics:
     instrument: gauge
     unit: "{admin}"
     stability: stable
-    brief: "Number of org dashboard admins with two-factor auth enabled"
+    brief: "Number of org dashboard admins with two-factor auth enabled (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -62,7 +62,7 @@ metrics:
     instrument: gauge
     unit: "{request}"
     stability: stable
-    brief: "API requests by Meraki operation and HTTP status code in the last hour"
+    brief: "API requests by Meraki operation and HTTP status code in the last hour (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -74,7 +74,7 @@ metrics:
     instrument: gauge
     unit: "{request}"
     stability: stable
-    brief: "API requests by HTTP status code in the last hour"
+    brief: "API requests by HTTP status code in the last hour (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -84,7 +84,7 @@ metrics:
     instrument: gauge
     unit: "{request}"
     stability: stable
-    brief: "Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter"
+    brief: "Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -92,7 +92,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Downstream application usage in bytes by category over the trailing 1-day window"
+    brief: "Downstream application usage in bytes by category over the trailing 1-day window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -102,7 +102,7 @@ metrics:
     instrument: gauge
     unit: "%"
     stability: stable
-    brief: "Application usage percent by category over the trailing 1-day window"
+    brief: "Application usage percent by category over the trailing 1-day window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -112,7 +112,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Total application usage in bytes by category over the trailing 1-day window"
+    brief: "Total application usage in bytes by category over the trailing 1-day window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -122,7 +122,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Upstream application usage in bytes by category over the trailing 1-day window"
+    brief: "Upstream application usage in bytes by category over the trailing 1-day window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -132,7 +132,7 @@ metrics:
     instrument: gauge
     unit: "{client}"
     stability: stable
-    brief: "Number of active clients in the organization in the last hour"
+    brief: "Number of active clients in the organization in the last hour (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -140,7 +140,7 @@ metrics:
     instrument: gauge
     unit: "{template}"
     stability: stable
-    brief: "Number of configuration templates defined in the organization"
+    brief: "Number of configuration templates defined in the organization (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -252,7 +252,7 @@ metrics:
     instrument: gauge
     unit: "{license}"
     stability: stable
-    brief: "Number of licenses"
+    brief: "Number of licenses (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -264,7 +264,7 @@ metrics:
     instrument: gauge
     unit: "{license}"
     stability: stable
-    brief: "Number of licenses expiring within the configured warning window (default 30 days)"
+    brief: "Number of licenses expiring within the configured warning window (default 30 days; ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -410,7 +410,7 @@ metrics:
     instrument: gauge
     unit: "{provider}"
     stability: stable
-    brief: "Number of SAML IdPs configured for the organization"
+    brief: "Number of SAML IdPs configured for the organization (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -428,7 +428,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Total bytes used by each top-N client-device manufacturer over the trailing 1-day window"
+    brief: "Total bytes used by each top-N client-device manufacturer over the trailing 1-day window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -438,7 +438,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Total bytes used by each top-N SSID over the trailing 1-day window"
+    brief: "Total bytes used by each top-N SSID over the trailing 1-day window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -448,7 +448,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Downstream data usage in bytes for the 1-hour window"
+    brief: "Downstream data usage in bytes for the 1-hour window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -456,7 +456,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Total data usage in bytes for the 1-hour window"
+    brief: "Total data usage in bytes for the 1-hour window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -464,7 +464,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Upstream data usage in bytes for the 1-hour window"
+    brief: "Upstream data usage in bytes for the 1-hour window (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required

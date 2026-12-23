@@ -111,7 +111,9 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 events = await self._fetch_availability_change_history(org_id)
-                allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
+                scoped_events = await self.inventory.allowed_rows(
+                    org_id, events, lambda row: (row.get("network") or {}).get("id")
+                )
 
             # Fetch succeeded — record the group ran so gating stretches.
             self.parent._mark_group_ran(EndpointGroupName.ORG_AVAILABILITY_HISTORY)
@@ -121,7 +123,7 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
 
             # Always process (even with an empty list) so bounded label combos that
             # disappear this cycle get explicitly zeroed rather than left stale.
-            self._process_availability_changes(org_id, org_name, events, allowed_network_ids)
+            self._process_availability_changes(org_id, org_name, list(scoped_events))
             return True
 
         except Exception as e:
@@ -139,7 +141,6 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
         org_id: str,
         org_name: str,
         events: list[dict[str, Any]],
-        allowed_network_ids: set[str] | None,
     ) -> None:
         """Process device availability change events into aggregated metrics.
 
@@ -151,23 +152,14 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
             Organization name.
         events : list[dict[str, Any]]
             List of device availability change events.
-        allowed_network_ids : set[str] | None
-            Network IDs permitted by the configured NetworkFilter, or None when
-            filtering is disabled (accept every row).
 
         """
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_AVAILABILITY_HISTORY)
 
         # Aggregate counts by (product_type, new_status) - bound cardinality, never per-device.
         change_counts: dict[tuple[str, str], int] = {}
-        skipped = 0
 
         for event in events:
-            network_id = event.get("network", {}).get("id")
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
-
             product_type = event.get("device", {}).get("productType", "unknown")
             new_status = next(
                 (
@@ -218,5 +210,4 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
             org_name=org_name,
             total_events=len(events),
             unique_combinations=len(change_counts),
-            skipped_filtered_network=skipped,
         )

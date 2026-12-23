@@ -17,7 +17,7 @@ meraki_ms_link_aggregations gauge
   help: Number of link aggregation (LACP) groups configured in the network
   labels: network_id,org_id
 meraki_ms_org_poe_draw_watts gauge
-  help: Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes)
+  help: Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes; ignores the network filter)
   labels: org_id
 meraki_ms_poe_budget_watts gauge
   help: Total POE power budget for switch in watts
@@ -107,16 +107,16 @@ meraki_ms_port_warning_active gauge
   help: Active switch port warnings (1 = currently active for this warning_type)
   labels: device_type,model,network_id,org_id,port_id,serial,warning_type
 meraki_ms_ports_active gauge
-  help: Number of active switch ports
+  help: Number of active switch ports (ignores the network filter)
   labels: org_id
 meraki_ms_ports_by_link_speed gauge
-  help: Number of active switch ports by link speed
+  help: Number of active switch ports by link speed (ignores the network filter)
   labels: link_speed,media,org_id
 meraki_ms_ports_by_media gauge
-  help: Number of switch ports by media type
+  help: Number of switch ports by media type (ignores the network filter)
   labels: media,org_id,status
 meraki_ms_ports_inactive gauge
-  help: Number of inactive switch ports
+  help: Number of inactive switch ports (ignores the network filter)
   labels: org_id
 meraki_ms_power_supply_status gauge
   help: MS/rackmount power-supply module status (1 = reported this cycle)

@@ -751,26 +751,23 @@ class MVCollector(BaseDeviceCollector):
             self.parent._mark_group_ran(EndpointGroupName.MV_ONBOARDING)
             return
 
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-
-        ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MV_ONBOARDING)
-
+        parsed = []
         for raw_entry in raw:
             try:
-                entry = CameraOnboardingStatusEntry.model_validate(raw_entry)
+                parsed.append(CameraOnboardingStatusEntry.model_validate(raw_entry))
             except Exception:
-                logger.debug(
-                    "Failed to parse camera onboarding status entry",
-                    org_id=org_id,
-                )
-                continue
+                logger.debug("Failed to parse camera onboarding status entry", org_id=org_id)
 
+        entries = await self.parent.inventory.allowed_rows(
+            org_id, parsed, lambda row: row.resolved_network_id
+        )
+        ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MV_ONBOARDING)
+
+        for entry in entries:
             if not entry.serial:
                 continue
 
             network_id = entry.resolved_network_id
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                continue
 
             status = self._normalize_onboarding_status(entry.status)
             labels = create_labels(

@@ -122,7 +122,9 @@ class FirmwareCollector(BaseOrganizationCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 upgrades = await self._fetch_firmware_upgrades(org_id)
-                allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
+                scoped_upgrades = await self.inventory.allowed_rows(
+                    org_id, upgrades, lambda row: (row.get("network") or {}).get("id")
+                )
 
             # Fetch succeeded — record the group ran so gating stretches.
             self.parent._mark_group_ran(EndpointGroupName.ORG_FIRMWARE)
@@ -132,7 +134,7 @@ class FirmwareCollector(BaseOrganizationCollector):
 
             # Always process (even with an empty list) so bounded label combos that
             # disappear this cycle get explicitly zeroed rather than left stale.
-            self._process_firmware_upgrades(org_id, org_name, upgrades, allowed_network_ids)
+            self._process_firmware_upgrades(org_id, org_name, list(scoped_upgrades))
             return True
 
         except Exception as e:
@@ -150,7 +152,6 @@ class FirmwareCollector(BaseOrganizationCollector):
         org_id: str,
         org_name: str,
         upgrades: list[dict[str, Any]],
-        allowed_network_ids: set[str] | None,
     ) -> None:
         """Process firmware upgrade events into aggregated metrics.
 
@@ -162,9 +163,6 @@ class FirmwareCollector(BaseOrganizationCollector):
             Organization name.
         upgrades : list[dict[str, Any]]
             List of firmware upgrade events.
-        allowed_network_ids : set[str] | None
-            Network IDs permitted by the configured NetworkFilter, or None when
-            filtering is disabled (accept every row).
 
         """
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_FIRMWARE)
@@ -172,14 +170,8 @@ class FirmwareCollector(BaseOrganizationCollector):
         # Aggregate counts by (product_type, status) - bound cardinality, never per-network/device.
         upgrade_counts: dict[tuple[str, str], int] = {}
         pending_counts: dict[str, int] = {}
-        skipped = 0
 
         for event in upgrades:
-            network_id = event.get("network", {}).get("id")
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
-
             product_type = event.get("productTypes", "unknown")
             status = event.get("status", "unknown")
 
@@ -251,7 +243,6 @@ class FirmwareCollector(BaseOrganizationCollector):
             org_name=org_name,
             total_events=len(upgrades),
             pending_product_types=len(pending_counts),
-            skipped_filtered_network=skipped,
         )
 
     # --- Firmware compliance (#611) ---
@@ -336,12 +327,9 @@ class FirmwareCollector(BaseOrganizationCollector):
             with LogContext(org_id=org_id, org_name=org_name):
                 by_device = await self._fetch_firmware_upgrades_by_device(org_id)
                 devices = await self.inventory.get_devices(org_id)
-                allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
 
             self.parent._mark_group_ran(EndpointGroupName.ORG_FIRMWARE_COMPLIANCE)
-            self._process_firmware_compliance(
-                org_id, org_name, by_device, devices, allowed_network_ids
-            )
+            self._process_firmware_compliance(org_id, org_name, by_device, devices)
             return True
 
         except Exception as e:
@@ -407,7 +395,6 @@ class FirmwareCollector(BaseOrganizationCollector):
         org_name: str,
         by_device: list[dict[str, Any]],
         devices: list[dict[str, Any]],
-        allowed_network_ids: set[str] | None,
     ) -> None:
         """Derive per-network firmware up-to-date state from current by-device upgrades.
 
@@ -428,8 +415,6 @@ class FirmwareCollector(BaseOrganizationCollector):
             Per-device firmware upgrade status entries (no network key).
         devices : list[dict[str, Any]]
             Cached inventory devices for the organization.
-        allowed_network_ids : set[str] | None
-            Network IDs permitted by the NetworkFilter, or None (accept all).
 
         """
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_FIRMWARE_COMPLIANCE)
@@ -443,16 +428,12 @@ class FirmwareCollector(BaseOrganizationCollector):
             serial_to_network[serial] = network_id
 
         # Every allowed network with a switch or AP is a candidate, pending until a row says so.
-        net_pending: dict[str, bool] = {
-            network_id: False
-            for network_id in set(serial_to_network.values())
-            if allowed_network_ids is None or network_id in allowed_network_ids
-        }
+        net_pending = dict.fromkeys(serial_to_network.values(), False)
 
         skipped = 0
         for entry in by_device:
             network_id = serial_to_network.get(entry.get("serial") or "")
-            if network_id is None or network_id not in net_pending:
+            if network_id is None:
                 skipped += 1
                 continue
             upgrade = entry.get("upgrade")
@@ -475,5 +456,5 @@ class FirmwareCollector(BaseOrganizationCollector):
             org_id=org_id,
             org_name=org_name,
             networks_evaluated=len(net_pending),
-            skipped_unresolved_or_filtered_rows=skipped,
+            skipped_unresolved_rows=skipped,
         )

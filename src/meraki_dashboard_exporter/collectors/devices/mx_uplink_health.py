@@ -127,9 +127,9 @@ class MXUplinkHealthCollector(SubCollectorMixin):
             self.parent._mark_group_ran(EndpointGroupName.MX_UPLINK_HEALTH)
             return
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        entries = await self.parent.inventory.allowed_rows(
+            org_id, map(DeviceUplinkLossLatency.model_validate, rows), lambda row: row.networkId
+        )
         emitted = 0
 
         # NOTE: This endpoint returns one row per (device, uplink, destination-ip);
@@ -141,13 +141,8 @@ class MXUplinkHealthCollector(SubCollectorMixin):
         # independently, since the worst destination may differ per metric.
         aggregates: dict[tuple[str, str], _UplinkAggregate] = {}
 
-        for row in rows:
-            entry = DeviceUplinkLossLatency.model_validate(row)
+        for entry in entries:
             network_id = entry.networkId or ""
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
 
             serial = entry.serial or ""
             interface = entry.uplink or ""
@@ -219,7 +214,6 @@ class MXUplinkHealthCollector(SubCollectorMixin):
             "Collected MX uplink loss/latency",
             org_id=org_id,
             row_count=len(rows),
-            skipped_count=skipped,
             emitted_count=emitted,
         )
 

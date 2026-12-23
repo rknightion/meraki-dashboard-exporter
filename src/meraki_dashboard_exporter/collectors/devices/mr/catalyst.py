@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
 from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
-from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
@@ -19,8 +18,6 @@ from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
-
-logger = get_logger(__name__)
 
 
 class _ControllerRef(BaseModel):
@@ -174,24 +171,17 @@ class MRCatalystCollector(MRSubCollector):
         # Fetch succeeded — record the run so the gate can stretch (#617).
         self.parent._mark_group_ran(EndpointGroupName.MR_WIRELESS_CONTROLLER)
 
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
-
-        for raw_row in rows_data:
-            row = _WirelessControllerRow.model_validate(raw_row)
-
+        rows = await self.parent.inventory.allowed_rows(
+            org_id,
+            map(_WirelessControllerRow.model_validate, rows_data),
+            lambda row: row.network.id if row.network else None,
+        )
+        for row in rows:
             serial = row.serial
             if not serial:
                 continue
 
             network_id = row.network.id if row.network else None
-            if (
-                allowed_network_ids is not None
-                and network_id is not None
-                and network_id not in allowed_network_ids
-            ):
-                skipped += 1
-                continue
 
             controller_serial = row.controller.serial if row.controller else None
 
@@ -218,10 +208,3 @@ class MRCatalystCollector(MRSubCollector):
                     joined_ts,
                     ttl_seconds=ttl,
                 )
-
-        if skipped:
-            logger.debug(
-                "MR wireless controllers: skipped rows outside network filter",
-                org_id=org_id,
-                skipped_count=skipped,
-            )

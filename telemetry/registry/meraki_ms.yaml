@@ -68,7 +68,7 @@ metrics:
     instrument: gauge
     unit: "W"
     stability: stable
-    brief: "Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes)"
+    brief: "Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes; ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -630,7 +630,7 @@ metrics:
     instrument: gauge
     unit: "{port}"
     stability: stable
-    brief: "Number of active switch ports"
+    brief: "Number of active switch ports (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -638,7 +638,7 @@ metrics:
     instrument: gauge
     unit: "{port}"
     stability: stable
-    brief: "Number of active switch ports by link speed"
+    brief: "Number of active switch ports by link speed (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -650,7 +650,7 @@ metrics:
     instrument: gauge
     unit: "{port}"
     stability: stable
-    brief: "Number of switch ports by media type"
+    brief: "Number of switch ports by media type (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -662,7 +662,7 @@ metrics:
     instrument: gauge
     unit: "{port}"
     stability: stable
-    brief: "Number of inactive switch ports"
+    brief: "Number of inactive switch ports (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required

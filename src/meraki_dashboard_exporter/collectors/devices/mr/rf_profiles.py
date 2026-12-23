@@ -8,7 +8,6 @@ from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
 from ....core.domain_models import WirelessRfProfileAssignment
 from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
-from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
@@ -17,8 +16,6 @@ from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
-
-logger = get_logger(__name__)
 
 
 class MRRfProfilesCollector(MRSubCollector):
@@ -96,21 +93,13 @@ class MRRfProfilesCollector(MRSubCollector):
         # Fetch succeeded — record the run so the gate can stretch (#617).
         self.parent._mark_group_ran(EndpointGroupName.MR_RF_PROFILES)
 
-        # Resolve allowed network IDs for filter enforcement on this org-wide response.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
-
-        for raw_row in assignments_data:
-            assignment = WirelessRfProfileAssignment.model_validate(raw_row)
-
+        assignments = await self.parent.inventory.allowed_rows(
+            org_id,
+            map(WirelessRfProfileAssignment.model_validate, assignments_data),
+            lambda row: row.network.id if row.network else None,
+        )
+        for assignment in assignments:
             network_id = assignment.network.id if assignment.network else None
-            if (
-                allowed_network_ids is not None
-                and network_id is not None
-                and network_id not in allowed_network_ids
-            ):
-                skipped += 1
-                continue
 
             serial = assignment.serial
             if not serial:
@@ -135,10 +124,3 @@ class MRRfProfilesCollector(MRSubCollector):
             }
 
             self._set_state(self._rf_profile_info, (serial,), labels, ttl)
-
-        if skipped:
-            logger.debug(
-                "MR RF profile assignments: skipped rows outside network filter",
-                org_id=org_id,
-                skipped_count=skipped,
-            )

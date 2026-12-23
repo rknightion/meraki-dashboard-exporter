@@ -117,19 +117,14 @@ class MXUplinkUsageCollector(SubCollectorMixin):
             self.parent._mark_group_ran(EndpointGroupName.MX_UPLINK_USAGE)
             return
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        entries = await self.parent.inventory.allowed_rows(
+            org_id, map(ApplianceUplinkUsage.model_validate, rows), lambda row: row.networkId
+        )
         emitted = 0
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_UPLINK_USAGE)
 
-        for raw_row in rows:
-            row = ApplianceUplinkUsage.model_validate(raw_row)
+        for row in entries:
             network_id = row.networkId
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
 
             row_network_name = row.name if row.name is not None else network_id
 
@@ -185,6 +180,5 @@ class MXUplinkUsageCollector(SubCollectorMixin):
             "Collected MX uplink usage",
             org_id=org_id,
             row_count=len(rows),
-            skipped_count=skipped,
             emitted_count=emitted,
         )

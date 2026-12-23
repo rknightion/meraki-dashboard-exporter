@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import time
 import zlib
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 from meraki.exceptions import APIError
@@ -29,6 +30,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
 from ...core.scheduler import EndpointGroupName
+from ...services.inventory import filter_network_rows
 from ..subcollector_mixin import SubCollectorMixin
 
 if TYPE_CHECKING:
@@ -1089,23 +1091,25 @@ class MXFirewallCollector(SubCollectorMixin):
             operation="getOrganizationApplianceSecurityEvents",
         )
 
-        # Resolve allowed network IDs for filter enforcement on this org-wide response.
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         resolved_by_mac = await self._appliance_network_by_mac(org_id)
         # A failed device-inventory read is a failed fetch (F-015): events cannot be
         # attributed to networks, so this pass must not zero or replace the seen keys.
         attribution_ok = resolved_by_mac is not None
         network_by_mac = resolved_by_mac or {}
-        skipped = 0
         counts: dict[str, int] = {}
         by_network: dict[tuple[str, str, str, str], int] = {}
 
-        for raw_event in events_response:
-            event = ApplianceSecurityEvent.model_validate(raw_event)
-            network_id = event.networkId or network_by_mac.get((event.deviceMac or "").lower(), "")
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+        def network_id_of(event: ApplianceSecurityEvent) -> str:
+            return event.networkId or network_by_mac.get((event.deviceMac or "").lower(), "")
+
+        events = filter_network_rows(
+            map(ApplianceSecurityEvent.model_validate, events_response),
+            network_id_of,
+            allowed_network_ids,
+        )
+        for event in events:
+            network_id = network_id_of(event)
 
             event_type = event.eventType or "unknown"
             counts[event_type] = counts.get(event_type, 0) + 1
@@ -1137,9 +1141,11 @@ class MXFirewallCollector(SubCollectorMixin):
                 ttl_seconds=ttl_seconds,
             )
         seen_by_network = self._seen_security_events_by_network.setdefault(org_id, set())
-        for stale_key in (seen_by_network - by_network.keys()) if attribution_ok else ():
-            if allowed_network_ids is not None and stale_key[0] not in allowed_network_ids:
-                continue
+        for stale_key in filter_network_rows(
+            seen_by_network - by_network.keys() if attribution_ok else (),
+            itemgetter(0),
+            allowed_network_ids,
+        ):
             self.parent._set_metric(
                 self._security_events_by_network_count,
                 create_labels(
@@ -1190,5 +1196,4 @@ class MXFirewallCollector(SubCollectorMixin):
             org_id=org_id,
             event_count=len(events_response),
             event_types=len(counts),
-            skipped_count=skipped,
         )

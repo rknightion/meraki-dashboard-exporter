@@ -114,7 +114,7 @@ metrics:
     instrument: gauge
     unit: "{application}"
     stability: development
-    brief: "Number of applications in the organization's Meraki Insight monitored set"
+    brief: "Number of applications in the organization's Meraki Insight monitored set (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required

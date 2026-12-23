@@ -75,8 +75,8 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 
 | Metric | Type | Labels | Description | Notes |
 |--------|------|--------|-------------|-------|
-| `meraki_org_admins` | gauge | `org_id`, `authentication_method`, `account_status` | Number of org dashboard admins by authentication method and account status |  |
-| `meraki_org_admins_two_factor_enabled` | gauge | `org_id` | Number of org dashboard admins with two-factor auth enabled |  |
+| `meraki_org_admins` | gauge | `org_id`, `authentication_method`, `account_status` | Number of org dashboard admins by authentication method and account status (ignores the network filter) |  |
+| `meraki_org_admins_two_factor_enabled` | gauge | `org_id` | Number of org dashboard admins with two-factor auth enabled (ignores the network filter) |  |
 | `meraki_org_configuration_changes_count` | gauge | `org_id` | Number of configuration changes observed in the last 24 hours (fetch timespan=86400s) |  |
 | `meraki_org_login_security_account_lockout_attempts` | gauge | `org_id` | Number of failed login attempts before lockout (0 if not set) |  |
 | `meraki_org_login_security_account_lockout_enabled` | gauge | `org_id` | Whether account lockout is enforced (1=enabled, 0=disabled) |  |
@@ -91,7 +91,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_org_login_security_password_expiration_seconds` | gauge | `org_id` | Seconds before password expires (0 if not set) |  |
 | `meraki_org_login_security_two_factor_enabled` | gauge | `org_id` | Whether two-factor authentication is enforced (1=enabled, 0=disabled) |  |
 | `meraki_org_saml_enabled` | gauge | `org_id` | Whether SAML SSO is enabled for the organization (1=enabled, 0=disabled) |  |
-| `meraki_org_saml_idps` | gauge | `org_id` | Number of SAML IdPs configured for the organization |  |
+| `meraki_org_saml_idps` | gauge | `org_id` | Number of SAML IdPs configured for the organization (ignores the network filter) |  |
 
 ### DeviceCollector
 
@@ -117,7 +117,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_insight_application_sent_bytes_per_second` | gauge | `org_id`, `network_id`, `application_id` | Meraki Insight application bytes sent per second (most recent complete 5-minute bucket over the trailing hour) |  |
 | `meraki_insight_application_wan_latency_seconds` | gauge | `org_id`, `network_id`, `application_id` | Meraki Insight application WAN latency in seconds (most recent complete 5-minute bucket over the trailing hour) |  |
 | `meraki_insight_application_wan_loss_percent` | gauge | `org_id`, `network_id`, `application_id` | Meraki Insight application WAN loss percent (most recent complete 5-minute bucket over the trailing hour) |  |
-| `meraki_insight_applications` | gauge | `org_id` | Number of applications in the organization's Meraki Insight monitored set |  |
+| `meraki_insight_applications` | gauge | `org_id` | Number of applications in the organization's Meraki Insight monitored set (ignores the network filter) |  |
 
 ### LatencyStatsCollector
 
@@ -133,7 +133,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_mg_cellular_bands` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `slot`, `connection_type`, `status` | Count of cellular bands in a given state, per SIM slot and radio access technology |  |
 | `meraki_mg_esim_active` | gauge | `org_id`, `eid`, `serial` | Cellular gateway eSIM active status (1 = active) |  |
 | `meraki_mg_esim_info` | gauge | `org_id`, `eid`, `serial`, `network_id`, `provider` | Cellular gateway eSIM inventory info (1 = present) |  |
-| `meraki_mg_esims` | gauge | `org_id` | Number of eSIMs in the organization's cellular gateway eSIM inventory |  |
+| `meraki_mg_esims` | gauge | `org_id` | Number of eSIMs in the organization's cellular gateway eSIM inventory (ignores the network filter) |  |
 | `meraki_mg_ha_enabled` | gauge | `org_id`, `network_id`, `serial` | Whether high availability is enabled for the cellular gateway (1 = enabled) |  |
 | `meraki_mg_ha_role` | gauge | `org_id`, `network_id`, `serial`, `role` | Cellular gateway high-availability role (1 = current role) |  |
 | `meraki_mg_serving_cell_info` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `cell_id`, `tac` | MG cellular gateway current serving cell tower info (1 = present) |  |
@@ -217,11 +217,11 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_mr_radio_channel` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `band`, `radio_index` | Access point radio channel number |  |
 | `meraki_mr_radio_channel_width_mhz` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `band`, `radio_index` | Access point radio channel width in MHz |  |
 | `meraki_mr_radio_power_dbm` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `band`, `radio_index` | Access point radio transmit power in dBm |  |
-| `meraki_mr_ssid_client_count` | gauge | `org_id`, `ssid` | Number of clients connected to SSID over the last day |  |
-| `meraki_mr_ssid_usage_downstream_bytes` | gauge | `org_id`, `ssid` | Downstream data usage in bytes by SSID over the last day |  |
-| `meraki_mr_ssid_usage_percent` | gauge | `org_id`, `ssid` | Percentage of total organization data usage by SSID over the last day |  |
-| `meraki_mr_ssid_usage_total_bytes` | gauge | `org_id`, `ssid` | Total data usage in bytes by SSID over the last day |  |
-| `meraki_mr_ssid_usage_upstream_bytes` | gauge | `org_id`, `ssid` | Upstream data usage in bytes by SSID over the last day |  |
+| `meraki_mr_ssid_client_count` | gauge | `org_id`, `ssid` | Number of clients connected to SSID over the last day (ignores the network filter) |  |
+| `meraki_mr_ssid_usage_downstream_bytes` | gauge | `org_id`, `ssid` | Downstream data usage in bytes by SSID over the last day (ignores the network filter) |  |
+| `meraki_mr_ssid_usage_percent` | gauge | `org_id`, `ssid` | Percentage of total organization data usage by SSID over the last day (ignores the network filter) |  |
+| `meraki_mr_ssid_usage_total_bytes` | gauge | `org_id`, `ssid` | Total data usage in bytes by SSID over the last day (ignores the network filter) |  |
+| `meraki_mr_ssid_usage_upstream_bytes` | gauge | `org_id`, `ssid` | Upstream data usage in bytes by SSID over the last day (ignores the network filter) |  |
 
 ### MSCollector
 
@@ -232,7 +232,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_ms_dhcp_servers_seen_count` | gauge | `org_id`, `network_id`, `is_allowed` | Number of DHCPv4 servers seen on the network by allow-list status (1-day window, resets each collection cycle) |  |
 | `meraki_ms_link_aggregation_member` | gauge | `org_id`, `network_id`, `lag_id`, `serial`, `port_id` | Switch port is a member of a link aggregation group (value 1) |  |
 | `meraki_ms_link_aggregations` | gauge | `org_id`, `network_id` | Number of link aggregation (LACP) groups configured in the network |  |
-| `meraki_ms_org_poe_draw_watts` | gauge | `org_id` | Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes) |  |
+| `meraki_ms_org_poe_draw_watts` | gauge | `org_id` | Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes; ignores the network filter) |  |
 | `meraki_ms_poe_budget_watts` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type` | Total POE power budget for switch in watts |  |
 | `meraki_ms_poe_network_total_energy_joules` | gauge | `org_id`, `network_id` | Total POE energy consumption for all switches in network in joules |  |
 | `meraki_ms_poe_port_energy_joules` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `port_id` | Per-port POE energy consumption in joules over the last 1 hour |  |
@@ -262,10 +262,10 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_ms_port_traffic_bytes_per_second` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `port_id`, `direction` | Switch port traffic rate in bytes per second (averaged over 1 hour) |  |
 | `meraki_ms_port_usage_bytes` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `port_id`, `direction` | Switch port data usage in bytes (Meraki KB x1024) over the last 1 hour |  |
 | `meraki_ms_port_warning_active` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `port_id`, `warning_type` | Active switch port warnings (1 = currently active for this warning_type) |  |
-| `meraki_ms_ports_active` | gauge | `org_id` | Number of active switch ports |  |
-| `meraki_ms_ports_by_link_speed` | gauge | `org_id`, `media`, `link_speed` | Number of active switch ports by link speed |  |
-| `meraki_ms_ports_by_media` | gauge | `org_id`, `media`, `status` | Number of switch ports by media type |  |
-| `meraki_ms_ports_inactive` | gauge | `org_id` | Number of inactive switch ports |  |
+| `meraki_ms_ports_active` | gauge | `org_id` | Number of active switch ports (ignores the network filter) |  |
+| `meraki_ms_ports_by_link_speed` | gauge | `org_id`, `media`, `link_speed` | Number of active switch ports by link speed (ignores the network filter) |  |
+| `meraki_ms_ports_by_media` | gauge | `org_id`, `media`, `status` | Number of switch ports by media type (ignores the network filter) |  |
+| `meraki_ms_ports_inactive` | gauge | `org_id` | Number of inactive switch ports (ignores the network filter) |  |
 | `meraki_ms_power_usage_watts` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type` | Switch power usage in watts |  |
 | `meraki_ms_stp_priority` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type` | Switch STP (Spanning Tree Protocol) priority |  |
 
@@ -345,7 +345,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_mx_uplink_info` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `interface`, `status` | MX appliance uplink status info (1 = present) |  |
 | `meraki_mx_uplink_signal_rsrp_dbm` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `interface` | MX cellular uplink RSRP signal strength in dBm |  |
 | `meraki_mx_uplink_signal_rsrq_db` | gauge | `org_id`, `network_id`, `serial`, `model`, `device_type`, `interface` | MX cellular uplink RSRQ signal quality in dB |  |
-| `meraki_mx_uplinks_by_status` | gauge | `org_id`, `status` | Number of MX appliance uplinks by status across the organization (point-in-time snapshot) |  |
+| `meraki_mx_uplinks_by_status` | gauge | `org_id`, `status` | Number of MX appliance uplinks by status across the organization (point-in-time snapshot; ignores the network filter) |  |
 
 ### MXFirewallCollector
 
@@ -441,18 +441,18 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_network_info` | gauge | `org_id`, `network_id`, `network_name` | Network information (join metric: network_id -> network_name) |  |
 | `meraki_network_tag_info` | gauge | `org_id`, `network_id`, `tag` | Network tag membership (one series per network and tag) |  |
 | `meraki_org` | info | `org_id`, `org_name` | Organization information |  |
-| `meraki_org_adaptive_policy_acls` | gauge | `org_id` | Number of adaptive policy custom ACLs in the organization |  |
-| `meraki_org_adaptive_policy_groups` | gauge | `org_id` | Number of adaptive policy groups in the organization |  |
-| `meraki_org_adaptive_policy_policies` | gauge | `org_id` | Number of adaptive policies in the organization |  |
-| `meraki_org_api_requests_by_operation` | gauge | `org_id`, `endpoint`, `status_code` | API requests by Meraki operation and HTTP status code in the last hour |  |
-| `meraki_org_api_requests_by_status` | gauge | `org_id`, `status_code` | API requests by HTTP status code in the last hour |  |
-| `meraki_org_api_requests_count` | gauge | `org_id` | Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter |  |
-| `meraki_org_application_usage_downstream_bytes` | gauge | `org_id`, `category` | Downstream application usage in bytes by category over the trailing 1-day window |  |
-| `meraki_org_application_usage_percent` | gauge | `org_id`, `category` | Application usage percent by category over the trailing 1-day window |  |
-| `meraki_org_application_usage_total_bytes` | gauge | `org_id`, `category` | Total application usage in bytes by category over the trailing 1-day window |  |
-| `meraki_org_application_usage_upstream_bytes` | gauge | `org_id`, `category` | Upstream application usage in bytes by category over the trailing 1-day window |  |
-| `meraki_org_clients_count` | gauge | `org_id` | Number of active clients in the organization in the last hour |  |
-| `meraki_org_config_templates` | gauge | `org_id` | Number of configuration templates defined in the organization |  |
+| `meraki_org_adaptive_policy_acls` | gauge | `org_id` | Number of adaptive policy custom ACLs in the organization (ignores the network filter) |  |
+| `meraki_org_adaptive_policy_groups` | gauge | `org_id` | Number of adaptive policy groups in the organization (ignores the network filter) |  |
+| `meraki_org_adaptive_policy_policies` | gauge | `org_id` | Number of adaptive policies in the organization (ignores the network filter) |  |
+| `meraki_org_api_requests_by_operation` | gauge | `org_id`, `endpoint`, `status_code` | API requests by Meraki operation and HTTP status code in the last hour (ignores the network filter) |  |
+| `meraki_org_api_requests_by_status` | gauge | `org_id`, `status_code` | API requests by HTTP status code in the last hour (ignores the network filter) |  |
+| `meraki_org_api_requests_count` | gauge | `org_id` | Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter (ignores the network filter) |  |
+| `meraki_org_application_usage_downstream_bytes` | gauge | `org_id`, `category` | Downstream application usage in bytes by category over the trailing 1-day window (ignores the network filter) |  |
+| `meraki_org_application_usage_percent` | gauge | `org_id`, `category` | Application usage percent by category over the trailing 1-day window (ignores the network filter) |  |
+| `meraki_org_application_usage_total_bytes` | gauge | `org_id`, `category` | Total application usage in bytes by category over the trailing 1-day window (ignores the network filter) |  |
+| `meraki_org_application_usage_upstream_bytes` | gauge | `org_id`, `category` | Upstream application usage in bytes by category over the trailing 1-day window (ignores the network filter) |  |
+| `meraki_org_clients_count` | gauge | `org_id` | Number of active clients in the organization in the last hour (ignores the network filter) |  |
+| `meraki_org_config_templates` | gauge | `org_id` | Number of configuration templates defined in the organization (ignores the network filter) |  |
 | `meraki_org_devices` | gauge | `org_id`, `device_type` | Number of devices in the organization |  |
 | `meraki_org_devices_availability` | gauge | `org_id`, `status`, `product_type` | Number of devices by availability status and product type |  |
 | `meraki_org_devices_availability_changes_count` | gauge | `org_id`, `product_type`, `status` | Number of device availability transitions observed in the collection window (tied to the configured MEDIUM update interval, default 300s) by product type and new status |  |
@@ -462,18 +462,18 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_org_firmware_upgrades` | gauge | `org_id`, `product_type`, `status` | Number of firmware upgrade events by product type and status |  |
 | `meraki_org_firmware_upgrades_pending` | gauge | `org_id`, `product_type` | Number of pending/in-flight firmware upgrade events by product type |  |
 | `meraki_org_has_beta_api` | gauge | `org_id` | Whether the organization has opted into the Meraki beta API spec (1 = has_beta_api opt-in present, 0 = absent). Emitted for every org so absence is queryable rather than a missing series |  |
-| `meraki_org_licenses` | gauge | `org_id`, `license_type`, `status` | Number of licenses |  |
-| `meraki_org_licenses_expiring` | gauge | `org_id`, `license_type` | Number of licenses expiring within the configured warning window (default 30 days) |  |
+| `meraki_org_licenses` | gauge | `org_id`, `license_type`, `status` | Number of licenses (ignores the network filter) |  |
+| `meraki_org_licenses_expiring` | gauge | `org_id`, `license_type` | Number of licenses expiring within the configured warning window (default 30 days; ignores the network filter) |  |
 | `meraki_org_networks` | gauge | `org_id` | Number of networks in the organization |  |
 | `meraki_org_networks_bound_to_template` | gauge | `org_id` | Number of NetworkFilter-visible networks bound to a configuration template (counts only networks within the configured NetworkFilter, not the whole org) |  |
 | `meraki_org_packetcaptures` | gauge | `org_id` | Number of packet captures in the organization |  |
 | `meraki_org_packetcaptures_remaining` | gauge | `org_id` | Number of remaining packet captures to process |  |
 | `meraki_org_top_client_usage_total_bytes` | gauge | `org_id`, `client_id` | Total bytes used by each top-N client over the trailing 1-day window (labelled by client_id only per #533; join client_id -> name via meraki_client_info, which may miss clients on untracked networks) |  |
-| `meraki_org_top_manufacturer_usage_total_bytes` | gauge | `org_id`, `manufacturer` | Total bytes used by each top-N client-device manufacturer over the trailing 1-day window |  |
-| `meraki_org_top_ssid_usage_total_bytes` | gauge | `org_id`, `ssid` | Total bytes used by each top-N SSID over the trailing 1-day window |  |
-| `meraki_org_usage_downstream_bytes` | gauge | `org_id` | Downstream data usage in bytes for the 1-hour window |  |
-| `meraki_org_usage_total_bytes` | gauge | `org_id` | Total data usage in bytes for the 1-hour window |  |
-| `meraki_org_usage_upstream_bytes` | gauge | `org_id` | Upstream data usage in bytes for the 1-hour window |  |
+| `meraki_org_top_manufacturer_usage_total_bytes` | gauge | `org_id`, `manufacturer` | Total bytes used by each top-N client-device manufacturer over the trailing 1-day window (ignores the network filter) |  |
+| `meraki_org_top_ssid_usage_total_bytes` | gauge | `org_id`, `ssid` | Total bytes used by each top-N SSID over the trailing 1-day window (ignores the network filter) |  |
+| `meraki_org_usage_downstream_bytes` | gauge | `org_id` | Downstream data usage in bytes for the 1-hour window (ignores the network filter) |  |
+| `meraki_org_usage_total_bytes` | gauge | `org_id` | Total data usage in bytes for the 1-hour window (ignores the network filter) |  |
+| `meraki_org_usage_upstream_bytes` | gauge | `org_id` | Upstream data usage in bytes for the 1-hour window (ignores the network filter) |  |
 | `meraki_org_webhook_deliveries_count` | gauge | `org_id`, `status_code` | Number of Meraki webhook delivery attempts in the trailing 1-hour window by HTTP response status code (windowed count, resets each cycle; failures are status_code!~"2..") |  |
 
 ## Internal & Platform Metrics

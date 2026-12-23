@@ -1542,7 +1542,7 @@ METRICS: dict[str, Metric] = {
         "meraki_insight_applications",
         "gauge",
         "{application}",
-        "Number of applications in the organization's Meraki Insight monitored set",
+        "Number of applications in the organization's Meraki Insight monitored set (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_MG_CELLULAR_BANDS: Metric(
@@ -1589,7 +1589,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mg_esims",
         "gauge",
         "{esim}",
-        "Number of eSIMs in the organization's cellular gateway eSIM inventory",
+        "Number of eSIMs in the organization's cellular gateway eSIM inventory (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_MG_HA_ENABLED: Metric(
@@ -2286,7 +2286,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mr_ssid_client_count",
         "gauge",
         "{client}",
-        "Number of clients connected to SSID over the last day",
+        "Number of clients connected to SSID over the last day (ignores the network filter)",
         (
             "org_id",
             "ssid",
@@ -2320,7 +2320,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mr_ssid_usage_downstream_bytes",
         "gauge",
         "By",
-        "Downstream data usage in bytes by SSID over the last day",
+        "Downstream data usage in bytes by SSID over the last day (ignores the network filter)",
         (
             "org_id",
             "ssid",
@@ -2330,7 +2330,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mr_ssid_usage_percent",
         "gauge",
         "%",
-        "Percentage of total organization data usage by SSID over the last day",
+        "Percentage of total organization data usage by SSID over the last day (ignores the network filter)",
         (
             "org_id",
             "ssid",
@@ -2340,7 +2340,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mr_ssid_usage_total_bytes",
         "gauge",
         "By",
-        "Total data usage in bytes by SSID over the last day",
+        "Total data usage in bytes by SSID over the last day (ignores the network filter)",
         (
             "org_id",
             "ssid",
@@ -2350,7 +2350,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mr_ssid_usage_upstream_bytes",
         "gauge",
         "By",
-        "Upstream data usage in bytes by SSID over the last day",
+        "Upstream data usage in bytes by SSID over the last day (ignores the network filter)",
         (
             "org_id",
             "ssid",
@@ -2442,7 +2442,7 @@ METRICS: dict[str, Metric] = {
         "meraki_ms_org_poe_draw_watts",
         "gauge",
         "W",
-        "Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes)",
+        "Organization-wide switch PoE power draw in watts (most recent history bucket; lags real-time by ~20 minutes; ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_MS_POE_BUDGET_WATTS: Metric(
@@ -2871,14 +2871,14 @@ METRICS: dict[str, Metric] = {
         "meraki_ms_ports_active",
         "gauge",
         "{port}",
-        "Number of active switch ports",
+        "Number of active switch ports (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_MS_PORTS_BY_LINK_SPEED: Metric(
         "meraki_ms_ports_by_link_speed",
         "gauge",
         "{port}",
-        "Number of active switch ports by link speed",
+        "Number of active switch ports by link speed (ignores the network filter)",
         (
             "link_speed",
             "media",
@@ -2889,7 +2889,7 @@ METRICS: dict[str, Metric] = {
         "meraki_ms_ports_by_media",
         "gauge",
         "{port}",
-        "Number of switch ports by media type",
+        "Number of switch ports by media type (ignores the network filter)",
         (
             "media",
             "org_id",
@@ -2900,7 +2900,7 @@ METRICS: dict[str, Metric] = {
         "meraki_ms_ports_inactive",
         "gauge",
         "{port}",
-        "Number of inactive switch ports",
+        "Number of inactive switch ports (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_MS_POWER_SUPPLY_STATUS: Metric(
@@ -3807,7 +3807,7 @@ METRICS: dict[str, Metric] = {
         "meraki_mx_uplinks_by_status",
         "gauge",
         "{uplink}",
-        "Number of MX appliance uplinks by status across the organization (point-in-time snapshot)",
+        "Number of MX appliance uplinks by status across the organization (point-in-time snapshot; ignores the network filter)",
         (
             "org_id",
             "status",
@@ -4098,28 +4098,28 @@ METRICS: dict[str, Metric] = {
         "meraki_org_adaptive_policy_acls",
         "gauge",
         "{acl}",
-        "Number of adaptive policy custom ACLs in the organization",
+        "Number of adaptive policy custom ACLs in the organization (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_ADAPTIVE_POLICY_GROUPS: Metric(
         "meraki_org_adaptive_policy_groups",
         "gauge",
         "{group}",
-        "Number of adaptive policy groups in the organization",
+        "Number of adaptive policy groups in the organization (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_ADAPTIVE_POLICY_POLICIES: Metric(
         "meraki_org_adaptive_policy_policies",
         "gauge",
         "{policy}",
-        "Number of adaptive policies in the organization",
+        "Number of adaptive policies in the organization (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_ADMINS: Metric(
         "meraki_org_admins",
         "gauge",
         "{admin}",
-        "Number of org dashboard admins by authentication method and account status",
+        "Number of org dashboard admins by authentication method and account status (ignores the network filter)",
         (
             "account_status",
             "authentication_method",
@@ -4130,14 +4130,14 @@ METRICS: dict[str, Metric] = {
         "meraki_org_admins_two_factor_enabled",
         "gauge",
         "{admin}",
-        "Number of org dashboard admins with two-factor auth enabled",
+        "Number of org dashboard admins with two-factor auth enabled (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_API_REQUESTS_BY_OPERATION: Metric(
         "meraki_org_api_requests_by_operation",
         "gauge",
         "{request}",
-        "API requests by Meraki operation and HTTP status code in the last hour",
+        "API requests by Meraki operation and HTTP status code in the last hour (ignores the network filter)",
         (
             "endpoint",
             "org_id",
@@ -4148,7 +4148,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_api_requests_by_status",
         "gauge",
         "{request}",
-        "API requests by HTTP status code in the last hour",
+        "API requests by HTTP status code in the last hour (ignores the network filter)",
         (
             "org_id",
             "status_code",
@@ -4158,14 +4158,14 @@ METRICS: dict[str, Metric] = {
         "meraki_org_api_requests_count",
         "gauge",
         "{request}",
-        "Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter",
+        "Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES: Metric(
         "meraki_org_application_usage_downstream_bytes",
         "gauge",
         "By",
-        "Downstream application usage in bytes by category over the trailing 1-day window",
+        "Downstream application usage in bytes by category over the trailing 1-day window (ignores the network filter)",
         (
             "category",
             "org_id",
@@ -4175,7 +4175,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_application_usage_percent",
         "gauge",
         "%",
-        "Application usage percent by category over the trailing 1-day window",
+        "Application usage percent by category over the trailing 1-day window (ignores the network filter)",
         (
             "category",
             "org_id",
@@ -4185,7 +4185,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_application_usage_total_bytes",
         "gauge",
         "By",
-        "Total application usage in bytes by category over the trailing 1-day window",
+        "Total application usage in bytes by category over the trailing 1-day window (ignores the network filter)",
         (
             "category",
             "org_id",
@@ -4195,7 +4195,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_application_usage_upstream_bytes",
         "gauge",
         "By",
-        "Upstream application usage in bytes by category over the trailing 1-day window",
+        "Upstream application usage in bytes by category over the trailing 1-day window (ignores the network filter)",
         (
             "category",
             "org_id",
@@ -4205,14 +4205,14 @@ METRICS: dict[str, Metric] = {
         "meraki_org_clients_count",
         "gauge",
         "{client}",
-        "Number of active clients in the organization in the last hour",
+        "Number of active clients in the organization in the last hour (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_CONFIG_TEMPLATES: Metric(
         "meraki_org_config_templates",
         "gauge",
         "{template}",
-        "Number of configuration templates defined in the organization",
+        "Number of configuration templates defined in the organization (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_CONFIGURATION_CHANGES_COUNT: Metric(
@@ -4317,7 +4317,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_licenses",
         "gauge",
         "{license}",
-        "Number of licenses",
+        "Number of licenses (ignores the network filter)",
         (
             "license_type",
             "org_id",
@@ -4328,7 +4328,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_licenses_expiring",
         "gauge",
         "{license}",
-        "Number of licenses expiring within the configured warning window (default 30 days)",
+        "Number of licenses expiring within the configured warning window (default 30 days; ignores the network filter)",
         (
             "license_type",
             "org_id",
@@ -4457,7 +4457,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_saml_idps",
         "gauge",
         "{provider}",
-        "Number of SAML IdPs configured for the organization",
+        "Number of SAML IdPs configured for the organization (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_TOP_CLIENT_USAGE_TOTAL_BYTES: Metric(
@@ -4474,7 +4474,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_top_manufacturer_usage_total_bytes",
         "gauge",
         "By",
-        "Total bytes used by each top-N client-device manufacturer over the trailing 1-day window",
+        "Total bytes used by each top-N client-device manufacturer over the trailing 1-day window (ignores the network filter)",
         (
             "manufacturer",
             "org_id",
@@ -4484,7 +4484,7 @@ METRICS: dict[str, Metric] = {
         "meraki_org_top_ssid_usage_total_bytes",
         "gauge",
         "By",
-        "Total bytes used by each top-N SSID over the trailing 1-day window",
+        "Total bytes used by each top-N SSID over the trailing 1-day window (ignores the network filter)",
         (
             "org_id",
             "ssid",
@@ -4494,21 +4494,21 @@ METRICS: dict[str, Metric] = {
         "meraki_org_usage_downstream_bytes",
         "gauge",
         "By",
-        "Downstream data usage in bytes for the 1-hour window",
+        "Downstream data usage in bytes for the 1-hour window (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_USAGE_TOTAL_BYTES: Metric(
         "meraki_org_usage_total_bytes",
         "gauge",
         "By",
-        "Total data usage in bytes for the 1-hour window",
+        "Total data usage in bytes for the 1-hour window (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_USAGE_UPSTREAM_BYTES: Metric(
         "meraki_org_usage_upstream_bytes",
         "gauge",
         "By",
-        "Upstream data usage in bytes for the 1-hour window",
+        "Upstream data usage in bytes for the 1-hour window (ignores the network filter)",
         ("org_id",),
     ),
     PROM_MERAKI_ORG_WEBHOOK_DELIVERIES_COUNT: Metric(

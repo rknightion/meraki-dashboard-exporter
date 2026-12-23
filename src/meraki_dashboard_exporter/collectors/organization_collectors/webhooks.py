@@ -121,20 +121,16 @@ class WebhookLogsCollector(BaseOrganizationCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 logs = await self._fetch_webhook_logs(org_id)
-                allowed = await self.inventory.get_allowed_network_ids(org_id)
-                if allowed is not None:
-                    # A delivery without a network belongs to the organization: keep it.
-                    logs = [
-                        row
-                        for row in logs
-                        if not row.get("networkId") or row["networkId"] in allowed
-                    ]
+                # A delivery without a network belongs to the organisation.
+                scoped_logs = await self.inventory.allowed_rows(
+                    org_id, logs, lambda row: row.get("networkId") or None, keep_unscoped=True
+                )
 
             self.parent._mark_group_ran(EndpointGroupName.ORG_WEBHOOK_LOGS)
 
             # Always process (even an empty list) so status codes that stop
             # appearing this window are explicitly zeroed.
-            self._process_webhook_logs(org_id, org_name, logs)
+            self._process_webhook_logs(org_id, org_name, list(scoped_logs))
             return True
 
         except Exception as e:

@@ -108,7 +108,7 @@ class MRWirelessCollector(MRSubCollector):
         # (no network labels — replicating the org total per network inflated sums).
         self._ssid_usage_total_mb = self.parent._create_gauge(
             MRMetricName.MR_SSID_USAGE_TOTAL_BYTES,
-            "Total data usage in bytes by SSID over the last day",
+            "Total data usage in bytes by SSID over the last day (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.SSID,
@@ -117,7 +117,7 @@ class MRWirelessCollector(MRSubCollector):
 
         self._ssid_usage_downstream_mb = self.parent._create_gauge(
             MRMetricName.MR_SSID_USAGE_DOWNSTREAM_BYTES,
-            "Downstream data usage in bytes by SSID over the last day",
+            "Downstream data usage in bytes by SSID over the last day (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.SSID,
@@ -126,7 +126,7 @@ class MRWirelessCollector(MRSubCollector):
 
         self._ssid_usage_upstream_mb = self.parent._create_gauge(
             MRMetricName.MR_SSID_USAGE_UPSTREAM_BYTES,
-            "Upstream data usage in bytes by SSID over the last day",
+            "Upstream data usage in bytes by SSID over the last day (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.SSID,
@@ -135,7 +135,8 @@ class MRWirelessCollector(MRSubCollector):
 
         self._ssid_usage_percentage = self.parent._create_gauge(
             MRMetricName.MR_SSID_USAGE_PERCENT,
-            "Percentage of total organization data usage by SSID over the last day",
+            "Percentage of total organization data usage by SSID over the last day "
+            "(ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.SSID,
@@ -144,7 +145,7 @@ class MRWirelessCollector(MRSubCollector):
 
         self._ssid_client_count = self.parent._create_gauge(
             MRMetricName.MR_SSID_CLIENT_COUNT,
-            "Number of clients connected to SSID over the last day",
+            "Number of clients connected to SSID over the last day (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.SSID,
@@ -195,20 +196,16 @@ class MRWirelessCollector(MRSubCollector):
             # Fetch succeeded — record the run so the gate can stretch (#617).
             self.parent._mark_group_ran(EndpointGroupName.MR_SSID_STATUS)
 
-            # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-            skipped = 0
+            rows = await self.parent.inventory.allowed_rows(
+                org_id, ssid_statuses, lambda row: (row.get("network") or {}).get("id")
+            )
 
             # Process SSID status for each device
-            for device_status in ssid_statuses:
+            for device_status in rows:
                 serial = device_status.get("serial", "")
                 network = device_status.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
-
-                if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                    skipped += 1
-                    continue
 
                 # Get basic device info
                 basic_info = device_status.get("basicServiceSets") or []
@@ -274,13 +271,6 @@ class MRWirelessCollector(MRSubCollector):
                             power,
                             ttl_seconds=ttl,
                         )
-
-            if skipped:
-                logger.debug(
-                    "MR SSID status: skipped rows outside network filter",
-                    org_id=org_id,
-                    skipped_count=skipped,
-                )
 
         except Exception as exc:
             self.parent._track_logged_failure(exc)

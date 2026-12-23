@@ -17,40 +17,40 @@ meraki_org info
   help: Organization information
   labels: org_id,org_name
 meraki_org_adaptive_policy_acls gauge
-  help: Number of adaptive policy custom ACLs in the organization
+  help: Number of adaptive policy custom ACLs in the organization (ignores the network filter)
   labels: org_id
 meraki_org_adaptive_policy_groups gauge
-  help: Number of adaptive policy groups in the organization
+  help: Number of adaptive policy groups in the organization (ignores the network filter)
   labels: org_id
 meraki_org_adaptive_policy_policies gauge
-  help: Number of adaptive policies in the organization
+  help: Number of adaptive policies in the organization (ignores the network filter)
   labels: org_id
 meraki_org_api_requests_by_operation gauge
-  help: API requests by Meraki operation and HTTP status code in the last hour
+  help: API requests by Meraki operation and HTTP status code in the last hour (ignores the network filter)
   labels: endpoint,org_id,status_code
 meraki_org_api_requests_by_status gauge
-  help: API requests by HTTP status code in the last hour
+  help: API requests by HTTP status code in the last hour (ignores the network filter)
   labels: org_id,status_code
 meraki_org_api_requests_count gauge
-  help: Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter
+  help: Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter (ignores the network filter)
   labels: org_id
 meraki_org_application_usage_downstream_bytes gauge
-  help: Downstream application usage in bytes by category over the trailing 1-day window
+  help: Downstream application usage in bytes by category over the trailing 1-day window (ignores the network filter)
   labels: category,org_id
 meraki_org_application_usage_percent gauge
-  help: Application usage percent by category over the trailing 1-day window
+  help: Application usage percent by category over the trailing 1-day window (ignores the network filter)
   labels: category,org_id
 meraki_org_application_usage_total_bytes gauge
-  help: Total application usage in bytes by category over the trailing 1-day window
+  help: Total application usage in bytes by category over the trailing 1-day window (ignores the network filter)
   labels: category,org_id
 meraki_org_application_usage_upstream_bytes gauge
-  help: Upstream application usage in bytes by category over the trailing 1-day window
+  help: Upstream application usage in bytes by category over the trailing 1-day window (ignores the network filter)
   labels: category,org_id
 meraki_org_clients_count gauge
-  help: Number of active clients in the organization in the last hour
+  help: Number of active clients in the organization in the last hour (ignores the network filter)
   labels: org_id
 meraki_org_config_templates gauge
-  help: Number of configuration templates defined in the organization
+  help: Number of configuration templates defined in the organization (ignores the network filter)
   labels: org_id
 meraki_org_devices gauge
   help: Number of devices in the organization
@@ -80,10 +80,10 @@ meraki_org_has_beta_api gauge
   help: Whether the organization has opted into the Meraki beta API spec (1 = has_beta_api opt-in present, 0 = absent). Emitted for every org so absence is queryable rather than a missing series
   labels: org_id
 meraki_org_licenses gauge
-  help: Number of licenses
+  help: Number of licenses (ignores the network filter)
   labels: license_type,org_id,status
 meraki_org_licenses_expiring gauge
-  help: Number of licenses expiring within the configured warning window (default 30 days)
+  help: Number of licenses expiring within the configured warning window (default 30 days; ignores the network filter)
   labels: license_type,org_id
 meraki_org_networks gauge
   help: Number of networks in the organization
@@ -101,19 +101,19 @@ meraki_org_top_client_usage_total_bytes gauge
   help: Total bytes used by each top-N client over the trailing 1-day window (labelled by client_id only per #533; join client_id -> name via meraki_client_info, which may miss clients on untracked networks)
   labels: client_id,org_id
 meraki_org_top_manufacturer_usage_total_bytes gauge
-  help: Total bytes used by each top-N client-device manufacturer over the trailing 1-day window
+  help: Total bytes used by each top-N client-device manufacturer over the trailing 1-day window (ignores the network filter)
   labels: manufacturer,org_id
 meraki_org_top_ssid_usage_total_bytes gauge
-  help: Total bytes used by each top-N SSID over the trailing 1-day window
+  help: Total bytes used by each top-N SSID over the trailing 1-day window (ignores the network filter)
   labels: org_id,ssid
 meraki_org_usage_downstream_bytes gauge
-  help: Downstream data usage in bytes for the 1-hour window
+  help: Downstream data usage in bytes for the 1-hour window (ignores the network filter)
   labels: org_id
 meraki_org_usage_total_bytes gauge
-  help: Total data usage in bytes for the 1-hour window
+  help: Total data usage in bytes for the 1-hour window (ignores the network filter)
   labels: org_id
 meraki_org_usage_upstream_bytes gauge
-  help: Upstream data usage in bytes for the 1-hour window
+  help: Upstream data usage in bytes for the 1-hour window (ignores the network filter)
   labels: org_id
 meraki_org_webhook_deliveries_count gauge
   help: Number of Meraki webhook delivery attempts in the trailing 1-hour window by HTTP response status code (windowed count, resets each cycle; failures are status_code!~"2..")

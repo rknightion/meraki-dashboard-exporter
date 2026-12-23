@@ -147,7 +147,7 @@ class MXCollector(BaseDeviceCollector):
         self._mx_uplinks_by_status = self.parent._create_gauge(
             MXMetricName.MX_UPLINKS_BY_STATUS,
             "Number of MX appliance uplinks by status across the organization "
-            "(point-in-time snapshot)",
+            "(point-in-time snapshot; ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.STATUS,
@@ -518,10 +518,11 @@ class MXCollector(BaseDeviceCollector):
         # _metrics.clear() would wipe every other org's series mid-cycle. A changed
         # status drops the uplink's old series through _expire_absent_series instead.
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        def network_id_of(appliance: dict[str, Any]) -> str:
+            info = device_lookup.get(appliance.get("serial", ""), {})
+            return appliance.get("networkId", info.get("network_id", ""))
 
+        # Keep the configured spare designation independent of metric scoping.
         for appliance in uplink_statuses:
             serial = appliance.get("serial", "")
             ha = appliance.get("highAvailability") or {}
@@ -530,12 +531,11 @@ class MXCollector(BaseDeviceCollector):
             else:
                 self._ha_spare_serials.discard(serial)
 
+        statuses = await self.parent.inventory.allowed_rows(org_id, uplink_statuses, network_id_of)
+        for appliance in statuses:
+            serial = appliance.get("serial", "")
             device_info = device_lookup.get(serial, {})
-            network_id = appliance.get("networkId", device_info.get("network_id", ""))
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+            network_id = network_id_of(appliance)
 
             device_data = {
                 "serial": serial,
@@ -593,7 +593,6 @@ class MXCollector(BaseDeviceCollector):
             "Collected MX uplink statuses",
             org_id=org_id,
             appliance_count=len(uplink_statuses),
-            skipped_count=skipped,
         )
 
     @log_api_call("getOrganizationApplianceUplinksStatusesOverview")

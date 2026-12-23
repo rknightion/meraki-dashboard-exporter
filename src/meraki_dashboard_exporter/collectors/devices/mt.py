@@ -237,18 +237,11 @@ class MTCollector(BaseDeviceCollector):
             if not devices:
                 return
 
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-
             # Build device lookup map (with org info) for MT sensors only.
             sensor_serials: list[str] = []
             device_map: dict[str, dict[str, Any]] = {}
             for d in devices:
                 if not d.get("model", "").startswith(DeviceType.MT):
-                    continue
-                if (
-                    allowed_network_ids is not None
-                    and d.get("networkId", "") not in allowed_network_ids
-                ):
                     continue
                 d["orgId"] = org_id
                 d["orgName"] = org_name or org_id
@@ -337,18 +330,15 @@ class MTCollector(BaseDeviceCollector):
             if not connections:
                 return True
 
-            # Org-wide endpoint - enforce NetworkFilter (rows may reference networks
-            # outside the configured filter).
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-
+            rows = await self.parent.inventory.allowed_rows(
+                org_id,
+                map(SensorGatewayConnection.model_validate, connections),
+                lambda row: row.network.id,
+            )
             ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MT_SENSOR_READINGS)
 
-            for raw_item in connections:
-                item = SensorGatewayConnection.model_validate(raw_item)
+            for item in rows:
                 network_id = item.network.id
-
-                if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                    continue
 
                 labels = create_labels(
                     org_id=org_id,

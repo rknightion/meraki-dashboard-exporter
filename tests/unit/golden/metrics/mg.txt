@@ -11,7 +11,7 @@ meraki_mg_esim_info gauge
   help: Cellular gateway eSIM inventory info (1 = present)
   labels: eid,network_id,org_id,provider,serial
 meraki_mg_esims gauge
-  help: Number of eSIMs in the organization's cellular gateway eSIM inventory
+  help: Number of eSIMs in the organization's cellular gateway eSIM inventory (ignores the network filter)
   labels: org_id
 meraki_mg_ha_enabled gauge
   help: Whether high availability is enabled for the cellular gateway (1 = enabled)

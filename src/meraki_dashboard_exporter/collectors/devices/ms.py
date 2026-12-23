@@ -413,7 +413,7 @@ class MSCollector(BaseDeviceCollector):
         # Port overview metrics (org-level aggregates)
         self._ms_ports_active_total = self.parent._create_gauge(
             MSMetricName.MS_PORTS_ACTIVE,
-            "Number of active switch ports",
+            "Number of active switch ports (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
             ],
@@ -421,7 +421,7 @@ class MSCollector(BaseDeviceCollector):
 
         self._ms_ports_inactive_total = self.parent._create_gauge(
             MSMetricName.MS_PORTS_INACTIVE,
-            "Number of inactive switch ports",
+            "Number of inactive switch ports (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
             ],
@@ -429,7 +429,7 @@ class MSCollector(BaseDeviceCollector):
 
         self._ms_ports_by_media_total = self.parent._create_gauge(
             MSMetricName.MS_PORTS_BY_MEDIA,
-            "Number of switch ports by media type",
+            "Number of switch ports by media type (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.MEDIA,
@@ -439,7 +439,7 @@ class MSCollector(BaseDeviceCollector):
 
         self._ms_ports_by_link_speed_total = self.parent._create_gauge(
             MSMetricName.MS_PORTS_BY_LINK_SPEED,
-            "Number of active switch ports by link speed",
+            "Number of active switch ports by link speed (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.MEDIA,
@@ -492,7 +492,7 @@ class MSCollector(BaseDeviceCollector):
         self._ms_org_poe_draw_watts = self.parent._create_gauge(
             MSMetricName.MS_ORG_POE_DRAW_WATTS,
             "Organization-wide switch PoE power draw in watts (most recent history "
-            "bucket; lags real-time by ~20 minutes)",
+            "bucket; lags real-time by ~20 minutes; ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
             ],
@@ -973,17 +973,9 @@ class MSCollector(BaseDeviceCollector):
         device_lookup = {device.get("serial"): device for device in devices}
         if not devices:
             return True
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        if allowed_network_ids is not None and not allowed_network_ids:
-            # Filter active but resolves to zero networks — nothing to collect.
+        filter_kwargs = await self.parent.inventory.network_id_query(org_id)
+        if filter_kwargs is None:
             return True
-        # MDE-0065: an inactive filter must OMIT the keyword, not send None. The SDK
-        # serializes an explicit networkIds=None and the API rejects it as an invalid
-        # network ID, which fails this bulk path on every cycle of an unfiltered
-        # deployment while the manager still records a top-level success.
-        filter_kwargs: dict[str, Any] = (
-            {"networkIds": sorted(allowed_network_ids)} if allowed_network_ids is not None else {}
-        )
 
         with LogContext(org_id=org_id):
             response = await facade_for(self).call(
@@ -1287,14 +1279,9 @@ class MSCollector(BaseDeviceCollector):
         device_lookup = {device.get("serial"): device for device in devices}
         if not devices:
             return True
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        if allowed_network_ids is not None and not allowed_network_ids:
-            # Filter active but resolves to zero networks — nothing to collect.
+        filter_kwargs = await self.parent.inventory.network_id_query(org_id)
+        if filter_kwargs is None:
             return True
-        # MDE-0065: see the matching comment on the status path — omit, never send None.
-        filter_kwargs: dict[str, Any] = (
-            {"networkIds": sorted(allowed_network_ids)} if allowed_network_ids is not None else {}
-        )
 
         with LogContext(org_id=org_id):
             usage_response = await facade_for(self).call(

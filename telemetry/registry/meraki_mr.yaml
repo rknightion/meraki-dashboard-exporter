@@ -590,7 +590,7 @@ metrics:
     instrument: gauge
     unit: "{client}"
     stability: stable
-    brief: "Number of clients connected to SSID over the last day"
+    brief: "Number of clients connected to SSID over the last day (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -614,7 +614,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Downstream data usage in bytes by SSID over the last day"
+    brief: "Downstream data usage in bytes by SSID over the last day (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -624,7 +624,7 @@ metrics:
     instrument: gauge
     unit: "%"
     stability: stable
-    brief: "Percentage of total organization data usage by SSID over the last day"
+    brief: "Percentage of total organization data usage by SSID over the last day (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -634,7 +634,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Total data usage in bytes by SSID over the last day"
+    brief: "Total data usage in bytes by SSID over the last day (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -644,7 +644,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: stable
-    brief: "Upstream data usage in bytes by SSID over the last day"
+    brief: "Upstream data usage in bytes by SSID over the last day (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
