@@ -157,7 +157,28 @@ value after the loss stopped. They now read `0` for a window without loss.
 `meraki_mr_power_info`, `meraki_mr_port_poe_info`, `meraki_mr_port_link_negotiation_info`,
 `meraki_mr_power_mode`, `meraki_mr_rf_profile_info` and `meraki_mr_wireless_controller_info` used to
 show the old and the new state together until the old series expired. The old series now goes in the
-same pass.
+same pass. The same holds for `meraki_mg_uplink_status_info`, `meraki_mg_serving_cell_info`,
+`meraki_mg_esim_info`, `meraki_mg_esim_active` and `meraki_mg_ha_role`.
+
+### Cellular gateway series follow the documented responses
+
+`meraki_mg_cellular_bands` and `meraki_mg_serving_cell_info` were never published, because the exporter read
+fields that Meraki does not send. Both now appear for every cellular gateway that reports them. The
+`provider` label of `meraki_mg_esim_info` now carries the provider of the activated profile.
+`meraki_mg_uplink_roaming` and `meraki_mg_esim_active` used to read `0` when Meraki did not say, and
+are now absent in that case. A failed band or cell request now counts as a failure of the
+`mg_cellular_config` endpoint group and is tried again sooner.
+
+### Air Marshal threat types are counted
+
+`meraki_mr_air_marshal_bssids_by_threat_type_count` was always `0`. It now follows the threat types
+Meraki reports. A BSSID whose SSID has two types is counted under both, so do not add them up.
+
+### Network health errors follow the HTTP status
+
+A network health request that is refused with a 402 no longer counts as a collector error. A failed
+channel utilisation request, and a refusal such as a 403 whose text happened to mention 400 or 404,
+now do.
 
 ## Changes after 2.3.0
 
