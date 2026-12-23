@@ -517,7 +517,7 @@ class TestApplications(ClientsBehaviour):
     async def test_punctuation_in_a_name(self, collector, dashboard, published) -> None:
         """Current behaviour, unconfirmed: punctuation reads as one underscore."""
         serve(dashboard, client())
-        dashboard.reply(APPS_OP, [apps(app("Video: Calls (HD)", 1, 0))])
+        dashboard.reply(APPS_OP, [apps(app("Video:Calls (HD)", 1, 0))])
 
         await collector.collect()
 
