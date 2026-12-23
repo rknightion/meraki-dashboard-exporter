@@ -256,18 +256,6 @@ class CollectorBehaviourTest(BaseCollectorTest):
         return dashboard.api
 
     @pytest.fixture
-    def inventory(
-        self, mock_api: meraki.DashboardAPI, settings: Settings, rate_limiter: OrgRateLimiter
-    ) -> OrganizationInventory:
-        """Build the inventory as the collector manager does, with the configured network filter."""
-        return OrganizationInventory(
-            mock_api,
-            settings,
-            rate_limiter=rate_limiter,
-            network_filter=NetworkFilter(settings.network_filter),
-        )
-
-    @pytest.fixture
     def rate_limiter(self) -> OrgRateLimiter:
         """Provide a limiter with the real interface that never waits."""
         limiter = create_autospec(OrgRateLimiter, instance=True)
