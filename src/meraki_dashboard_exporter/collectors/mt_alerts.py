@@ -235,6 +235,9 @@ class MTSensorAlertsCollector(MetricCollector):
         # success -- checked before constructing the worker coroutine to avoid
         # never-awaited-coroutine warnings.
         skipped_backoff = 0
+        # Which groups sent a request, and which of those got an answer.
+        asked: set[EndpointGroupName] = set()
+        answered: set[EndpointGroupName] = set()
         async with ManagedTaskGroup(
             name="mt_sensor_alerts_collector_orgs",
             max_concurrency=self.settings.api.concurrency_limit,
@@ -260,32 +263,34 @@ class MTSensorAlertsCollector(MetricCollector):
                         alerts_due=alerts_due,
                         profiles_due=profiles_due,
                         relationships_due=relationships_due,
+                        asked=asked,
+                        answered=answered,
                     ),
                     name=f"org_{org_id}",
                 )
                 organizations_processed += 1
 
         attempted = len(organizations) - skipped_backoff
-        if (
-            organizations
-            and group.succeeded_count == 0
-            and (group.failed_count > 0 or attempted == 0)
-        ):
+        no_org_collected = group.succeeded_count == 0 and (group.failed_count > 0 or attempted == 0)
+        # A failed fetch is logged and counted where it happens, so an organisation
+        # task succeeds even when every request it sent failed.
+        if no_org_collected or (asked and not answered):
             raise NothingCollectedError(
                 self.__class__.__name__,
                 attempted=attempted,
-                failed=group.failed_count,
+                failed=group.failed_count if no_org_collected else attempted,
                 skipped_backoff=skipped_backoff,
             )
 
-        # Successful cycle: advance the scheduler's last-ran clock for each
-        # group that was due this heartbeat.
-        if alerts_due:
-            self._mark_group_ran(EndpointGroupName.MT_SENSOR_ALERTS)
-        if profiles_due:
-            self._mark_group_ran(EndpointGroupName.MT_ALERT_PROFILES)
-        if relationships_due:
-            self._mark_group_ran(EndpointGroupName.MT_RELATIONSHIPS)
+        # Advance the scheduler's last-ran clock for each due group, except one
+        # whose every request failed: that attempt is then counted as a failure.
+        for name, is_due in (
+            (EndpointGroupName.MT_SENSOR_ALERTS, alerts_due),
+            (EndpointGroupName.MT_ALERT_PROFILES, profiles_due),
+            (EndpointGroupName.MT_RELATIONSHIPS, relationships_due),
+        ):
+            if is_due and (name in answered or name not in asked):
+                self._mark_group_ran(name)
 
         log_metric_collection_summary(
             "MTSensorAlertsCollector",
@@ -307,6 +312,8 @@ class MTSensorAlertsCollector(MetricCollector):
         alerts_due: bool = True,
         profiles_due: bool = False,
         relationships_due: bool = False,
+        asked: set[EndpointGroupName] | None = None,
+        answered: set[EndpointGroupName] | None = None,
     ) -> None:
         """Collect sensor alerting counts for all sensor-capable networks in an organization.
 
@@ -329,6 +336,10 @@ class MTSensorAlertsCollector(MetricCollector):
         relationships_due : bool
             Whether the ``MT_RELATIONSHIPS`` group (#308) is due this
             heartbeat.
+        asked : set[EndpointGroupName] | None
+            Receives each group for which a request was sent.
+        answered : set[EndpointGroupName] | None
+            Receives each group for which at least one request was answered.
 
         """
         with LogContext(org_id=org_id):
@@ -345,12 +356,25 @@ class MTSensorAlertsCollector(MetricCollector):
             network["orgName"] = org_name or org_id
 
         async def _process_network(network: dict[str, Any]) -> None:
-            if alerts_due:
-                await self._collect_network_alerts(network)
-            if profiles_due:
-                await self._collect_network_alert_profiles(network)
-            if relationships_due:
-                await self._collect_network_relationships(network)
+            for name, is_due, collect_group in (
+                (EndpointGroupName.MT_SENSOR_ALERTS, alerts_due, self._collect_network_alerts),
+                (
+                    EndpointGroupName.MT_ALERT_PROFILES,
+                    profiles_due,
+                    self._collect_network_alert_profiles,
+                ),
+                (
+                    EndpointGroupName.MT_RELATIONSHIPS,
+                    relationships_due,
+                    self._collect_network_relationships,
+                ),
+            ):
+                if not is_due:
+                    continue
+                if asked is not None:
+                    asked.add(name)
+                if await collect_group(network) and answered is not None:
+                    answered.add(name)
 
         await process_in_batches_with_errors(
             sensor_networks,
@@ -367,7 +391,7 @@ class MTSensorAlertsCollector(MetricCollector):
             },
         )
 
-    async def _collect_network_alerts(self, network: dict[str, Any]) -> None:
+    async def _collect_network_alerts(self, network: dict[str, Any]) -> bool:
         """Collect sensor alerting counts for a single network.
 
         Parameters
@@ -375,18 +399,25 @@ class MTSensorAlertsCollector(MetricCollector):
         network : dict[str, Any]
             Network data (stamped with `orgId`/`orgName` by the caller).
 
+        Returns
+        -------
+        bool
+            False when the request failed. A 402 or 404 is an answer: there is nothing to ask for.
+
         """
         network_id = network.get("id", "")
         org_id = network.get("orgId", "")
 
         raw_overview = await self._fetch_network_alerts_overview(network_id)
+        if isinstance(raw_overview, ErrorCategory):
+            return raw_overview is ErrorCategory.API_NOT_AVAILABLE
         if raw_overview is None:
-            return
+            return False
 
         overview = SensorAlertsOverviewByMetric.model_validate(raw_overview)
         counts = overview.counts
         if not isinstance(counts, dict):
-            return
+            return True
 
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.MT_SENSOR_ALERTS)
 
@@ -408,7 +439,9 @@ class MTSensorAlertsCollector(MetricCollector):
                 ttl_seconds=ttl_seconds,
             )
 
-    async def _collect_network_alert_profiles(self, network: dict[str, Any]) -> None:
+        return True
+
+    async def _collect_network_alert_profiles(self, network: dict[str, Any]) -> bool:
         """Collect the configured sensor alert profile count for a single network (#302).
 
         An empty list (``[]``) is the documented normal case for a network
@@ -421,13 +454,20 @@ class MTSensorAlertsCollector(MetricCollector):
         network : dict[str, Any]
             Network data (stamped with `orgId`/`orgName` by the caller).
 
+        Returns
+        -------
+        bool
+            False when the request failed. A 402 or 404 is an answer: there is nothing to ask for.
+
         """
         network_id = network.get("id", "")
         org_id = network.get("orgId", "")
 
         profiles = await self._fetch_network_alert_profiles(network_id)
+        if isinstance(profiles, ErrorCategory):
+            return profiles is ErrorCategory.API_NOT_AVAILABLE
         if profiles is None:
-            return
+            return False
 
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.MT_ALERT_PROFILES)
         labels = create_labels(org_id=org_id, network_id=network_id)
@@ -439,7 +479,9 @@ class MTSensorAlertsCollector(MetricCollector):
             ttl_seconds=ttl_seconds,
         )
 
-    async def _collect_network_relationships(self, network: dict[str, Any]) -> None:
+        return True
+
+    async def _collect_network_relationships(self, network: dict[str, Any]) -> bool:
         """Collect MT sensor <-> related-device links for a single network (#308).
 
         Emits one ``meraki_mt_related_device_info`` series per
@@ -456,13 +498,20 @@ class MTSensorAlertsCollector(MetricCollector):
         network : dict[str, Any]
             Network data (stamped with `orgId`/`orgName` by the caller).
 
+        Returns
+        -------
+        bool
+            False when the request failed. A 402 or 404 is an answer: there is nothing to ask for.
+
         """
         network_id = network.get("id", "")
         org_id = network.get("orgId", "")
 
         raw_entries = await self._fetch_network_sensor_relationships(network_id)
+        if isinstance(raw_entries, ErrorCategory):
+            return raw_entries is ErrorCategory.API_NOT_AVAILABLE
         if raw_entries is None:
-            return
+            return False
 
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.MT_RELATIONSHIPS)
 
@@ -502,6 +551,8 @@ class MTSensorAlertsCollector(MetricCollector):
                     ttl_seconds=ttl_seconds,
                 )
 
+        return True
+
     @staticmethod
     def _normalize_count(value: Any) -> int | None:
         """Normalize a `counts` entry to an int.
@@ -540,9 +591,12 @@ class MTSensorAlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Fetch network sensor alerts overview",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _fetch_network_alerts_overview(self, network_id: str) -> dict[str, Any] | None:
+    async def _fetch_network_alerts_overview(
+        self, network_id: str
+    ) -> dict[str, Any] | ErrorCategory | None:
         """Fetch the currently-alerting sensor overview for a network.
 
         Parameters
@@ -572,9 +626,12 @@ class MTSensorAlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Fetch network sensor alert profiles",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _fetch_network_alert_profiles(self, network_id: str) -> list[dict[str, Any]] | None:
+    async def _fetch_network_alert_profiles(
+        self, network_id: str
+    ) -> list[dict[str, Any]] | ErrorCategory | None:
         """Fetch the configured sensor alert profiles for a network (#302).
 
         Parameters
@@ -605,11 +662,12 @@ class MTSensorAlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Fetch network sensor relationships",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
     async def _fetch_network_sensor_relationships(
         self, network_id: str
-    ) -> list[dict[str, Any]] | None:
+    ) -> list[dict[str, Any]] | ErrorCategory | None:
         """Fetch MT sensor <-> related-device relationships for a network (#308).
 
         Parameters

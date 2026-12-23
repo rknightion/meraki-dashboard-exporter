@@ -9,7 +9,7 @@ This page summarizes the collectors that ship with the exporter.
 
 Each collector owns one or more scheduler endpoint groups and runs its own group-clocked loop; the adaptive scheduler solves a per-group interval (floored at that group's volatility floor) from the configured request budget, so cadence is derived rather than assigned from a fixed tier. See the [Scheduler Architecture](../observability/scheduler.md) page for details.
 
-**Total collector classes:** 49
+**Total collector classes:** 50
 **Auto-registered collectors:** 9
 
 ## Main Collectors (auto-registered)
@@ -49,6 +49,7 @@ Each collector owns one or more scheduler endpoint groups and runs its own group
 - `MRPerformanceCollector` — Collector for MR wireless performance metrics.
 - `MRRfProfilesCollector` — Collector for per-AP RF profile assignment (config-drift) metrics.
 - `MRSignalQualityCollector` — Collector for per-AP wireless signal quality (RSSI/SNR).
+- `MRSubCollector` — A wireless metric domain that publishes through the device collector.
 - `MRWirelessCollector` — Collector for MR wireless radio and SSID metrics.
 - `MSCollector` — Collector for Meraki MS (Switch) devices.
 - `MSPowerCollector` — Collector for MS rackmount switch power-supply (PSU) module status.

@@ -21,6 +21,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-class MRWirelessCollector:
+class MRWirelessCollector(MRSubCollector):
     """Collector for MR wireless radio and SSID metrics."""
 
     def __init__(self, parent: DeviceCollector) -> None:
@@ -40,9 +41,7 @@ class MRWirelessCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -203,7 +202,7 @@ class MRWirelessCollector:
             # Process SSID status for each device
             for device_status in ssid_statuses:
                 serial = device_status.get("serial", "")
-                network = device_status.get("network", {})
+                network = device_status.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
 
@@ -212,10 +211,10 @@ class MRWirelessCollector:
                     continue
 
                 # Get basic device info
-                basic_info = device_status.get("basicServiceSets", [])
+                basic_info = device_status.get("basicServiceSets") or []
 
                 for bss in basic_info:
-                    radio = bss.get("radio", {})
+                    radio = bss.get("radio") or {}
                     band = radio.get("band")
                     radio_index = radio.get("index")
                     broadcasting = radio.get("isBroadcasting")
@@ -341,56 +340,24 @@ class MRWirelessCollector:
 
                 # Get usage metrics. API values are Meraki MB (binary, #1032);
                 # convert to bytes at the emit site per issue #531 APIDEV-03.
-                usage = ssid_data.get("usage", {})
-                total_bytes = usage.get("total", 0) * MERAKI_MB_BYTES
-                downstream_bytes = usage.get("downstream", 0) * MERAKI_MB_BYTES
-                upstream_bytes = usage.get("upstream", 0) * MERAKI_MB_BYTES
-                usage_percentage = usage.get("percentage", 0)
-
-                # Client count
-                clients = ssid_data.get("clients", {})
-                client_count = clients.get("counts", {}).get("total", clients.get("total", 0))
+                usage = ssid_data.get("usage") or {}
+                client_counts = (ssid_data.get("clients") or {}).get("counts") or {}
 
                 ssid_labels = {
                     "org_id": org_id,
                     "ssid": ssid_name,
                 }
 
-                # Set SSID usage metrics - using P3.2 pattern
-                self.parent._set_metric(
-                    self._ssid_usage_total_mb,
-                    ssid_labels,
-                    total_bytes,
-                    ttl_seconds=ttl,
-                )
-
-                self.parent._set_metric(
-                    self._ssid_usage_downstream_mb,
-                    ssid_labels,
-                    downstream_bytes,
-                    ttl_seconds=ttl,
-                )
-
-                self.parent._set_metric(
-                    self._ssid_usage_upstream_mb,
-                    ssid_labels,
-                    upstream_bytes,
-                    ttl_seconds=ttl,
-                )
-
-                self.parent._set_metric(
-                    self._ssid_usage_percentage,
-                    ssid_labels,
-                    usage_percentage,
-                    ttl_seconds=ttl,
-                )
-
-                self.parent._set_metric(
-                    self._ssid_client_count,
-                    ssid_labels,
-                    client_count,
-                    ttl_seconds=ttl,
-                )
+                # A figure Meraki did not send has no series.
+                for gauge, value, scale in (
+                    (self._ssid_usage_total_mb, usage.get("total"), MERAKI_MB_BYTES),
+                    (self._ssid_usage_downstream_mb, usage.get("downstream"), MERAKI_MB_BYTES),
+                    (self._ssid_usage_upstream_mb, usage.get("upstream"), MERAKI_MB_BYTES),
+                    (self._ssid_usage_percentage, usage.get("percentage"), 1),
+                    (self._ssid_client_count, client_counts.get("total"), 1),
+                ):
+                    if value is not None:
+                        self.parent._set_metric(gauge, ssid_labels, value * scale, ttl_seconds=ttl)
 
         except Exception as exc:
             self.parent._track_logged_failure(exc)

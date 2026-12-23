@@ -14,9 +14,13 @@ calls `self.parent._create_gauge()` and `self.parent._set_metric()` directly aga
 `mx.py` does the opposite: `MXCollector` passes `self`, and its sub-collectors delegate through
 `MXCollector`'s own `_create_gauge`/`_set_metric`. Do not carry an assumption from one to the other.
 
-Only `MRCollector` extends `BaseDeviceCollector`. Every submodule is a plain class with
-`parent`/`api`/`settings` attributes and a hand-rolled `_initialize_metrics()`, and none mixes in
-`SubCollectorMixin`.
+Only `MRCollector` extends `BaseDeviceCollector`. Every submodule extends `MRSubCollector`
+(`base.py`), which holds `parent`/`api`/`settings` and mixes in `SubCollectorMixin`, and has a
+hand-rolled `_initialize_metrics()`. `with_error_handling` counts a failure only on a class with
+`_track_error`, so a submodule that is a plain class hides its failures. A 402 or 404 is not counted.
+
+Write a gauge whose labels carry a state (an `*_info` gauge or `meraki_mr_power_mode`) with
+`MRSubCollector._set_state`, which removes the series of the state it replaces.
 
 ## Gauges live on the submodules
 
@@ -67,9 +71,9 @@ sweep.
 ## Stale-value retention in performance.py
 
 `MRPerformanceCollector._set_packet_metric_value` caches the last non-zero value for any metric whose
-name contains `total` but not `percent`, and reuses it when the API returns `None` or `0` for the
+name contains `total` but neither `percent` nor `lost`, and reuses it when the API returns `None` or `0` for the
 same label set, so total-packet-count gauges do not drop to zero on a transient empty response.
-Percent and loss metrics are never cached this way. A "stuck" total is this guard, not a dead
+Percent and lost-packet metrics are never cached: 0 is a real reading for them. A "stuck" total is this guard, not a dead
 collector.
 
 ## SSID usage is org-scoped only

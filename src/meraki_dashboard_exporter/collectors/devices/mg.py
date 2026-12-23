@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,6 +19,8 @@ from ...core.scheduler import EndpointGroupName
 from .base import BaseDeviceCollector
 
 if TYPE_CHECKING:
+    from prometheus_client import Gauge
+
     from ..device import DeviceCollector
 
 logger = get_logger(__name__)
@@ -25,97 +28,100 @@ logger = get_logger(__name__)
 # ---------------------------------------------------------------------------
 # #304 — Cellular band config + serving cell (Phase 4, spec-only)
 #
-# ⚠ No MG hardware is available to confirm the live response shape for either
-# endpoint below; the OpenAPI spec is known to be wrong for some Meraki
-# endpoints (see evidence/live-api-verification.md). These models and the
-# parsing helpers that follow are deliberately lenient/defensive about the
-# exact nesting so an unexpected shape degrades to "no metric emitted" rather
-# than raising. MUST be re-verified against a live response in Phase 6.
+# ⚠ No MG hardware is available to confirm the live response of either endpoint
+# below, and the OpenAPI spec is known to be wrong for some Meraki endpoints
+# (see evidence/live-api-verification.md). The documented shape is read first,
+# then the shapes accepted before it was read. Nested values stay untyped and
+# are checked where they are used, so an unexpected value costs only its own
+# field and never the response. Verify against a live response before
+# tightening either model.
 # ---------------------------------------------------------------------------
 
 
 class MGCellularBandsDevice(BaseModel):
     """Per-device cellular band-configuration row.
 
-    Source: ``getOrganizationDevicesCellularUplinksBandsByDevice``. The
-    ``bands`` sub-structure is kept as a loosely-typed ``dict`` rather than
-    modeled field-by-field (its nesting is unverified) and parsed defensively
-    by ``_count_bands_by_slot`` in the collector.
+    Source: ``getOrganizationDevicesCellularUplinksBandsByDevice``, which lists
+    every cellular device, not only MG. The document gives ``serial`` and
+    ``bySlot``; the other fields are unverified.
     """
 
     __meraki_op__ = "getOrganizationDevicesCellularUplinksBandsByDevice"
 
-    serial: str = ""
-    model: str | None = None
-    network: dict[str, Any] | None = None
-    networkId: str | None = None
-    bands: dict[str, Any] = Field(default_factory=dict)
+    serial: Any = None
+    bySlot: Any = None
+    model: Any = None
+    network: Any = None
+    networkId: Any = None
+    bands: Any = None
 
     model_config = ConfigDict(extra="allow")
-
-    def resolved_network_id(self) -> str | None:
-        """Resolve the network ID.
-
-        Tries a flat ``networkId`` field first, then falls back to a nested
-        ``network.id`` (both shapes are plausible; unverified).
-        """
-        if self.networkId:
-            return self.networkId
-        if isinstance(self.network, dict):
-            nid = self.network.get("id")
-            if isinstance(nid, str):
-                return nid
-        return None
 
 
 class MGCellularTowersDevice(BaseModel):
     """Per-device serving-cell-tower row.
 
-    Source: ``getOrganizationDevicesCellularUplinksTowersByDevice``. ``towers``
-    entries are kept as loosely-typed dicts and picked over defensively by
-    ``_extract_serving_cell`` since the exact field names (``cellId`` vs
-    ``id`` vs ``servingCellId``, ``tac`` vs ``trackingAreaCode``) are
-    unverified.
+    Source: ``getOrganizationDevicesCellularUplinksTowersByDevice``, which lists
+    every cellular device, not only MG. The document gives ``serial`` and
+    ``connection``; the other fields are unverified.
     """
 
     __meraki_op__ = "getOrganizationDevicesCellularUplinksTowersByDevice"
 
-    serial: str = ""
-    model: str | None = None
-    network: dict[str, Any] | None = None
-    networkId: str | None = None
-    towers: list[dict[str, Any]] = Field(default_factory=list)
+    serial: Any = None
+    connection: Any = None
+    model: Any = None
+    network: Any = None
+    networkId: Any = None
+    towers: Any = None
 
     model_config = ConfigDict(extra="allow")
 
-    def resolved_network_id(self) -> str | None:
-        """Resolve the network ID.
 
-        Tries a flat ``networkId`` field first, then falls back to a nested
-        ``network.id`` (both shapes are plausible; unverified).
-        """
-        if self.networkId:
-            return self.networkId
-        if isinstance(self.network, dict):
-            nid = self.network.get("id")
-            if isinstance(nid, str):
-                return nid
+def _text(value: Any) -> str:
+    """Return a string or whole number as text, and "" for anything else."""
+    if isinstance(value, str):
+        return value
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else ""
+
+
+def _objects(value: Any) -> list[dict[str, Any]]:
+    """Return the objects of a list, and [] when the value is not a list."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _cellular_device(
+    row: MGCellularBandsDevice | MGCellularTowersDevice, device_lookup: dict[str, dict[str, Any]]
+) -> dict[str, str] | None:
+    """Return the serial, model and network ID of an MG row, or None for another device.
+
+    The document names only the serial, so the device list fills in what the row leaves out.
+    """
+    serial = _text(row.serial)
+    model = _text(row.model)
+    if not _is_mg_row(model, serial, device_lookup):
         return None
+    info = device_lookup.get(serial, {})
+    nested = row.network.get("id") if isinstance(row.network, dict) else None
+    return {
+        "serial": serial,
+        "model": model or info.get("model", ""),
+        "networkId": _text(row.networkId) or _text(nested) or info.get("network_id", ""),
+    }
 
 
 # Bounded label vocabularies (frozen spec, #618 Phase 4 seam) - anything
 # outside these sets is dropped/normalized rather than emitted verbatim, so a
 # malformed or attacker-influenced API response can never grow cardinality.
-_KNOWN_SLOTS = frozenset({"sim1", "sim2", "sim3"})
-_KNOWN_STATUSES = frozenset({"enabled", "masked", "supported"})
+_KNOWN_SLOTS = ("sim1", "sim2", "sim3")
+_KNOWN_STATUSES = ("masked", "enabled", "supported")
 
 # #328: bounded HA role vocabulary per the OpenAPI spec ("for devices that do
 # not support HA, this will be 'primary'"). Anything else is dropped rather
 # than emitted, so an unexpected API value can never grow label cardinality.
 _KNOWN_HA_ROLES = frozenset({"primary", "spare"})
 
-# Recognized radio-access-technology spellings, normalized to the frozen
-# CONNECTION_TYPE label vocabulary. Anything unrecognized collapses to "other".
+# Radio access technologies, normalized to the CONNECTION_TYPE label vocabulary.
 _RAT_ALIASES: dict[str, str] = {
     "lte": "lte",
     "4g": "lte",
@@ -126,149 +132,112 @@ _RAT_ALIASES: dict[str, str] = {
 
 
 def _normalize_connection_type(value: Any) -> str:
-    """Map a raw RAT string to the bounded CONNECTION_TYPE label vocabulary.
+    """Map a signal type to the bounded CONNECTION_TYPE label vocabulary.
 
     Parameters
     ----------
     value : Any
-        Raw radio-access-technology value from the API (e.g. "LTE", "5G-NSA").
+        The documented values are "LTE", "5GNSA" and "5GSA".
 
     Returns
     -------
     str
-        One of "lte", "5gNsa", "5gSa", or "other" for anything unrecognized
-        (including missing/non-string values) - never the raw input, so an
-        unexpected string can't grow label cardinality.
+        "lte", "5gNsa", "5gSa", or "other" for anything else - never the raw
+        input, so an unexpected string can't grow label cardinality.
 
     """
-    if not isinstance(value, str) or not value:
-        return "other"
-    normalized = value.strip().lower().replace("-", "").replace("_", "").replace(" ", "")
+    normalized = _text(value).strip().lower().replace("-", "").replace("_", "").replace(" ", "")
     return _RAT_ALIASES.get(normalized, "other")
 
 
-def _looks_like_status_bucket(candidate: dict[str, Any]) -> bool:
-    """Heuristic check for whether ``candidate``'s keys look like status names.
-
-    Used to disambiguate whether a per-slot dict is already keyed by status
-    (``{"enabled": [...], "masked": [...]}``, no RAT breakdown) versus keyed
-    by RAT with a nested status dict (``{"lte": {"enabled": [...]}}``).
-    """
-    return any(key in _KNOWN_STATUSES for key in candidate)
-
-
-def _count_bands_by_slot(bands: dict[str, Any]) -> dict[tuple[str, str, str], int]:
+def _count_bands(row: MGCellularBandsDevice) -> dict[tuple[str, str, str], int]:
     """Count cellular bands per (slot, connection_type, status).
-
-    Handles two plausible response shapes defensively (the live shape is
-    unverified - #304 is spec-only, no MG hardware available):
-
-    1. RAT-nested: ``{"sim1": {"lte": {"enabled": [...], "masked": [...]}}}``
-    2. Flat list of entries: ``{"sim1": [{"connectionType"/"type": ...,
-       "status": ...}, ...]}``
-
-    A bare status-keyed dict with no RAT breakdown (``{"sim1": {"enabled":
-    [...]}}``) is also handled, bucketed under connection_type "other".
-    Unrecognized slot keys, status values, and malformed entries are silently
-    skipped rather than raising - this must never crash the collection loop
-    over an unexpected shape.
 
     Parameters
     ----------
-    bands : dict[str, Any]
-        The raw ``bands`` sub-object from a single device's row.
+    row : MGCellularBandsDevice
+        One device's row.
 
     Returns
     -------
     dict[tuple[str, str, str], int]
-        Mapping of (slot, connection_type, status) -> band count.
+        Band counts from the documented ``bySlot``, or from ``bands`` when that
+        has none. A list the API did not send has no entry.
 
     """
-    counts: dict[tuple[str, str, str], int] = {}
-    if not isinstance(bands, dict):
-        return counts
-
-    for slot, slot_data in bands.items():
-        if slot not in _KNOWN_SLOTS:
-            continue
-
-        if isinstance(slot_data, dict):
-            if _looks_like_status_bucket(slot_data):
-                for status, band_list in slot_data.items():
-                    if status not in _KNOWN_STATUSES or not isinstance(band_list, list):
-                        continue
-                    key = (slot, "other", status)
-                    counts[key] = counts.get(key, 0) + len(band_list)
-            else:
-                for rat, status_buckets in slot_data.items():
-                    if not isinstance(status_buckets, dict):
-                        continue
-                    connection_type = _normalize_connection_type(rat)
-                    for status, band_list in status_buckets.items():
-                        if status not in _KNOWN_STATUSES or not isinstance(band_list, list):
-                            continue
-                        key = (slot, connection_type, status)
-                        counts[key] = counts.get(key, 0) + len(band_list)
-        elif isinstance(slot_data, list):
-            for entry in slot_data:
-                if not isinstance(entry, dict):
-                    continue
-                status = entry.get("status")
-                if status not in _KNOWN_STATUSES:
-                    continue
-                rat = entry.get("connectionType") or entry.get("type") or entry.get("rat")
-                connection_type = _normalize_connection_type(rat)
-                key = (slot, connection_type, status)
-                counts[key] = counts.get(key, 0) + 1
-
-    return counts
+    counts: Counter[tuple[str, str, str]] = Counter()
+    for slot in _objects(row.bySlot):
+        if slot.get("slot") in _KNOWN_SLOTS:
+            for signal in _objects(slot.get("bySignalType")):
+                _add_band_lists(counts, slot["slot"], signal.get("type"), signal)
+    if not counts and isinstance(row.bands, dict):
+        _count_undocumented_bands(counts, row.bands)
+    return dict(counts)
 
 
-def _extract_serving_cell(towers: list[dict[str, Any]]) -> tuple[str, str] | None:
-    """Pick the current serving cell (cell_id, tac) from a towers list.
+def _add_band_lists(
+    counts: Counter[tuple[str, str, str]], slot: str, technology: Any, lists: dict[str, Any]
+) -> None:
+    """Add the length of each band list of one slot and technology.
 
-    Defensive across plausible key names (``cellId``/``id``/``servingCellId``
-    for the cell ID; ``tac``/``trackingAreaCode`` for the tracking area code)
-    since the response shape is unverified (#304 is spec-only). Prefers an
-    entry explicitly flagged ``serving``/``isServing`` if present, else the
-    first entry carrying a usable ID.
+    A masked value of "all" stands for every supported band.
+    """
+    for status in _KNOWN_STATUSES:
+        bands = lists.get(status)
+        if status == "masked" and bands in ("all", ["all"]):
+            bands = lists.get("supported")
+        if isinstance(bands, list):
+            counts[slot, _normalize_connection_type(technology), status] += len(bands)
+
+
+def _count_undocumented_bands(counts: Counter[tuple[str, str, str]], bands: dict[str, Any]) -> None:
+    """Count ``bands`` keyed by slot, in the three unverified shapes accepted since #304.
+
+    A slot holds lists by technology and state (``{"lte": {"enabled": [...]}}``), lists by
+    state only, counted as "other", or one entry for each band
+    (``[{"connectionType": ..., "status": ...}]``).
+    """
+    for slot in _KNOWN_SLOTS:
+        value = bands.get(slot)
+        if isinstance(value, dict):
+            if any(status in value for status in _KNOWN_STATUSES):
+                _add_band_lists(counts, slot, None, value)
+                continue
+            for technology, lists in value.items():
+                if isinstance(lists, dict):
+                    _add_band_lists(counts, slot, technology, lists)
+        for entry in _objects(value):
+            if entry.get("status") in _KNOWN_STATUSES:
+                technology = entry.get("connectionType") or entry.get("type") or entry.get("rat")
+                counts[slot, _normalize_connection_type(technology), entry["status"]] += 1
+
+
+def _serving_cell(row: MGCellularTowersDevice) -> tuple[str, str] | None:
+    """Return the serving cell and its tracking area code.
 
     Parameters
     ----------
-    towers : list[dict[str, Any]]
-        Raw ``towers`` entries for one device.
+    row : MGCellularTowersDevice
+        One device's row.
 
     Returns
     -------
     tuple[str, str] | None
-        ``(cell_id, tac)`` if a usable ID was found, else ``None`` (no
-        metric should be emitted).
+        ``(cell_id, tac)`` from the documented ``connection``, or from ``towers``,
+        where an entry flagged as serving wins. None when no cell is reported.
 
     """
-
-    def _pick(entry: dict[str, Any]) -> tuple[str, str] | None:
-        cell_id = (
-            entry.get("cellId") or entry.get("id") or entry.get("servingCellId") or entry.get("cid")
-        )
-        if cell_id is None:
-            return None
-        tac = entry.get("tac") or entry.get("trackingAreaCode") or ""
-        return str(cell_id), str(tac)
-
-    for entry in towers:
-        if isinstance(entry, dict) and (
-            entry.get("serving") is True or entry.get("isServing") is True
-        ):
-            picked = _pick(entry)
-            if picked is not None:
-                return picked
-
-    for entry in towers:
-        if isinstance(entry, dict):
-            picked = _pick(entry)
-            if picked is not None:
-                return picked
-
+    connection = row.connection if isinstance(row.connection, dict) else {}
+    towers = _objects(row.towers)
+    towers.sort(
+        key=lambda entry: entry.get("serving") is not True and entry.get("isServing") is not True
+    )
+    for cell, area in ((connection.get("cell"), connection), *((entry, entry) for entry in towers)):
+        if not isinstance(cell, dict):
+            continue
+        for key in ("cellId", "id", "servingCellId", "cid"):
+            if cell_id := _text(cell.get(key)):
+                return cell_id, _text(area.get("tac")) or _text(area.get("trackingAreaCode"))
     return None
 
 
@@ -384,11 +353,11 @@ class MGEsimInventoryRow(BaseModel):
         """Return the active profile's carrier name, or "" if none/absent.
 
         "Active" here means the profile whose own ``status`` field is
-        ``"active"`` (distinct from the eSIM-level ``active`` boolean).
+        ``"activated"`` (distinct from the eSIM-level ``active`` boolean).
         Deliberately does NOT surface plan names (multi-valued).
         """
         for profile in self.profiles:
-            if profile.status != "active":
+            if profile.status not in {"activated", "active"}:
                 continue
             if profile.serviceProvider is not None and profile.serviceProvider.name:
                 return profile.serviceProvider.name
@@ -481,6 +450,10 @@ class MGCollector(BaseDeviceCollector):
 
         """
         super().__init__(parent)
+
+        # (metric, org, entity) -> the label set last emitted, for the series
+        # whose labels carry a value that changes.
+        self._emitted: dict[tuple[str, ...], dict[str, str]] = {}
 
         self._mg_uplink_status_info = self.parent._create_gauge(
             MGMetricName.MG_UPLINK_STATUS_INFO,
@@ -609,6 +582,40 @@ class MGCollector(BaseDeviceCollector):
                 LabelName.ROLE,
             ],
         )
+
+    def _set_current(
+        self,
+        gauge: Gauge,
+        name: MGMetricName,
+        entity: tuple[str, ...],
+        labels: dict[str, str],
+        value: float,
+        ttl_seconds: float | None,
+    ) -> None:
+        """Set one entity's series, removing the one its old labels named.
+
+        Parameters
+        ----------
+        gauge : Gauge
+            The gauge to set.
+        name : MGMetricName
+            Its metric name.
+        entity : tuple[str, ...]
+            The identity that must have one series, starting with the organization.
+        labels : dict[str, str]
+            The current label set.
+        value : float
+            The value to set.
+        ttl_seconds : float | None
+            Series lifetime.
+
+        """
+        key = (name.value, *entity)
+        previous = self._emitted.get(key)
+        if previous is not None and previous != labels:
+            self.parent._expire_metric_series(gauge, previous, name.value)
+        self.parent._set_metric(gauge, labels, value, name.value, ttl_seconds=ttl_seconds)
+        self._emitted[key] = labels
 
     async def collect(self, device: dict[str, Any]) -> None:
         """Collect MG-specific metrics.
@@ -759,12 +766,13 @@ class MGCollector(BaseDeviceCollector):
                     apn=uplink.apn or "",
                     ip=uplink.ip or "",
                 )
-                self.parent._set_metric(
+                self._set_current(
                     self._mg_uplink_status_info,
+                    MGMetricName.MG_UPLINK_STATUS_INFO,
+                    (org_id, serial, interface),
                     info_labels,
                     1,
-                    MGMetricName.MG_UPLINK_STATUS_INFO.value,
-                    ttl_seconds=ttl_seconds,
+                    ttl_seconds,
                 )
 
                 signal_labels = create_device_labels(
@@ -795,14 +803,11 @@ class MGCollector(BaseDeviceCollector):
                         ttl_seconds=ttl_seconds,
                     )
 
-                if "roaming" in uplink.model_fields_set:
-                    roaming_value = (
-                        1.0 if (roaming is not None and roaming.status == "roaming") else 0.0
-                    )
+                if roaming is not None and roaming.status in {"home", "roaming"}:
                     self.parent._set_metric(
                         self._mg_uplink_roaming,
                         signal_labels,
-                        roaming_value,
+                        1.0 if roaming.status == "roaming" else 0.0,
                         MGMetricName.MG_UPLINK_ROAMING.value,
                         ttl_seconds=ttl_seconds,
                     )
@@ -848,16 +853,13 @@ class MGCollector(BaseDeviceCollector):
         if not self.parent._should_run_group(EndpointGroupName.MG_CELLULAR_CONFIG):
             return
 
-        await self._fetch_and_emit_cellular_bands(org_id, org_name, device_lookup)
-        await self._fetch_and_emit_serving_cells(org_id, org_name, device_lookup)
+        bands_ok = await self._fetch_and_emit_cellular_bands(org_id, org_name, device_lookup)
+        towers_ok = await self._fetch_and_emit_serving_cells(org_id, org_name, device_lookup)
 
-        # Both underlying calls are attempted whenever this group is due
-        # (cost_fn=2.0 in device.py accounts for both together); mark the
-        # group ran regardless of either sub-fetch's individual outcome -
-        # each already absorbs its own errors via @with_error_handling so a
-        # single failed call doesn't block the other or leave the group
-        # perpetually "not yet run".
-        self.parent._mark_group_ran(EndpointGroupName.MG_CELLULAR_CONFIG)
+        # A failed call leaves the group unmarked, so the scheduler counts the
+        # failure and retries it (docs/upgrading.md).
+        if bands_ok and towers_ok:
+            self.parent._mark_group_ran(EndpointGroupName.MG_CELLULAR_CONFIG)
 
     @log_api_call("getOrganizationDevicesCellularUplinksBandsByDevice")
     @with_error_handling(
@@ -867,7 +869,7 @@ class MGCollector(BaseDeviceCollector):
     )
     async def _fetch_and_emit_cellular_bands(
         self, org_id: str, org_name: str, device_lookup: dict[str, dict[str, Any]]
-    ) -> None:
+    ) -> bool:
         """Fetch + emit per-(slot, connection_type, status) band counts (#304).
 
         Parameters
@@ -878,6 +880,12 @@ class MGCollector(BaseDeviceCollector):
             Organization name.
         device_lookup : dict[str, dict[str, Any]]
             Device lookup table keyed by serial.
+
+        Returns
+        -------
+        bool
+            True when the request was answered. The error decorator returns None
+            when it was not.
 
         """
         raw = await facade_for(self).call(
@@ -894,7 +902,7 @@ class MGCollector(BaseDeviceCollector):
         )
 
         if not rows:
-            return
+            return True
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
@@ -904,20 +912,16 @@ class MGCollector(BaseDeviceCollector):
 
         for row in rows:
             band_row = MGCellularBandsDevice.model_validate(row)
-            serial = band_row.serial
-            device_info = device_lookup.get(serial, {})
-            network_id = band_row.resolved_network_id() or device_info.get("network_id", "")
+            device_data = _cellular_device(band_row, device_lookup)
+            if device_data is None:
+                continue
+            network_id = device_data["networkId"]
 
             if allowed_network_ids is not None and network_id not in allowed_network_ids:
                 skipped += 1
                 continue
 
-            model = band_row.model if band_row.model is not None else device_info.get("model", "")
-            device_data = {"serial": serial, "model": model, "networkId": network_id}
-
-            for (slot, connection_type, status), count in _count_bands_by_slot(
-                band_row.bands
-            ).items():
+            for (slot, connection_type, status), count in _count_bands(band_row).items():
                 labels = create_device_labels(
                     device_data,
                     org_id=org_id,
@@ -942,6 +946,7 @@ class MGCollector(BaseDeviceCollector):
             series_emitted=emitted,
             skipped_count=skipped,
         )
+        return True
 
     @log_api_call("getOrganizationDevicesCellularUplinksTowersByDevice")
     @with_error_handling(
@@ -951,7 +956,7 @@ class MGCollector(BaseDeviceCollector):
     )
     async def _fetch_and_emit_serving_cells(
         self, org_id: str, org_name: str, device_lookup: dict[str, dict[str, Any]]
-    ) -> None:
+    ) -> bool:
         """Fetch + emit the current serving cell tower per MG device (#304).
 
         Parameters
@@ -962,6 +967,12 @@ class MGCollector(BaseDeviceCollector):
             Organization name.
         device_lookup : dict[str, dict[str, Any]]
             Device lookup table keyed by serial.
+
+        Returns
+        -------
+        bool
+            True when the request was answered. The error decorator returns None
+            when it was not.
 
         """
         raw = await facade_for(self).call(
@@ -978,7 +989,7 @@ class MGCollector(BaseDeviceCollector):
         )
 
         if not rows:
-            return
+            return True
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
@@ -988,21 +999,20 @@ class MGCollector(BaseDeviceCollector):
 
         for row in rows:
             tower_row = MGCellularTowersDevice.model_validate(row)
-            serial = tower_row.serial
-            device_info = device_lookup.get(serial, {})
-            network_id = tower_row.resolved_network_id() or device_info.get("network_id", "")
+            device_data = _cellular_device(tower_row, device_lookup)
+            if device_data is None:
+                continue
+            network_id = device_data["networkId"]
 
             if allowed_network_ids is not None and network_id not in allowed_network_ids:
                 skipped += 1
                 continue
 
-            serving_cell = _extract_serving_cell(tower_row.towers)
+            serving_cell = _serving_cell(tower_row)
             if serving_cell is None:
                 continue
 
             cell_id, tac = serving_cell
-            model = tower_row.model if tower_row.model is not None else device_info.get("model", "")
-            device_data = {"serial": serial, "model": model, "networkId": network_id}
 
             labels = create_device_labels(
                 device_data,
@@ -1011,12 +1021,13 @@ class MGCollector(BaseDeviceCollector):
                 cell_id=cell_id,
                 tac=tac,
             )
-            self.parent._set_metric(
+            self._set_current(
                 self._mg_serving_cell_info,
+                MGMetricName.MG_SERVING_CELL_INFO,
+                (org_id, device_data["serial"]),
                 labels,
                 1,
-                MGMetricName.MG_SERVING_CELL_INFO.value,
-                ttl_seconds=ttl_seconds,
+                ttl_seconds,
             )
             emitted += 1
 
@@ -1027,6 +1038,7 @@ class MGCollector(BaseDeviceCollector):
             series_emitted=emitted,
             skipped_count=skipped,
         )
+        return True
 
     @log_api_call("getOrganizationCellularGatewayEsimsInventory")
     @with_error_handling(
@@ -1111,26 +1123,29 @@ class MGCollector(BaseDeviceCollector):
                 network_id=network_id,
                 provider=esim.active_provider_name(),
             )
-            self.parent._set_metric(
+            self._set_current(
                 self._mg_esim_info,
+                MGMetricName.MG_ESIM_INFO,
+                (org_id, esim.eid),
                 info_labels,
                 1,
-                MGMetricName.MG_ESIM_INFO.value,
-                ttl_seconds=ttl_seconds,
+                ttl_seconds,
             )
 
-            active_labels = create_labels(
-                org_id=org_id,
-                eid=esim.eid,
-                serial=serial,
-            )
-            self.parent._set_metric(
-                self._mg_esim_active,
-                active_labels,
-                1.0 if esim.active else 0.0,
-                MGMetricName.MG_ESIM_ACTIVE.value,
-                ttl_seconds=ttl_seconds,
-            )
+            if esim.active is not None:
+                active_labels = create_labels(
+                    org_id=org_id,
+                    eid=esim.eid,
+                    serial=serial,
+                )
+                self._set_current(
+                    self._mg_esim_active,
+                    MGMetricName.MG_ESIM_ACTIVE,
+                    (org_id, esim.eid),
+                    active_labels,
+                    1.0 if esim.active else 0.0,
+                    ttl_seconds,
+                )
             emitted += 1
 
         logger.debug(
@@ -1243,12 +1258,13 @@ class MGCollector(BaseDeviceCollector):
                     serial=serial,
                     role=ha.role,
                 )
-                self.parent._set_metric(
+                self._set_current(
                     self._mg_ha_role,
+                    MGMetricName.MG_HA_ROLE,
+                    (org_id, serial),
                     role_labels,
                     1,
-                    MGMetricName.MG_HA_ROLE.value,
-                    ttl_seconds=ttl_seconds,
+                    ttl_seconds,
                 )
 
             emitted += 1

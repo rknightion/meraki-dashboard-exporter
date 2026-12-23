@@ -349,6 +349,10 @@ class TestMGUplinkGating:
         mock_parent.api.cellularGateway.getOrganizationCellularGatewayUplinkStatuses = MagicMock(
             return_value=[row]
         )
+        # The cellular configuration group is marked only when both requests are answered.
+        organizations = mock_parent.api.organizations
+        organizations.getOrganizationDevicesCellularUplinksBandsByDevice.return_value = []
+        organizations.getOrganizationDevicesCellularUplinksTowersByDevice.return_value = []
 
         await mg_collector.collect_uplink_statuses("O1", "Org1", {})
 

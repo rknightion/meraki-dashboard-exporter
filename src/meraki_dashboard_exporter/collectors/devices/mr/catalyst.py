@@ -15,6 +15,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -63,7 +64,7 @@ class _WirelessControllerRow(BaseModel):
     countryCode: str | None = None
 
 
-class MRCatalystCollector:
+class MRCatalystCollector(MRSubCollector):
     """Collector for Catalyst (CW*) AP wireless-controller association info.
 
     Single org-wide bulk call
@@ -83,9 +84,7 @@ class MRCatalystCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -205,12 +204,7 @@ class MRCatalystCollector:
                 LabelName.MODE.value: row.mode or "",
                 LabelName.COUNTRY_CODE.value: row.countryCode or "",
             }
-            self.parent._set_metric(
-                self._mr_wireless_controller_info,
-                info_labels,
-                1.0,
-                ttl_seconds=ttl,
-            )
+            self._set_state(self._mr_wireless_controller_info, (serial,), info_labels, ttl)
 
             joined_ts = self._parse_joined_at(row.joinedAt)
             if joined_ts is not None:

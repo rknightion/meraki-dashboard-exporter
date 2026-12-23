@@ -46,6 +46,7 @@ from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.otel_data_logs import DataLogEvent
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ....core.otel_data_logs import DataLogEmitter
@@ -137,7 +138,7 @@ class _SignalQualityRow(BaseModel):
     rssi: float | None = None
 
 
-class MRClientLogsCollector:
+class MRClientLogsCollector(MRSubCollector):
     """Emits per-client wireless data-log records (packet loss + signal quality).
 
     Creates NO Prometheus metrics. All output goes through
@@ -156,9 +157,7 @@ class MRClientLogsCollector:
             ``settings`` and ``inventory``).
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self.api_facade: MerakiApiFacade = facade_for(self)
         # Per-network time of the last signal-quality enumeration (#981). Settings are
         # read at use, not here: the parent may be a bare mock in tests.
@@ -168,6 +167,8 @@ class MRClientLogsCollector:
         operation="Collect MR per-client data logs",
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
+        # Many requests, each with its own deadline.
+        apply_deadline=False,
     )
     async def collect_client_logs(self, org_id: str, org_name: str) -> None:
         """Fetch + emit per-client packet-loss (and optionally signal-quality) logs.
@@ -206,6 +207,11 @@ class MRClientLogsCollector:
         if want_signal_quality:
             await self._collect_signal_quality(emitter, org_id, org_name)
 
+    @with_error_handling(
+        operation="Collect MR client packet loss",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_packet_loss(
         self, emitter: DataLogEmitter, org_id: str, org_name: str
     ) -> None:
@@ -344,6 +350,13 @@ class MRClientLogsCollector:
                 ),
             )
 
+    @with_error_handling(
+        operation="Collect MR client signal quality logs",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+        # Many requests, each with its own deadline.
+        apply_deadline=False,
+    )
     async def _collect_signal_quality(
         self,
         emitter: DataLogEmitter,
@@ -440,6 +453,9 @@ class MRClientLogsCollector:
                 continue
 
             network_clients = await self._fetch_network_wireless_clients(network_id)
+            if network_clients is None:
+                # The request failed: ask again on the next cycle, and go on with the others.
+                continue
             # Record right after the enumeration call: a network with no wireless
             # clients, or a run cut short by the collector timeout, must not be
             # enumerated again on the next cycle.
@@ -472,7 +488,12 @@ class MRClientLogsCollector:
         return targets
 
     @log_api_call("getNetworkClients")
-    async def _fetch_network_wireless_clients(self, network_id: str) -> list[dict[str, Any]]:
+    @with_error_handling(
+        operation="Fetch MR client list",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _fetch_network_wireless_clients(self, network_id: str) -> list[dict[str, Any]] | None:
         """Fetch a network's recently-active clients (the signal-quality universe).
 
         Parameters
@@ -482,8 +503,9 @@ class MRClientLogsCollector:
 
         Returns
         -------
-        list[dict[str, Any]]
-            Client rows (wired + wireless); the caller filters to wireless.
+        list[dict[str, Any]] | None
+            Client rows (wired + wireless); the caller filters to wireless. None when the
+            request failed.
 
         """
         with LogContext(network_id=network_id):

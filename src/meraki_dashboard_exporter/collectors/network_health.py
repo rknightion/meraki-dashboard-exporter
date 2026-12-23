@@ -713,7 +713,7 @@ class NetworkHealthCollector(MetricCollector):
                 # Per-network per-group failure: isolate it so sibling groups
                 # (and other networks) still run, mirror the fan-out's #621
                 # error accounting, and record no success for this group here.
-                self._track_error(categorize_error(exc))
+                self._track_logged_failure(exc)
                 logger.debug(
                     "Network-health group fetch failed for network",
                     group=group.value,

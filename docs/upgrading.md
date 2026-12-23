@@ -201,7 +201,62 @@ last value until a restart.
 
 `io_m7kni_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
 requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here. The
-collector error alert can fire for failures it used to miss.
+collector error alert can fire for failures it used to miss. The same now holds for the wireless
+power mode, RF profile, wireless controller, packet loss, signal quality and client log requests.
+
+### Wireless series without a reading are absent
+
+A field that Meraki leaves out or sends as null used to be read as `0`, or stopped every later access
+point in the same response. The series is now absent and the other access points are still read. This
+affects the client count, the connection steps, the AC and PoE flags, the SSID usage figures and the
+lost packet totals.
+
+### Wireless link aggregation comes from the access point
+
+`meraki_mr_aggregation_enabled` was always `0` and `meraki_mr_aggregation_speed_mbps` was never
+published, because the exporter looked for the setting on each port. Both now follow the access
+point's own `aggregation` field. They are absent for Catalyst access points, which send no value.
+
+### Lost packet totals return to 0
+
+`meraki_mr_packets_lost_count` and `meraki_mr_network_packets_lost_count` used to keep their last
+value after the loss stopped. They now read `0` for a window without loss.
+
+### A changed wireless state replaces the old series
+
+`meraki_mr_power_info`, `meraki_mr_port_poe_info`, `meraki_mr_port_link_negotiation_info`,
+`meraki_mr_power_mode`, `meraki_mr_rf_profile_info` and `meraki_mr_wireless_controller_info` used to
+show the old and the new state together until the old series expired. The old series now goes in the
+same pass. The same holds for `meraki_mg_uplink_status_info`, `meraki_mg_serving_cell_info`,
+`meraki_mg_esim_info`, `meraki_mg_esim_active` and `meraki_mg_ha_role`.
+
+### Cellular gateway series follow the documented responses
+
+`meraki_mg_cellular_bands` and `meraki_mg_serving_cell_info` were never published, because the exporter read
+fields that Meraki does not send. Both now appear for every cellular gateway that reports them. The
+`provider` label of `meraki_mg_esim_info` now carries the provider of the activated profile.
+`meraki_mg_uplink_roaming` and `meraki_mg_esim_active` used to read `0` when Meraki did not say, and
+are now absent in that case. A failed band or cell request now counts as a failure of the
+`mg_cellular_config` endpoint group and is tried again sooner.
+
+### Air Marshal threat types are counted
+
+`meraki_mr_air_marshal_bssids_by_threat_type_count` was always `0`. It now follows the threat types
+Meraki reports. A BSSID whose SSID has two types is counted under both, so do not add them up.
+
+### Network health errors follow the HTTP status
+
+A network health request that is refused with a 402 no longer counts as a collector error. A failed
+channel utilisation request, and a refusal such as a 403 whose text happened to mention 400 or 404,
+now do.
+
+### Sensor failures are reported
+
+A failed sensor readings request no longer stops the gateway connection request, so
+`meraki_mt_gateway_rssi` stays current. A sensor alert run in which every request failed used to
+count as a success. It now counts as a failed run, and an endpoint group whose requests all failed
+is tried again sooner. `meraki_mt_water_detected` used to read `0` when a reading carried no value,
+and now keeps its last value until it expires.
 
 ## Changes after 2.3.0
 

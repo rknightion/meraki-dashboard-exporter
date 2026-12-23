@@ -13,6 +13,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-class MRClientsCollector:
+class MRClientsCollector(MRSubCollector):
     """Collector for MR wireless client connection metrics."""
 
     def __init__(self, parent: DeviceCollector) -> None:
@@ -32,9 +33,7 @@ class MRClientsCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -169,11 +168,13 @@ class MRClientsCollector:
                     device_info["orgId"] = org_id
                     device_info["orgName"] = org_name
 
-                    stats = device_stats.get("connectionStats", {})
+                    stats = device_stats.get("connectionStats") or {}
 
                     # Set metrics for each connection stat type
                     for stat_type in ("assoc", "auth", "dhcp", "dns", "success"):
-                        value = stats.get(stat_type, 0)
+                        value = stats.get(stat_type)
+                        if value is None:
+                            continue
                         labels = create_device_labels(
                             device_info, org_id=org_id, org_name=org_name, stat_type=stat_type
                         )
@@ -246,8 +247,10 @@ class MRClientsCollector:
 
             # Process each device's client data
             for device_data in client_data:
-                serial = device_data.get("serial", "")
-                network = device_data.get("network", {})
+                serial = device_data.get("serial")
+                if not serial:
+                    continue
+                network = device_data.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
 
@@ -256,9 +259,10 @@ class MRClientsCollector:
                     continue
 
                 # Get online client count
-                counts = device_data.get("counts", {})
-                by_status = counts.get("byStatus", {})
-                online_clients = by_status.get("online", 0)
+                counts = device_data.get("counts") or {}
+                online_clients = (counts.get("byStatus") or {}).get("online")
+                if online_clients is None:
+                    continue
 
                 # Look up device info from our cache
                 device_info = device_lookup.get(serial, {"serial": serial})

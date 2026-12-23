@@ -102,17 +102,23 @@ class MTCollector(BaseDeviceCollector):
                 else:
                     current_org_name = await self._get_org_name(organization_id)
 
-                await self._collect_org_sensors(organization_id, current_org_name, due=due)
-                succeeded += 1
-                await self._collect_org_gateway_connections(
+                readings_ok = True
+                try:
+                    await self._collect_org_sensors(organization_id, current_org_name, due=due)
+                except Exception as exc:
+                    self._record_org_failure(organization_id, exc)
+                    readings_ok = False
+                # The gateway connections are a separate operation: a failure of one
+                # request must not cost the other its series.
+                gateways_ok = await self._collect_org_gateway_connections(
                     organization_id, current_org_name, due=due
                 )
+                if readings_ok or gateways_ok:
+                    succeeded += 1
+                else:
+                    failed += 1
             except Exception as exc:
-                logger.exception(
-                    "Failed to collect sensors for organization",
-                    org_id=organization_id,
-                )
-                self.parent._track_error(categorize_error(exc))
+                self._record_org_failure(organization_id, exc)
                 failed += 1
                 # Continue with next organization
 
@@ -126,6 +132,15 @@ class MTCollector(BaseDeviceCollector):
         # Mark the group ran only when it was due and at least one org succeeded.
         if due and succeeded > 0:
             self.parent._mark_group_ran(group)
+
+    def _record_org_failure(self, org_id: str, exc: Exception) -> None:
+        """Log and count a failed sensor collection for one organisation."""
+        logger.error(
+            "Failed to collect sensors for organization",
+            org_id=org_id,
+            exc_info=exc,
+        )
+        self.parent._track_error(categorize_error(exc))
 
     async def _get_org_name(self, org_id: str) -> str:
         """Get organization name.
@@ -289,7 +304,7 @@ class MTCollector(BaseDeviceCollector):
 
     async def _collect_org_gateway_connections(
         self, org_id: str, org_name: str | None = None, *, due: bool = True
-    ) -> None:
+    ) -> bool:
         """Collect sensor-to-gateway connectivity for an organization.
 
         Parameters
@@ -303,19 +318,24 @@ class MTCollector(BaseDeviceCollector):
             once by the caller and threaded in (the gate must not be re-evaluated
             here — ``_should_run_group`` mutates the scheduler attempt clock).
 
+        Returns
+        -------
+        bool
+            False when the collection failed. The failure is logged and counted here.
+
         """
         try:
             # #617 gate: sensor-to-gateway connections share the readings group.
             # ``due`` is threaded in from the caller — do not re-evaluate the gate
             # here (``_should_run_group`` mutates the scheduler attempt clock).
             if not due:
-                return
+                return True
 
             with LogContext(org_id=org_id):
                 connections = await self._fetch_gateway_connections(org_id)
 
             if not connections:
-                return
+                return True
 
             # Org-wide endpoint - enforce NetworkFilter (rows may reference networks
             # outside the configured filter).
@@ -352,6 +372,9 @@ class MTCollector(BaseDeviceCollector):
                 org_id=org_id,
             )
             self.parent._track_error(categorize_error(exc))
+            return False
+
+        return True
 
     @staticmethod
     def _parse_iso_timestamp(value: str | None) -> float | None:
@@ -503,8 +526,8 @@ class MTCollector(BaseDeviceCollector):
             is_open = metric_data.get(SensorDataField.OPEN)
             return 1 if is_open else 0 if is_open is not None else None
         elif metric_type == SensorMetricType.WATER:
-            is_present = metric_data.get(SensorDataField.PRESENT, False)
-            return 1 if is_present else 0
+            is_present = metric_data.get(SensorDataField.PRESENT)
+            return 1 if is_present else 0 if is_present is not None else None
         elif metric_type in {
             SensorMetricType.CO2,
             SensorMetricType.TVOC,

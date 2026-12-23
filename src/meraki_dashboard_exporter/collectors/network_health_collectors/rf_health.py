@@ -270,6 +270,7 @@ class RFHealthCollector(BaseNetworkHealthCollector):
             # if the API exhausted retries on a rate limit (surfaced by
             # validate_response_format as RetryableAPIError). Swallow so a
             # channel-util failure does not fail the whole org's health verdict.
+            self.parent._track_logged_failure(e)
             error_str = str(e)
             if (
                 "400" in error_str
