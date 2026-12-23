@@ -13,7 +13,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
 from ...core.scheduler import EndpointGroupName
-from ..subcollector_mixin import StateSeries, SubCollectorMixin
+from ..subcollector_mixin import SubCollectorMixin
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
@@ -49,7 +49,6 @@ class MXHACollector(SubCollectorMixin):
         self.parent = parent
         self.api: DashboardAPI = parent.api
         self.settings: Settings = parent.settings
-        self._states = StateSeries(parent)
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -129,7 +128,7 @@ class MXHACollector(SubCollectorMixin):
         # NB: do NOT clear the gauges here. collect_redundancy runs once per org
         # (concurrently across orgs, sharing one gauge instance), so a global
         # _metrics.clear() would wipe every other org's mode/role series mid-cycle.
-        # A changed mode replaces the network's old series through StateSeries, and a
+        # A changed mode drops the network's old series (_expire_absent_series), and a
         # serial that leaves the pair is reclaimed by the metric expiration manager.
 
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
@@ -169,7 +168,8 @@ class MXHACollector(SubCollectorMixin):
                     network_id=network_id,
                     mode=row.mode,
                 )
-                self._states.set(self._mx_ha_mode, (network_id,), mode_labels, ttl_seconds)
+                self.parent._set_metric(self._mx_ha_mode, mode_labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(self._mx_ha_mode, (network_id,), [mode_labels])
                 emitted += 1
 
             for designation in row.designations:

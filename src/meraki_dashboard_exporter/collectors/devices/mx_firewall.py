@@ -29,7 +29,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
 from ...core.scheduler import EndpointGroupName
-from ..subcollector_mixin import StateSeries, SubCollectorMixin
+from ..subcollector_mixin import SubCollectorMixin
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -91,7 +91,6 @@ class MXFirewallCollector(SubCollectorMixin):
         self._seen_security_events_by_network: dict[str, set[tuple[str, str, str, str]]] = {}
         self._last_appliance_settings_collection: dict[str, float] = {}
         self._deployment_modes: dict[str, str] = {}
-        self._states = StateSeries(parent)
         self._initialize_metrics()
 
     def _should_collect_firewall_rules(self, network_id: str) -> bool:
@@ -655,19 +654,13 @@ class MXFirewallCollector(SubCollectorMixin):
             )
             intrusion = ApplianceSecurityIntrusionSettings.model_validate(intrusion_data)
             if intrusion.mode:
-                self._states.set(
-                    self._ids_mode,
-                    (network_id,),
-                    {**base_labels, LabelName.MODE: intrusion.mode},
-                    ttl_seconds,
-                )
+                labels = {**base_labels, LabelName.MODE: intrusion.mode}
+                self.parent._set_metric(self._ids_mode, labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(self._ids_mode, (network_id,), [labels])
             if intrusion.idsRulesets:
-                self._states.set(
-                    self._ids_ruleset,
-                    (network_id,),
-                    {**base_labels, LabelName.RULESET: intrusion.idsRulesets},
-                    ttl_seconds,
-                )
+                labels = {**base_labels, LabelName.RULESET: intrusion.idsRulesets}
+                self.parent._set_metric(self._ids_ruleset, labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(self._ids_ruleset, (network_id,), [labels])
         except APIError as e:
             if e.status in {400, 404}:
                 logger.debug(

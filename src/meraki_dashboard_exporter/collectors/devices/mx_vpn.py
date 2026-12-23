@@ -15,7 +15,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
 from ...core.scheduler import EndpointGroupName
-from ..subcollector_mixin import StateSeries, SubCollectorMixin
+from ..subcollector_mixin import SubCollectorMixin
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
@@ -49,7 +49,6 @@ class MXVpnCollector(SubCollectorMixin):
         self.parent = parent
         self.api: DashboardAPI = parent.api
         self.settings: Settings = parent.settings
-        self._states = StateSeries(parent)
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -359,12 +358,11 @@ class MXVpnCollector(SubCollectorMixin):
             LabelName.NETWORK_ID: network_id,
         }
 
-        self._states.set(
-            self._vpn_site_to_site_mode,
-            (network_id,),
-            {**base_labels, LabelName.MODE: topology.mode},
-            ttl_seconds,
+        mode_labels = {**base_labels, LabelName.MODE: topology.mode}
+        self.parent._set_metric(
+            self._vpn_site_to_site_mode, mode_labels, 1, ttl_seconds=ttl_seconds
         )
+        self.parent._expire_absent_series(self._vpn_site_to_site_mode, (network_id,), [mode_labels])
         self.parent._set_metric(
             self._vpn_hubs,
             base_labels,
