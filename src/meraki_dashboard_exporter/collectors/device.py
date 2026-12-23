@@ -1044,13 +1044,6 @@ class DeviceCollector(MetricCollector):
                 logger.exception("Failed to aggregate POE metrics")
                 self._track_error(categorize_error(exc))
 
-            # Collect switch port overview metrics
-            try:
-                await self.ms_collector.collect_port_overview(org_id, org_name)
-            except Exception as exc:
-                logger.exception("Failed to collect switch port overview")
-                self._track_error(categorize_error(exc))
-
             # Collect memory metrics for all devices
             try:
                 # Use base collector's memory collection
@@ -1082,6 +1075,13 @@ class DeviceCollector(MetricCollector):
                 for d in devices
                 if d.get("model", "").startswith(DeviceType.MS) or d.get("productType") == "switch"
             ):
+                # Collect switch port overview metrics
+                try:
+                    await self.ms_collector.collect_port_overview(org_id, org_name)
+                except Exception as exc:
+                    logger.exception("Failed to collect switch port overview")
+                    self._track_error(categorize_error(exc))
+
                 # Use MS collector for all MS-specific metrics
                 await self._collect_ms_specific_metrics(org_id, org_name, devices, device_lookup)
 
@@ -1752,9 +1752,16 @@ class DeviceCollector(MetricCollector):
 
             # A switch with no energy reading adds nothing, and a network where no
             # switch has one gets no series: missing data is not a total of zero.
+            # A switch that could not read every drawing port hides the total of its network.
+            unknown = self.ms_collector.poe_total_unknown
+            hidden = {
+                device.get("networkId", "") for device in devices if device["serial"] in unknown
+            }
             energy_by_network: dict[str, float] = {}
             for device in devices:
                 network_id = device.get("networkId", "")
+                if network_id in hidden:
+                    continue
                 energy = energy_by_switch.get((device["serial"], network_id))
                 if network_id and energy is not None:
                     energy_by_network[network_id] = energy_by_network.get(network_id, 0.0) + energy
