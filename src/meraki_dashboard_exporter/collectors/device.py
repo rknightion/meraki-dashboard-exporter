@@ -50,6 +50,8 @@ from ..core.org_health import SOURCE_DEVICE
 
 logger = get_logger(__name__)
 
+_MX_NETWORK_TYPES = frozenset({"MX", "Z3", "Z4"})
+
 
 @register_collector
 class DeviceCollector(MetricCollector):
@@ -601,13 +603,38 @@ class DeviceCollector(MetricCollector):
         # This is a firewall-only cutoff, not a deadline for the other groups.
         firewall_cutoff = start_time + timeout - min(10.0, timeout / 5)
 
+        organizations = await self.inventory.get_organizations()
+        complete: set[str] = set()
+        serials: set[str] = set()
+        mx_networks: set[str] = set()
+
         async def collect_org(org: dict[str, Any]) -> None:
-            await self._collect_org_devices(org["id"], org.get("name", org["id"]))
+            devices = await self._collect_org_devices(org["id"], org.get("name", org["id"]))
+            if devices is None:
+                return
+            serials.update(devices)
+            for info in devices.values():
+                if info["device_type"] in _MX_NETWORK_TYPES:
+                    if not info["network_id"]:
+                        return
+                    mx_networks.add(info["network_id"])
+            complete.add(org["id"])
 
         with self._ssid_firewall_cutoff.set(firewall_cutoff):
-            organizations_processed = await self._collect_organizations(collect_org)
+            organizations_processed = await self._collect_organizations(
+                collect_org, organizations=organizations
+            )
         if not organizations_processed:
             return
+
+        # A backed-off org or a swallowed processing error can leave a successful
+        # cycle with only part of the fleet. Never prune shared timers from that.
+        if len(complete) == len(organizations):
+            self.mx_collector.performance.prune(serials)
+            self.mx_collector.dhcp_subnets.prune(serials)
+            self.mx_collector.firewall_collector.prune_networks(mx_networks)
+            self.mv_collector.analytics.prune(serials)
+            self.mv_collector.sense.prune(serials)
 
         # Evict MS collector timestamp caches for serials no longer seen this cycle
         self.ms_collector._evict_stale_serials(self.ms_collector._active_serials)
@@ -630,8 +657,10 @@ class DeviceCollector(MetricCollector):
         apply_deadline=False,
         continue_on_error=False,
     )
-    async def _collect_org_devices(self, org_id: str, org_name: str) -> None:
-        """Collect device metrics for an organization.
+    async def _collect_org_devices(
+        self, org_id: str, org_name: str
+    ) -> dict[str, dict[str, Any]] | None:
+        """Collect metrics and return the device lookup only for a complete inventory.
 
         Parameters
         ----------
@@ -665,7 +694,7 @@ class DeviceCollector(MetricCollector):
                     )
                 if not devices:
                     logger.info("No devices found", org_id=org_id)
-                    return
+                    return {}
 
                 # #617: gate the org-wide availabilities fetch by the
                 # device_availability endpoint group. When the scheduler says the
@@ -990,6 +1019,10 @@ class DeviceCollector(MetricCollector):
             if any(d for d in devices if d.get("model", "").startswith(DeviceType.MV)):
                 await self.mv_collector.collect_onboarding_statuses(org_id, org_name)
 
+            if not all(device_lookup) or len(device_lookup) != len(devices):
+                return None
+            return device_lookup
+
         except CollectorError as exc:
             device_failed = True
             failure_category = exc.category
@@ -1002,6 +1035,7 @@ class DeviceCollector(MetricCollector):
                 error=str(e),
             )
             self._track_error(categorize_error(e))
+            return None
         finally:
             self._record_org_health_verdict(
                 org_id, org_name, success=not device_failed, category=failure_category
@@ -1308,7 +1342,7 @@ class DeviceCollector(MetricCollector):
                 vmx_only_by_network: dict[str, bool] = {}
                 for info in device_lookup.values():
                     network_id = info.get("network_id")
-                    if not network_id or info.get("device_type") not in {"MX", "Z3", "Z4"}:
+                    if not network_id or info.get("device_type") not in _MX_NETWORK_TYPES:
                         continue
                     is_vmx = str(info.get("model") or "").upper().startswith("VMX")
                     vmx_only_by_network[network_id] = is_vmx and vmx_only_by_network.get(
