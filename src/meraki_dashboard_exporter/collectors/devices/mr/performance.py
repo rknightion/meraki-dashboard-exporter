@@ -609,7 +609,8 @@ class MRPerformanceCollector:
                     skipped_count=skipped,
                 )
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect ethernet status",
                 org_id=org_id,
@@ -874,7 +875,8 @@ class MRPerformanceCollector:
             if network_ok and device_ok:
                 self._prune_packet_value_cache()
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect packet loss metrics",
                 org_id=org_id,
@@ -1067,7 +1069,8 @@ class MRPerformanceCollector:
                     operation="getOrganizationWirelessDevicesPacketLossByNetwork",
                 )
                 return packet_loss
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to fetch network packet loss",
                 org_id=org_id,
@@ -1125,7 +1128,8 @@ class MRPerformanceCollector:
                 try:
                     await self._process_cpu_load_batch(org_id, org_name, batch)
                     any_success = True
-                except Exception:
+                except Exception as exc:
+                    self.parent._track_logged_failure(exc)
                     logger.exception(
                         "Failed to process CPU load batch",
                         org_id=org_id,
@@ -1148,7 +1152,8 @@ class MRPerformanceCollector:
                 device_count=len(mr_devices),
             )
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect MR CPU load",
                 org_id=org_id,

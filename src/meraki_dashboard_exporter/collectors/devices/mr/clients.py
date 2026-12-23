@@ -184,7 +184,8 @@ class MRClientsCollector:
                             ttl_seconds=ttl,
                         )
 
-            except Exception:
+            except Exception as exc:
+                self.parent._track_logged_failure(exc)
                 logger.exception(
                     "Failed to collect connection stats for network",
                     org_id=org_id,
@@ -288,7 +289,8 @@ class MRClientsCollector:
                     skipped_count=skipped,
                 )
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect wireless client counts",
                 org_id=org_id,

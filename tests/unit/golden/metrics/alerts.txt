@@ -1,0 +1,18 @@
+# golden metrics exposition contract: family=alerts
+# fields: NAME / TYPE / HELP / LABELS (label KEY sets, values normalized out)
+
+meraki_alerts_active gauge
+  help: Number of active Meraki assurance alerts
+  labels: alert_type,category_type,device_type,network_id,org_id,severity
+meraki_alerts_by_network gauge
+  help: Number of active alerts per network
+  labels: network_id,org_id
+meraki_alerts_by_severity gauge
+  help: Number of active alerts by severity
+  labels: org_id,severity
+meraki_network_health_alerts gauge
+  help: Number of active network health alerts by category and severity
+  labels: category,network_id,org_id,severity
+meraki_sensor_alerts_count gauge
+  help: Number of sensor alerts in the last hour by metric type
+  labels: metric,network_id,org_id

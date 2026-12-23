@@ -48,5 +48,12 @@ artefact.
   and changelog pages are excluded, and wildcard or model-prefix prose is not treated as a leaf.
 - `validate_trivy_exceptions.py` is run by `.github/workflows/publish.yml`, not only by the gate.
 
+## mutate_family.py
+
+`just mutate <family>` breaks one collector family's code in a copy under `.mutmut/` and counts the
+breaks its tests notice. It has no pass mark and no CI job. The `FAMILIES` table maps each family to
+its code and to the test file names it owns, so a new test file must match one of those names. The
+default runs a fixed sample; pass `0` as the sample to run every break.
+
 `cloud-environment-setup.sh` is an end-user provisioner, deliberately not wired into a recipe
 beyond a `bash -n` syntax check. Leave it that way.

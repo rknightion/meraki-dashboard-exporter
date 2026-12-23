@@ -1,0 +1,33 @@
+# golden metrics exposition contract: family=insight
+# fields: NAME / TYPE / HELP / LABELS (label KEY sets, values normalized out)
+
+meraki_insight_application_clients_count gauge
+  help: Meraki Insight application client count over the most recent complete 5-minute bucket (windowed count, not a monotonic counter)
+  labels: application_id,network_id,org_id
+meraki_insight_application_info gauge
+  help: Meraki Insight application info (application_id -> name); value is always 1
+  labels: application_id,name,org_id
+meraki_insight_application_lan_latency_seconds gauge
+  help: Meraki Insight application LAN latency in seconds (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_application_lan_loss_percent gauge
+  help: Meraki Insight application LAN loss percent (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_application_recv_bytes_per_second gauge
+  help: Meraki Insight application bytes received per second (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_application_response_duration_seconds gauge
+  help: Meraki Insight application response duration in seconds (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_application_sent_bytes_per_second gauge
+  help: Meraki Insight application bytes sent per second (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_application_wan_latency_seconds gauge
+  help: Meraki Insight application WAN latency in seconds (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_application_wan_loss_percent gauge
+  help: Meraki Insight application WAN loss percent (most recent complete 5-minute bucket over the trailing hour)
+  labels: application_id,network_id,org_id
+meraki_insight_applications gauge
+  help: Number of applications in the organization's Meraki Insight monitored set
+  labels: org_id

@@ -1,5 +1,13 @@
 # Test suite
 
+- Write new collector tests on `CollectorBehaviourTest` (`helpers/fake_dashboard.py`). Answer
+  documented Meraki operations with `dashboard.reply(operation, body, **path)`, run
+  `collector.collect()` and read `published.value(metric, **labels)`. The real SDK client, facade and
+  inventory run, and the test fails on a request that `spec/meraki-openapi.json.gz` does not describe
+  or a metric that `docs/metrics/metrics.md` does not list. Take each expected value from one of those
+  two sources, never from the collector.
+- `just mutate <family>` counts the deliberate breaks that a family's tests notice.
+- The rest of this page describes the older helpers, which mock the SDK.
 - Collector tests inherit `BaseCollectorTest` (`helpers/base.py`), which supplies `settings`,
   `isolated_registry`, `mock_api_builder`, `mock_api`, `rate_limiter`, `collector`, `metrics`,
   `metric_snapshot` and `inventory`. `inventory` is a real `OrganizationInventory` backed by the

@@ -9,6 +9,8 @@ registry := "ghcr.io/rknightion"
 py_version := "3.15"
 # renovate: datasource=npm depName=groma.md
 groma_version := "1.0.0"
+# renovate: datasource=pypi depName=mutmut
+mutmut_version := "3.10.0"
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
 # Every path a scripts/generate_*.py writes. `gen-check` diffs exactly these.
@@ -345,6 +347,12 @@ image-inspect:
 [group('dev')]
 image-base-digest:
     docker buildx imagetools inspect python:{{ py_version }}-alpine3.23 --format '{{{{println .Manifest.Digest}}'
+
+# mutation-test one collector family in a scratch copy; sample=0 runs every mutant
+[group('dev')]
+[no-exit-message]
+mutate family sample="400" *tests:
+    uv run --locked --with mutmut=={{ mutmut_version }} python scripts/mutate_family.py {{ quote(family) }} --sample {{ quote(sample) }} {{ if tests == "" { "" } else { "--tests " + tests } }}
 
 # build the local exporter image required by the failure harness
 [group('dev')]

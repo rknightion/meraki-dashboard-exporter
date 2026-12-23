@@ -1291,7 +1291,8 @@ class MSCollector(BaseDeviceCollector):
             self._mark_port_usage_collected(device_labels["serial"])
             return True
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect switch metrics",
                 serial=device_labels["serial"],
@@ -1916,6 +1917,7 @@ class MSCollector(BaseDeviceCollector):
                 except Exception as exc:
                     if categorize_error(exc) == ErrorCategory.API_NOT_AVAILABLE:
                         answered += 1
+                    self.parent._track_logged_failure(exc)
                     logger.exception(
                         "Failed to collect STP data for network",
                         network_id=network_id,
@@ -1941,7 +1943,8 @@ class MSCollector(BaseDeviceCollector):
                     interval - _STP_FAILURE_RETRY_SECONDS, 0.0
                 )
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect STP priorities",
                 org_id=org_id,
@@ -2131,7 +2134,8 @@ class MSCollector(BaseDeviceCollector):
             if serial:
                 self._mark_packet_stats_collected(serial)
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect packet statistics",
                 serial=device_labels["serial"],
@@ -2436,6 +2440,7 @@ class MSCollector(BaseDeviceCollector):
                 except Exception as exc:
                     if categorize_error(exc) == ErrorCategory.API_NOT_AVAILABLE:
                         answered += 1
+                    self.parent._track_logged_failure(exc)
                     logger.exception(
                         "Failed to collect DHCPv4 servers seen",
                         network_id=network_id,
@@ -2495,6 +2500,7 @@ class MSCollector(BaseDeviceCollector):
                 except Exception as exc:
                     if categorize_error(exc) == ErrorCategory.API_NOT_AVAILABLE:
                         answered += 1
+                    self.parent._track_logged_failure(exc)
                     logger.exception(
                         "Failed to collect DAI coverage",
                         network_id=network_id,
@@ -2516,7 +2522,8 @@ class MSCollector(BaseDeviceCollector):
             if not switch_networks or answered > 0:
                 self.parent._mark_group_ran(EndpointGroupName.MS_DHCP_SECURITY)
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect MS DHCP security posture",
                 org_id=org_id,
@@ -2603,6 +2610,7 @@ class MSCollector(BaseDeviceCollector):
                 except Exception as exc:
                     if categorize_error(exc) == ErrorCategory.API_NOT_AVAILABLE:
                         answered += 1
+                    self.parent._track_logged_failure(exc)
                     logger.exception(
                         "Failed to collect link aggregations",
                         network_id=network_id,
@@ -2623,7 +2631,8 @@ class MSCollector(BaseDeviceCollector):
             if not switch_networks or answered > 0:
                 self.parent._mark_group_ran(EndpointGroupName.MS_LINK_AGGREGATIONS)
 
-        except Exception:
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
             logger.exception(
                 "Failed to collect MS link aggregations",
                 org_id=org_id,

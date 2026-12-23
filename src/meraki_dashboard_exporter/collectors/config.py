@@ -25,7 +25,7 @@ from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
 
 if TYPE_CHECKING:
-    pass
+    from prometheus_client import Gauge
 
 logger = get_logger(__name__)
 
@@ -148,7 +148,7 @@ class ConfigCollector(MetricCollector):
         )
 
         # SAML/SSO posture (#301). getOrganizationSamlIdps is only called when
-        # SAML is enabled; both metrics report 0 when SAML is disabled/unavailable.
+        # SAML is enabled; both metrics report 0 when SAML is disabled.
         self._org_saml_enabled = self._create_gauge(
             OrgMetricName.ORG_SAML_ENABLED,
             "Whether SAML SSO is enabled for the organization (1=enabled, 0=disabled)",
@@ -328,6 +328,15 @@ class ConfigCollector(MetricCollector):
                 {"org_id": org_id},
             )
 
+    def _set_org_metric(self, gauge: Gauge, org_id: str, value: float) -> None:
+        """Set an organization's series and let it expire with the config_org group."""
+        self._set_metric(
+            gauge,
+            {LabelName.ORG_ID: org_id},
+            value,
+            ttl_seconds=self._group_ttl_seconds(EndpointGroupName.CONFIG_ORG),
+        )
+
     @log_api_call("getOrganizationLoginSecurity")
     async def _collect_login_security(self, org_id: str, org_name: str) -> None:
         """Collect login security configuration.
@@ -356,57 +365,79 @@ class ConfigCollector(MetricCollector):
                 )
 
             # Password expiration
-            self._login_security_password_expiration_enabled.labels(org_id).set(
-                1 if security.get("enforcePasswordExpiration", False) else 0
+            self._set_org_metric(
+                self._login_security_password_expiration_enabled,
+                org_id,
+                1 if security.get("enforcePasswordExpiration", False) else 0,
             )
 
             # API value is in days; convert to seconds (x86400) for the renamed
             # meraki_org_login_security_password_expiration_seconds (issue #531).
-            self._login_security_password_expiration_days.labels(org_id).set(
-                (security.get("passwordExpirationDays") or 0) * 86400
+            self._set_org_metric(
+                self._login_security_password_expiration_days,
+                org_id,
+                (security.get("passwordExpirationDays") or 0) * 86400,
             )
 
             # Different passwords
-            self._login_security_different_passwords_enabled.labels(org_id).set(
-                1 if security.get("enforceDifferentPasswords", False) else 0
+            self._set_org_metric(
+                self._login_security_different_passwords_enabled,
+                org_id,
+                1 if security.get("enforceDifferentPasswords", False) else 0,
             )
 
-            self._login_security_different_passwords_count.labels(org_id).set(
-                security.get("numDifferentPasswords") or 0
+            self._set_org_metric(
+                self._login_security_different_passwords_count,
+                org_id,
+                security.get("numDifferentPasswords") or 0,
             )
 
-            self._login_security_minimum_password_length.labels(org_id).set(
-                security.get("minimumPasswordLength") or 0
+            self._set_org_metric(
+                self._login_security_minimum_password_length,
+                org_id,
+                security.get("minimumPasswordLength") or 0,
             )
 
             # Account lockout
-            self._login_security_account_lockout_enabled.labels(org_id).set(
-                1 if security.get("enforceAccountLockout", False) else 0
+            self._set_org_metric(
+                self._login_security_account_lockout_enabled,
+                org_id,
+                1 if security.get("enforceAccountLockout", False) else 0,
             )
 
-            self._login_security_account_lockout_attempts.labels(org_id).set(
-                security.get("accountLockoutAttempts") or 0
+            self._set_org_metric(
+                self._login_security_account_lockout_attempts,
+                org_id,
+                security.get("accountLockoutAttempts") or 0,
             )
 
             # Idle timeout
-            self._login_security_idle_timeout_enabled.labels(org_id).set(
-                1 if security.get("enforceIdleTimeout", False) else 0
+            self._set_org_metric(
+                self._login_security_idle_timeout_enabled,
+                org_id,
+                1 if security.get("enforceIdleTimeout", False) else 0,
             )
 
             # API value is in minutes; convert to seconds (x60) for the renamed
             # meraki_org_login_security_idle_timeout_seconds (issue #531).
-            self._login_security_idle_timeout_minutes.labels(org_id).set(
-                (security.get("idleTimeoutMinutes") or 0) * 60
+            self._set_org_metric(
+                self._login_security_idle_timeout_minutes,
+                org_id,
+                (security.get("idleTimeoutMinutes") or 0) * 60,
             )
 
             # Two-factor auth
-            self._login_security_two_factor_enabled.labels(org_id).set(
-                1 if security.get("enforceTwoFactorAuth", False) else 0
+            self._set_org_metric(
+                self._login_security_two_factor_enabled,
+                org_id,
+                1 if security.get("enforceTwoFactorAuth", False) else 0,
             )
 
             # IP ranges
-            self._login_security_ip_ranges_enabled.labels(org_id).set(
-                1 if security.get("enforceLoginIpRanges", False) else 0
+            self._set_org_metric(
+                self._login_security_ip_ranges_enabled,
+                org_id,
+                1 if security.get("enforceLoginIpRanges", False) else 0,
             )
 
             # API IP restrictions
@@ -414,8 +445,8 @@ class ConfigCollector(MetricCollector):
             ip_restrictions = api_auth.get("ipRestrictionsForKeys", {})
             api_ip_enabled = ip_restrictions.get("enabled", False)
 
-            self._login_security_api_ip_restrictions_enabled.labels(org_id).set(
-                1 if api_ip_enabled else 0
+            self._set_org_metric(
+                self._login_security_api_ip_restrictions_enabled, org_id, 1 if api_ip_enabled else 0
             )
 
             logger.debug(
@@ -434,9 +465,15 @@ class ConfigCollector(MetricCollector):
             )
             raise
 
-    # Known values as of the M3 roadmap spec; any unrecognized value observed on an
-    # admin record is still counted (the pre-zero pass just won't have covered it).
-    _KNOWN_AUTHENTICATION_METHODS: tuple[str, ...] = ("Email", "Cisco SecureX Sign-On")
+    # The values the API reference lists for getOrganizationAdmins. Any other value on an
+    # admin record is still counted, but its series is not set back to 0 when the group empties.
+    _KNOWN_AUTHENTICATION_METHODS: tuple[str, ...] = (
+        "Cisco Customer Identity",
+        "Cisco SecureX Sign-On",
+        "Cisco Unified Identity",
+        "Email",
+        "SAML",
+    )
     _KNOWN_ACCOUNT_STATUSES: tuple[str, ...] = ("ok", "locked", "pending", "unverified")
 
     @log_api_call("getOrganizationAdmins")
@@ -531,10 +568,8 @@ class ConfigCollector(MetricCollector):
     async def _collect_saml(self, org_id: str, org_name: str) -> None:
         """Collect SAML/SSO posture metrics (#301).
 
-        ``getOrganizationSamlIdps`` is only called when SAML is enabled; when
-        SAML is disabled the endpoint typically 400/404s, so it is skipped. A
-        400/404 on the SAML settings endpoint itself is treated as "not
-        available" (emit 0/0) rather than a failure.
+        ``getOrganizationSamlIdps`` is only called when SAML is enabled. A failed
+        request publishes nothing, because 0 would read as "disabled".
 
         Parameters
         ----------
@@ -556,34 +591,22 @@ class ConfigCollector(MetricCollector):
                 )
 
             enabled = bool(saml.get("enabled", False))
-            self._org_saml_enabled.labels(org_id).set(1 if enabled else 0)
+            self._set_org_metric(self._org_saml_enabled, org_id, 1 if enabled else 0)
 
             idp_count = 0
             if enabled:
-                # Only query IdPs when SAML is enabled; the endpoint may 400/404
-                # when SAML is off, which is a benign skip rather than a failure.
-                try:
-                    with LogContext(org_id=org_id, org_name=org_name):
-                        idps = await facade_for(self).call(
-                            "getOrganizationSamlIdps",
-                            self.api.organizations.getOrganizationSamlIdps,
-                            org_id,
-                        )
-                        idps = validate_response_format(
-                            idps, expected_type=list, operation="getOrganizationSamlIdps"
-                        )
-                    idp_count = len(idps)
-                except Exception as e:
-                    if "400" in str(e) or "404" in str(e):
-                        logger.debug(
-                            "SAML IdPs not available for organization",
-                            org_id=org_id,
-                            org_name=org_name,
-                        )
-                    else:
-                        raise
+                with LogContext(org_id=org_id, org_name=org_name):
+                    idps = await facade_for(self).call(
+                        "getOrganizationSamlIdps",
+                        self.api.organizations.getOrganizationSamlIdps,
+                        org_id,
+                    )
+                    idps = validate_response_format(
+                        idps, expected_type=list, operation="getOrganizationSamlIdps"
+                    )
+                idp_count = len(idps)
 
-            self._org_saml_idps.labels(org_id).set(idp_count)
+            self._set_org_metric(self._org_saml_idps, org_id, idp_count)
 
             logger.debug(
                 "Successfully collected SAML posture metrics",
@@ -592,25 +615,13 @@ class ConfigCollector(MetricCollector):
                 idp_count=idp_count,
             )
 
-        except Exception as e:
-            err = str(e)
-            if "400" in err or "404" in err or "Bad Request" in err:
-                logger.debug(
-                    "SAML settings API not available",
-                    org_id=org_id,
-                    org_name=org_name,
-                    error=err,
-                )
-                # Emit explicit zeros when SAML is not available for this org.
-                self._org_saml_enabled.labels(org_id).set(0)
-                self._org_saml_idps.labels(org_id).set(0)
-            else:
-                logger.exception(
-                    "Failed to collect SAML posture metrics",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                raise
+        except Exception:
+            logger.exception(
+                "Failed to collect SAML posture metrics",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            raise
 
     @log_api_call("getOrganizationConfigurationChanges")
     async def _collect_configuration_changes(self, org_id: str, org_name: str) -> None:
@@ -673,34 +684,17 @@ class ConfigCollector(MetricCollector):
             # Count the total number of valid changes
             change_count = len(parsed_changes)
 
-            # Set the metric
-            if self._configuration_changes_total:
-                self._configuration_changes_total.labels(org_id).set(change_count)
-                logger.debug(
-                    "Successfully collected configuration changes",
-                    org_id=org_id,
-                    change_count=change_count,
-                )
-            else:
-                logger.error("_configuration_changes_total metric not initialized")
+            self._set_org_metric(self._configuration_changes_total, org_id, change_count)
+            logger.debug(
+                "Successfully collected configuration changes",
+                org_id=org_id,
+                change_count=change_count,
+            )
 
-        except Exception as e:
-            # Log at debug level if it's just not available (400/404 errors)
-            error_str = str(e)
-            if "400" in error_str or "404" in error_str or "Bad Request" in error_str:
-                logger.debug(
-                    "Configuration changes API not available",
-                    org_id=org_id,
-                    org_name=org_name,
-                    error=error_str,
-                )
-                # Set metric to 0 when API is not available
-                if self._configuration_changes_total:
-                    self._configuration_changes_total.labels(org_id).set(0)
-            else:
-                logger.exception(
-                    "Failed to collect configuration changes",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                raise
+        except Exception:
+            logger.exception(
+                "Failed to collect configuration changes",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            raise

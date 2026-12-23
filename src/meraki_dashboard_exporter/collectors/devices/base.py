@@ -6,7 +6,11 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import (
+    ErrorCategory,
+    validate_response_format,
+    with_error_handling,
+)
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -238,8 +242,9 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                     skipped_count=skipped,
                 )
 
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "Failed to collect memory metrics",
                 org_id=org_id,
             )
+            self.parent._track_logged_failure(exc)
