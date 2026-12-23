@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..core.api_facade import facade_for
@@ -21,6 +22,7 @@ from ..core.metrics import LabelName
 from ..core.org_health import SOURCE_GLOBAL
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
+from .steps import StepRunner
 
 if TYPE_CHECKING:
     from prometheus_client import Gauge
@@ -210,21 +212,20 @@ class ConfigCollector(MetricCollector):
             ("saml", self._collect_saml),
             ("configuration_changes", self._collect_configuration_changes),
         )
-        failed: list[str] = []
+        # Config counts every escaping exception under the same error label.
+        run = StepRunner(logger.exception, self._track_error, lambda _: ErrorCategory.UNKNOWN)
+        any_completed = False
         for name, fn in sub_collections:
-            try:
-                await fn(org_id, org_name)
-            except Exception:
-                logger.exception(
-                    "Failed to collect config sub-collection",
-                    sub_collection=name,
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                self._track_error(ErrorCategory.UNKNOWN)
-                failed.append(name)
+            result = await run(
+                "Failed to collect config sub-collection",
+                partial(fn, org_id, org_name),
+                sub_collection=name,
+                org_id=org_id,
+                org_name=org_name,
+            )
+            any_completed |= result.ok
 
-        if len(failed) == len(sub_collections):
+        if not any_completed:
             raise CollectorError(
                 f"All config sub-collections failed for org {org_id}",
                 ErrorCategory.API_CLIENT_ERROR,

@@ -41,6 +41,7 @@ from .devices.ms_power import MSPowerCollector
 from .devices.mx_ha import MXHACollector
 from .devices.mx_uplink_health import MXUplinkHealthCollector
 from .devices.mx_uplink_usage import MXUplinkUsageCollector
+from .steps import StepRunner
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
@@ -931,19 +932,15 @@ class DeviceCollector(MetricCollector):
                     )
 
             # Aggregate network-wide POE metrics after all switches are collected
-            try:
-                await self._aggregate_network_poe(org_id, org_name, devices)
-            except Exception as exc:
-                logger.exception("Failed to aggregate POE metrics")
-                self._track_error(categorize_error(exc))
-
-            # Collect memory metrics for all devices
-            try:
-                # Use base collector's memory collection
-                await self.ms_collector.collect_memory_metrics(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect memory metrics")
-                self._track_error(categorize_error(exc))
+            run = StepRunner(logger.exception, self._track_error)
+            await run(
+                "Failed to aggregate POE metrics",
+                lambda: self._aggregate_network_poe(org_id, org_name, devices),
+            )
+            await run(
+                "Failed to collect memory metrics",
+                lambda: self.ms_collector.collect_memory_metrics(org_id, org_name, device_lookup),
+            )
 
             # Collect MR-specific metrics. Gate on productType == "wireless" in addition
             # to the "MR"-prefixed model check so Catalyst APs (productType "wireless",
@@ -968,12 +965,10 @@ class DeviceCollector(MetricCollector):
                 for d in devices
                 if d.get("model", "").startswith(DeviceType.MS) or d.get("productType") == "switch"
             ):
-                # Collect switch port overview metrics
-                try:
-                    await self.ms_collector.collect_port_overview(org_id, org_name)
-                except Exception as exc:
-                    logger.exception("Failed to collect switch port overview")
-                    self._track_error(categorize_error(exc))
+                await run(
+                    "Failed to collect switch port overview",
+                    lambda: self.ms_collector.collect_port_overview(org_id, org_name),
+                )
 
                 # Use MS collector for all MS-specific metrics
                 await self._collect_ms_specific_metrics(org_id, org_name, devices, device_lookup)
@@ -1154,57 +1149,37 @@ class DeviceCollector(MetricCollector):
             # Get networks for connection stats collection
             networks = await self.inventory.get_networks(org_id)
 
-            # Collect wireless client counts (org-wide - replaces per-device getDeviceWirelessStatus)
-            try:
-                await self.mr_collector.collect_wireless_clients(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect wireless client counts")
-                self._track_error(categorize_error(exc))
-
-            # Collect connection stats (network-level - replaces per-device getDeviceWirelessConnectionStats)
+            run = StepRunner(logger.exception, self._track_error)
+            mr = self.mr_collector
+            await run(
+                "Failed to collect wireless client counts",
+                lambda: mr.collect_wireless_clients(org_id, org_name, device_lookup),
+            )
             if networks:
-                try:
-                    await self.mr_collector.collect_connection_stats(
-                        org_id, org_name, networks, device_lookup
-                    )
-                except Exception as exc:
-                    logger.exception("Failed to collect MR connection stats")
-                    self._track_error(categorize_error(exc))
-
-            # Collect MR ethernet status
-            try:
-                await self.mr_collector.collect_ethernet_status(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect MR ethernet status")
-                self._track_error(categorize_error(exc))
-
-            # Collect MR packet loss metrics
-            try:
-                await self.mr_collector.collect_packet_loss(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect MR packet loss metrics")
-                self._track_error(categorize_error(exc))
-
-            # Collect MR CPU load metrics
-            try:
-                await self.mr_collector.collect_cpu_load(org_id, org_name, devices)
-            except Exception as exc:
-                logger.exception("Failed to collect MR CPU load metrics")
-                self._track_error(categorize_error(exc))
-
-            # Collect MR SSID status metrics
-            try:
-                await self.mr_collector.collect_ssid_status(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect MR SSID status metrics")
-                self._track_error(categorize_error(exc))
-
-            # Collect MR SSID usage metrics
-            try:
-                await self.mr_collector.collect_ssid_usage(org_id, org_name)
-            except Exception as exc:
-                logger.exception("Failed to collect MR SSID usage metrics")
-                self._track_error(categorize_error(exc))
+                await run(
+                    "Failed to collect MR connection stats",
+                    lambda: mr.collect_connection_stats(org_id, org_name, networks, device_lookup),
+                )
+            await run(
+                "Failed to collect MR ethernet status",
+                lambda: mr.collect_ethernet_status(org_id, org_name, device_lookup),
+            )
+            await run(
+                "Failed to collect MR packet loss metrics",
+                lambda: mr.collect_packet_loss(org_id, org_name, device_lookup),
+            )
+            await run(
+                "Failed to collect MR CPU load metrics",
+                lambda: mr.collect_cpu_load(org_id, org_name, devices),
+            )
+            await run(
+                "Failed to collect MR SSID status metrics",
+                lambda: mr.collect_ssid_status(org_id, org_name, device_lookup),
+            )
+            await run(
+                "Failed to collect MR SSID usage metrics",
+                lambda: mr.collect_ssid_usage(org_id, org_name),
+            )
 
         except Exception as exc:
             logger.exception(
@@ -1235,28 +1210,25 @@ class DeviceCollector(MetricCollector):
             Device lookup table keyed by serial.
 
         """
+
+        async def collect_stacks() -> None:
+            networks = await self.inventory.get_networks(org_id)
+            await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
+
         try:
-            # Collect switch stack metrics. Before STP, which needs the members.
-            try:
-                networks = await self.inventory.get_networks(org_id)
-                await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
-            except Exception as exc:
-                logger.exception("Failed to collect switch stack metrics")
-                self._track_error(categorize_error(exc))
-
-            # Collect STP metrics
-            try:
-                await self.ms_collector.collect_stp_priorities(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect STP priorities")
-                self._track_error(categorize_error(exc))
-
-            # Collect power-supply module status (org-wide, single call)
-            try:
-                await self.ms_power_collector.collect_power_modules(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect MS power module statuses")
-                self._track_error(categorize_error(exc))
+            run = StepRunner(logger.exception, self._track_error)
+            # STP needs the stack members.
+            await run("Failed to collect switch stack metrics", collect_stacks)
+            await run(
+                "Failed to collect STP priorities",
+                lambda: self.ms_collector.collect_stp_priorities(org_id, org_name, device_lookup),
+            )
+            await run(
+                "Failed to collect MS power module statuses",
+                lambda: self.ms_power_collector.collect_power_modules(
+                    org_id, org_name, device_lookup
+                ),
+            )
         except Exception as exc:
             logger.exception(
                 "Failed to collect MS-specific metrics",
@@ -1284,37 +1256,27 @@ class DeviceCollector(MetricCollector):
 
         """
         try:
-            # Collect uplink statuses
-            try:
-                await self.mx_collector.collect_uplink_statuses(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect MX uplink statuses")
-                self._track_error(categorize_error(exc))
-
-            # Collect per-uplink WAN loss & latency (org-wide, single call)
-            try:
-                await self.mx_uplink_health_collector.collect_uplink_loss_latency(
+            run = StepRunner(logger.exception, self._track_error)
+            await run(
+                "Failed to collect MX uplink statuses",
+                lambda: self.mx_collector.collect_uplink_statuses(org_id, org_name, device_lookup),
+            )
+            await run(
+                "Failed to collect MX uplink loss and latency",
+                lambda: self.mx_uplink_health_collector.collect_uplink_loss_latency(
                     org_id, org_name, device_lookup
-                )
-            except Exception as exc:
-                logger.exception("Failed to collect MX uplink loss and latency")
-                self._track_error(categorize_error(exc))
-
-            # Collect per-uplink WAN bandwidth usage (org-wide, single call)
-            try:
-                await self.mx_uplink_usage_collector.collect_uplink_usage(
+                ),
+            )
+            await run(
+                "Failed to collect MX uplink usage",
+                lambda: self.mx_uplink_usage_collector.collect_uplink_usage(
                     org_id, org_name, device_lookup
-                )
-            except Exception as exc:
-                logger.exception("Failed to collect MX uplink usage")
-                self._track_error(categorize_error(exc))
-
-            # Collect HA / warm-spare redundancy status (org-wide, paginated)
-            try:
-                await self.mx_ha_collector.collect_redundancy(org_id, org_name, device_lookup)
-            except Exception as exc:
-                logger.exception("Failed to collect MX HA redundancy")
-                self._track_error(categorize_error(exc))
+                ),
+            )
+            await run(
+                "Failed to collect MX HA redundancy",
+                lambda: self.mx_ha_collector.collect_redundancy(org_id, org_name, device_lookup),
+            )
 
             # The mx_vpn group covers BOTH the VpnStatuses call (collect) and the
             # VpnStats call (collect_vpn_stats). Evaluate the gate ONCE here and
@@ -1323,30 +1285,22 @@ class DeviceCollector(MetricCollector):
             # retry and suppress the pair mid-cycle (#631).
             mx_vpn_due = self._should_run_group(EndpointGroupName.MX_VPN)
 
-            # Collect VPN health metrics (point-in-time statuses)
-            try:
-                await self.mx_collector.vpn_collector.collect(org_id, org_name, due=mx_vpn_due)
-            except Exception as exc:
-                logger.exception("Failed to collect MX VPN metrics")
-                self._track_error(categorize_error(exc))
-
-            # Collect VPN history stats (usage volume + per-peer-pair latency)
-            try:
-                await self.mx_collector.vpn_collector.collect_vpn_stats(
+            await run(
+                "Failed to collect MX VPN metrics",
+                lambda: self.mx_collector.vpn_collector.collect(org_id, org_name, due=mx_vpn_due),
+            )
+            await run(
+                "Failed to collect MX VPN stats",
+                lambda: self.mx_collector.vpn_collector.collect_vpn_stats(
                     org_id, org_name, due=mx_vpn_due
-                )
-            except Exception as exc:
-                logger.exception("Failed to collect MX VPN stats")
-                self._track_error(categorize_error(exc))
-
-            # Collect security events (org-wide, single call per org)
-            try:
-                await self.mx_collector.firewall_collector.collect_org_security_events(
+                ),
+            )
+            await run(
+                "Failed to collect MX security events",
+                lambda: self.mx_collector.firewall_collector.collect_org_security_events(
                     org_id, org_name
-                )
-            except Exception as exc:
-                logger.exception("Failed to collect MX security events")
-                self._track_error(categorize_error(exc))
+                ),
+            )
 
             # Collect firewall rules (SLOW tier: per-network API calls)
             try:
@@ -1403,14 +1357,12 @@ class DeviceCollector(MetricCollector):
             Device lookup table keyed by serial.
 
         """
-        try:
-            await self.mg_collector.collect_uplink_statuses(org_id, org_name, device_lookup)
-        except Exception as exc:
-            logger.exception(
-                "Failed to collect MG-specific metrics",
-                org_id=org_id,
-            )
-            self._track_error(categorize_error(exc))
+        run = StepRunner(logger.exception, self._track_error)
+        await run(
+            "Failed to collect MG-specific metrics",
+            lambda: self.mg_collector.collect_uplink_statuses(org_id, org_name, device_lookup),
+            org_id=org_id,
+        )
 
     def _get_device_type(self, device: dict[str, Any]) -> str:
         """Get device type from device model.
