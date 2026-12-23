@@ -896,7 +896,7 @@ class TestFailures(NetworkHealthBehaviour):
         dashboard.reply(MESH, [mesh(AP_2, 8, 7, "9%")])
 
     @pytest.mark.parametrize("status", [200, 403], ids=["error shape", "forbidden"])
-    @pytest.mark.parametrize("operation", list(PER_NETWORK))
+    @pytest.mark.parametrize("operation", list(METRICS))
     async def test_a_failed_fetch_is_counted_and_changes_nothing(
         self, collector, dashboard, published, clock, operation, status
     ) -> None:
