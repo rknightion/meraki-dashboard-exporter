@@ -1447,20 +1447,6 @@ class TestMSCollector:
         }
         assert REGISTRY.get_sample_value("meraki_ms_port_client_count", base) == 0.0
 
-    async def test_collect_port_usage_by_switch_unsupported_returns_false(
-        self,
-        ms_collector: MSCollector,
-        mock_api: MagicMock,
-    ) -> None:
-        """F-168: missing SDK endpoint -> returns False so caller falls back."""
-        # Use a spec-limited switch mock lacking the usage-history method so the
-        # hasattr() probe fails (a bare MagicMock auto-creates every attribute).
-        mock_api.switch = MagicMock(spec=["getOrganizationSwitchPortsClientsOverviewByDevice"])
-
-        devices = [{"serial": "Q2XX-0003", "networkId": "net1", "name": "SW3", "model": "MS120"}]
-        result = await ms_collector.collect_port_usage_by_switch("org1", "Org One", devices)
-        assert result is False
-
     async def test_collect_emits_ms_port_info_per_device_path(
         self,
         ms_collector: MSCollector,
@@ -2250,72 +2236,3 @@ class TestMSCollector:
 
         mock_api.switch.getOrganizationSwitchPortsStatusesBySwitch.assert_not_called()
         mock_api.switch.getOrganizationSwitchPortsUsageHistoryByDeviceByInterval.assert_not_called()
-
-    # ------------------------------------------------------------------
-    # MDE-0066: the per-device usage fallback must not read a removed label key.
-    #
-    # ``create_device_labels`` deliberately omits the device display name (#534),
-    # but the fallback read ``device_labels["name"]`` for its LogContext. That
-    # raised KeyError before the API call, so the fallback emitted nothing while
-    # DeviceCollector still recorded a top-level success.
-    # ------------------------------------------------------------------
-
-    async def test_per_device_usage_fallback_completes_with_id_only_labels(
-        self,
-        ms_collector: MSCollector,
-        mock_api: MagicMock,
-        mock_parent: MagicMock,
-    ) -> None:
-        """Driving the fallback directly must reach the API and emit."""
-        mock_api.switch.getDeviceSwitchPortsStatuses = MagicMock(
-            return_value=[
-                {
-                    "portId": "1",
-                    "trafficInKbps": {"recv": 8.0, "sent": 16.0},
-                    "usageInKb": {"recv": 2, "sent": 1, "total": 3},
-                }
-            ]
-        )
-        device = {
-            "serial": "Q2XX-0001",
-            "networkId": "net1",
-            "name": "sw1",
-            "model": "MS250-48",
-            "orgId": "org1",
-            "orgName": "Org",
-        }
-
-        await ms_collector.collect_device_port_usage_metrics(device)
-
-        mock_api.switch.getDeviceSwitchPortsStatuses.assert_called_once()
-        assert (
-            REGISTRY.get_sample_value(
-                "meraki_ms_port_traffic_bytes_per_second",
-                {
-                    "org_id": "org1",
-                    "network_id": "net1",
-                    "serial": "Q2XX-0001",
-                    "model": "MS250-48",
-                    "device_type": "MS",
-                    "port_id": "1",
-                    "direction": "rx",
-                },
-            )
-            is not None
-        )
-        # Usage bytes on this fallback: Meraki KB * 1024 (#1032).
-        labels = {
-            "org_id": "org1",
-            "network_id": "net1",
-            "serial": "Q2XX-0001",
-            "model": "MS250-48",
-            "device_type": "MS",
-            "port_id": "1",
-        }
-        for direction, expected in (("rx", 2 * 1024), ("tx", 1 * 1024), ("total", 3 * 1024)):
-            assert (
-                REGISTRY.get_sample_value(
-                    "meraki_ms_port_usage_bytes", {**labels, "direction": direction}
-                )
-                == expected
-            )

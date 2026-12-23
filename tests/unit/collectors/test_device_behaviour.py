@@ -855,6 +855,41 @@ class TestSchedule(DeviceBehaviour):
         exporter = PublishedMetrics(REGISTRY)
         assert exporter.value("meraki_exporter_scheduler_interval_seconds", group=group) == 1234
 
+    @pytest.mark.parametrize("joins", [False, True], ids=["same-switches", "switch-joins"])
+    async def test_port_usage_is_read_for_every_switch_when_due(
+        self,
+        collector,
+        dashboard,
+        published,
+        inventory,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+        joins: bool,
+    ) -> None:
+        """docs/observability/scheduler.md: a group runs again after 0.9 of its interval.
+
+        One request answers for every switch, so a due run refreshes all of them, whether or not a
+        switch has joined since the last one.
+        """
+        settings.api.ms_port_usage_interval = 1000
+        serve(dashboard, [device()])
+        dashboard.reply(USAGE, usage((SWITCH, "N_1", 2.0)))
+        dashboard.reply("getOrganizationSwitchPortsClientsOverviewByDevice", {"items": []})
+        collector.scheduler.resolve(await inventory.get_org_shape("1"))
+        await collector.collect()
+        assert published.value("meraki_ms_poe_total_energy_joules", serial=SWITCH) == 2 * 3600
+
+        serve(dashboard, [device(), device(AP)] if joins else [device()])
+        dashboard.reply(USAGE, usage((SWITCH, "N_1", 5.0), (AP, "N_1", 3.0)))
+        await inventory.invalidate()
+        wall, steady = time.time, time.monotonic
+        monkeypatch.setattr(time, "time", lambda: wall() + 950)
+        monkeypatch.setattr(time, "monotonic", lambda: steady() + 950)
+
+        await collector.collect()
+
+        assert published.value("meraki_ms_poe_total_energy_joules", serial=SWITCH) == 5 * 3600
+
     async def test_availability_profile(
         self, collector, dashboard, published, settings: Settings
     ) -> None:
