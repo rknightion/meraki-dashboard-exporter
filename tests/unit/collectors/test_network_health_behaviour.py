@@ -434,6 +434,8 @@ class TestChannelUtilisation(NetworkHealthBehaviour):
         for operation in (UTILISATION, NETWORK_UTILISATION):
             query = dashboard.sent(operation)[0].query
             assert (query["timespan"], query["interval"]) == ("600", "600")
+            # The largest page the API allows, "3 - 1000".
+            assert query["perPage"] == "1000"
 
     async def test_every_page_is_read(self, collector, dashboard, published) -> None:
         """Rows on the second page count too."""
@@ -1210,6 +1212,58 @@ class TestScheduled(NetworkHealthBehaviour):
         asked = [item.path["networkId"] for item in dashboard.sent(CONNECTIONS)]
         assert sorted(asked) == ["N_1", "N_1", "N_2"]
         assert published.value(CONNECTION_COUNT, network_id="N_1", stat_type="assoc") == 1
+
+    @pytest.mark.parametrize(
+        ("operation", "group", "metric"),
+        [
+            (UTILISATION, "nh_channel_utilization", "meraki_ap_channel_utilization_5ghz_percent"),
+            (CONNECTIONS, "nh_connection_stats", CONNECTION_COUNT),
+            (DATA_RATES, "nh_data_rates", DOWNLOAD),
+            (DATA_RATES, "nh_data_rates", UPLOAD),
+            (FAILED, "nh_failed_connections", SSID_FAILED),
+            (DEVICE_LATENCY, "nh_latency_stats", AP_LATENCY),
+            (CLIENT_LATENCY, "nh_latency_stats", NETWORK_LATENCY),
+            (AIR_MARSHAL, "nh_air_marshal", "meraki_mr_air_marshal_ssids_count"),
+            (AIR_MARSHAL, "nh_air_marshal", "meraki_mr_air_marshal_bssids_count"),
+            (AIR_MARSHAL, "nh_air_marshal", "meraki_mr_air_marshal_contained_bssids_count"),
+            (AIR_MARSHAL, "nh_air_marshal", "meraki_mr_air_marshal_wired_detected_count"),
+            (AIR_MARSHAL, "nh_air_marshal", "meraki_mr_air_marshal_bssids_by_threat_type_count"),
+            (MESH, "nh_mesh", "meraki_mr_mesh_route_metric"),
+            (MESH, "nh_mesh", "meraki_mr_mesh_usage_percent"),
+            (MESH, "nh_mesh", "meraki_mr_mesh_throughput_bytes_per_second"),
+        ],
+    )
+    async def test_each_series_lives_as_long_as_its_group_allows(
+        self,
+        collector,
+        dashboard,
+        published,
+        scheduler,
+        expiration,
+        clock,
+        operation,
+        group,
+        metric,
+    ) -> None:
+        """A series outlasts a slow group's interval, then leaves (#617)."""
+        stats = latency(voiceTraffic=40)
+        dashboard.reply(UTILISATION, [radios(AP_1, "N_1", band("5", 1, 2, 3))])
+        dashboard.reply(DATA_RATES, [rate("05", 1, 2)])
+        dashboard.reply(FAILED, [failure_event(0, "auth")])
+        dashboard.reply(DEVICE_LATENCY, [{"serial": AP_1, "latencyStats": stats}])
+        dashboard.reply(CLIENT_LATENCY, [{"mac": "02:00:00:00:00:01", "latencyStats": stats}])
+        dashboard.reply(MESH, [mesh(AP_2, 8, 7, "9%")])
+        await collector.collect()
+        dashboard.reply(operation, SDK_ERROR)
+        lifetime = scheduler.ttl_seconds_for(EndpointGroupName(group))
+
+        clock.ahead = lifetime - 30
+        await expiration._cleanup_expired_metrics()
+        assert published.series(metric)
+
+        clock.ahead = lifetime + 30
+        await expiration._cleanup_expired_metrics()
+        assert published.series(metric) == {}
 
     async def test_a_series_that_is_no_longer_refreshed_expires(
         self, collector, dashboard, published, scheduler, expiration, clock
