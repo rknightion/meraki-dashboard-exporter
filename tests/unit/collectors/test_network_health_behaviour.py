@@ -944,15 +944,7 @@ class TestFailures(NetworkHealthBehaviour):
     @pytest.mark.parametrize("status", [402, 404])
     @pytest.mark.parametrize(
         "operation",
-        [
-            UTILISATION,
-            NETWORK_UTILISATION,
-            CONNECTIONS,
-            DATA_RATES,
-            BLUETOOTH,
-            FAILED,
-            MESH,
-        ],
+        list(METRICS),
     )
     async def test_an_unavailable_endpoint_is_not_an_error(
         self, collector, dashboard, published, operation, status
