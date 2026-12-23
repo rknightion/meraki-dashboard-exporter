@@ -48,7 +48,7 @@ solved interval among its own enabled, gated groups (`MetricCollector.collector_
   and whether it's pinned.
 - `meraki_exporter_scheduler_interval_seconds{group}` — the live solved interval for each
   endpoint group, as a Prometheus gauge.
-- `meraki_exporter_collector_cadence_seconds{collector}` — the live effective cadence per
+- `meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name}` — the live effective cadence per
   collector (the number to compare a collector's last-success age against).
 
 Every collector also has an independent per-run timeout budget
@@ -172,12 +172,12 @@ The recommended `for:` durations below are the source-of-truth durations the sta
 examples should use. They're derived directly from each collector's approximate cadence above
 (default settings, small estate) plus headroom for one missed scrape/eval cycle, so a transient
 blip in a single collection cycle doesn't page anyone. **Prefer expressing your own alert rules
-in terms of `meraki_exporter_collector_success_timestamp_seconds` and
+in terms of `io_m7kni_exporter_collector_last_success_timestamp_seconds` and
 `meraki_exporter_collector_cadence_seconds` directly** (see the staleness formula below) rather
 than a hard-coded duration, since it automatically tracks whatever the solver has settled on for
 your deployment.
 
-**Generic staleness rule:** `time() - meraki_exporter_collector_success_timestamp_seconds{collector="X"} > 3 * meraki_exporter_collector_cadence_seconds{collector="X"}` — this is the same 3× multiplier the exporter's own liveness probe uses internally.
+**Generic staleness rule:** `time() - io_m7kni_exporter_collector_last_success_timestamp_seconds{io_m7kni_exporter_collector_name="X"} > 3 * meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name="X"}` — this is the same 3× multiplier the exporter's own liveness probe uses internally.
 
 | Signal | Approx. cadence | Recommended `for:` | Why |
 | --- | --- | --- | --- |

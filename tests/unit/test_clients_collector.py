@@ -640,9 +640,9 @@ class TestClientsCollector(BaseCollectorTest):
             await self.run_collector(collector)
 
         metrics.assert_counter_value(
-            "meraki_exporter_collector_errors",
+            "io_m7kni_exporter_collector_errors",
             1,
-            collector="ClientsCollector",
+            io_m7kni_exporter_collector_name="ClientsCollector",
             error_type="api_client_error",
         )
 
@@ -684,9 +684,9 @@ class TestClientsCollector(BaseCollectorTest):
             await self.run_collector(collector)
 
         metrics.assert_counter_value(
-            "meraki_exporter_collector_errors",
+            "io_m7kni_exporter_collector_errors",
             1,
-            collector="ClientsCollector",
+            io_m7kni_exporter_collector_name="ClientsCollector",
             error_type="api_client_error",
         )
         api.wireless.getNetworkWirelessSignalQualityHistory.assert_called_once()

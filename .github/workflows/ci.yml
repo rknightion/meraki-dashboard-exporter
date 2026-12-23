@@ -85,6 +85,9 @@ jobs:
           PYTEST_ADDOPTS: --junit-xml=${{ runner.temp }}/pytest-junit.xml
         run: just check
 
+      - name: Telemetry names match the registry
+        run: just semconv-check
+
       - name: Slowest tests
         if: ${{ !cancelled() }}
         uses: rknightion/.github/.github/actions/test-timings@6b87c19a6b37d32be7853f694fba290b0bd8a58c # v1.64.0

@@ -46,7 +46,9 @@ class TestMSMetricNaming:
 
 
 class TestCollectorPerformanceMetricNames:
-    """F-108: per-collector performance metric names are enum-backed and byte-identical.
+    """F-108: per-collector performance metric names are enum-backed.
+
+    The three shared names follow ``.github/telemetry-names.md``.
 
     These 6 names were previously emitted as hardcoded string literals in
     core/collector.py and collectors/manager.py, violating the repo's
@@ -57,11 +59,11 @@ class TestCollectorPerformanceMetricNames:
     @pytest.mark.parametrize(
         "enum_member,expected_value",
         [
-            ("COLLECTOR_DURATION_SECONDS", "meraki_exporter_collector_duration_seconds"),
-            ("COLLECTOR_ERRORS_TOTAL", "meraki_exporter_collector_errors_total"),
+            ("COLLECTOR_DURATION_SECONDS", "io_m7kni_exporter_collector_duration_seconds"),
+            ("COLLECTOR_ERRORS_TOTAL", "io_m7kni_exporter_collector_errors_total"),
             (
-                "COLLECTOR_SUCCESS_TIMESTAMP_SECONDS",
-                "meraki_exporter_collector_success_timestamp_seconds",
+                "COLLECTOR_LAST_SUCCESS_TIMESTAMP_SECONDS",
+                "io_m7kni_exporter_collector_last_success_timestamp_seconds",
             ),
             ("COLLECTOR_API_CALLS_TOTAL", "meraki_exporter_collector_api_calls_total"),
             ("COLLECTOR_FAILURE_STREAK", "meraki_exporter_collector_failure_streak"),
@@ -85,9 +87,9 @@ class TestCollectorPerformanceMetricNames:
         manager_src = (root / "collectors" / "manager.py").read_text()
 
         for literal in (
-            '"meraki_exporter_collector_duration_seconds"',
-            '"meraki_exporter_collector_errors_total"',
-            '"meraki_exporter_collector_success_timestamp_seconds"',
+            '"io_m7kni_exporter_collector_duration_seconds"',
+            '"io_m7kni_exporter_collector_errors_total"',
+            '"io_m7kni_exporter_collector_last_success_timestamp_seconds"',
             '"meraki_exporter_collector_api_calls_total"',
         ):
             assert literal not in collector_src, f"hardcoded {literal} still in collector.py"

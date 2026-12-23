@@ -107,7 +107,7 @@ Each collector owns a fixed set of endpoint groups and runs its own asyncio loop
    skipped immediately after a cold start/restart so readiness isn't delayed.
 
 A collector's **cadence** (`MetricCollector.collector_cadence_seconds()`) — the number surfaced
-on `/status` and in `meraki_exporter_collector_cadence_seconds{collector}` — is the smallest
+on `/status` and in `meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name}` — is the smallest
 solved interval among its own enabled, gated groups; it falls back to
 `scheduler.resolve_interval_seconds` if the collector has no scheduler or no enabled gated
 groups. It also drives the fan-out smoothing window and the metric-TTL fallback for that
@@ -174,6 +174,6 @@ concurrency for large estates.
   `meraki_exporter_scheduler_estimated_demand_rps`, `meraki_exporter_scheduler_budget_rps`,
   `meraki_exporter_scheduler_effective_budget_rps`,
   `meraki_exporter_scheduler_budget_utilization_ratio` — live scheduler gauges.
-- `meraki_exporter_collector_cadence_seconds{collector}` — live effective cadence per collector.
+- `meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name}` — live effective cadence per collector.
 - See [Data Freshness & Alerting Guidance](../data-freshness.md) for how to turn these into
   staleness alert rules.

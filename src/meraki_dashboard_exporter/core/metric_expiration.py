@@ -384,12 +384,12 @@ class MetricExpirationManager:
         # Update metrics
         for collector_name, count in expired_by_collector.items():
             self._expired_metrics_total.labels(
-                collector=collector_name,
+                **{LabelName.COLLECTOR.value: collector_name},
             ).inc(count)
 
         # Update tracked metrics gauge
         for collector_name, count in self._metric_counts.items():
-            self._tracked_metrics.labels(collector=collector_name).set(count)
+            self._tracked_metrics.labels(**{LabelName.COLLECTOR.value: collector_name}).set(count)
 
         if expired_count > 0:
             logger.info(

@@ -225,17 +225,17 @@ The exporter is designed to work efficiently with Meraki's API:
 The exporter tracks its own performance:
 
 ```prometheus
-# Collection duration
-meraki_exporter_collector_duration_seconds{collector="OrganizationCollector"} 2.5
+# Collection duration (a histogram); error_type is empty for a successful run
+io_m7kni_exporter_collector_duration_seconds_sum{error_type="",io_m7kni_exporter_collector_name="OrganizationCollector"} 2.5
 
 # API calls made
-meraki_exporter_collector_api_calls_total{collector="DeviceCollector"} 145
+meraki_exporter_collector_api_calls_total{io_m7kni_exporter_collector_name="DeviceCollector"} 145
 
-# Collection errors
-meraki_exporter_collector_errors_total{collector="MTSensorCollector"} 0
+# Errors a collector met, by type; absent until the first one
+io_m7kni_exporter_collector_errors_total{error_type="timeout",io_m7kni_exporter_collector_name="MTSensorCollector"} 1
 
-# Timestamp of last successful collection
-meraki_exporter_collector_success_timestamp_seconds{collector="AlertsCollector"} 1705320000
+# Timestamp of last successful collection; absent until the first one
+io_m7kni_exporter_collector_last_success_timestamp_seconds{io_m7kni_exporter_collector_name="AlertsCollector"} 1705320000
 ```
 
 ## Best Practices

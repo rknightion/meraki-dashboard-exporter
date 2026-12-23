@@ -197,7 +197,7 @@ docker compose up -d
 ## Troubleshooting
 - Check container logs with `docker compose logs meraki_dashboard_exporter`.
 - Verify the API key and network connectivity.
-- Metrics `meraki_exporter_collector_errors_total` help identify failing collectors.
+- Metrics `io_m7kni_exporter_collector_errors_total` help identify failing collectors.
 - Open `/status` for an at-a-glance view of collector health, last collection
   durations, and the effective `NetworkFilter` state (parsed rules plus
   per-org total/resolved network counts, read from the same
@@ -218,7 +218,7 @@ top-level failure signals
 green for cycles that are nonetheless degraded.
 
 Every one of those tolerated sub-phase failures increments the same counter used for full
-collector failures — **`meraki_exporter_collector_errors_total`** (labels: `collector`,
+collector failures — **`io_m7kni_exporter_collector_errors_total`** (labels: `io_m7kni_exporter_collector_name`,
 `error_type`) — so it is the only signal that surfaces this class of degradation. Alert on its
 rate rather than waiting for a full-cycle failure:
 
@@ -231,8 +231,8 @@ classified; alert on it separately because a rise means the classifier needs ext
 ```promql
 # Any tolerated sub-phase failure in the last 15 minutes, broken out by
 # collector/error_type so you can see which sub-system is degraded.
-sum by (collector, error_type) (
-  rate(meraki_exporter_collector_errors_total[15m])
+sum by (io_m7kni_exporter_collector_name, error_type) (
+  rate(io_m7kni_exporter_collector_errors_total[15m])
 ) > 0
 ```
 
@@ -241,7 +241,7 @@ sum by (collector, error_type) (
 # for the last hour. Good candidate for a paging alert (vs. the query above,
 # which is better suited to a dashboard panel or a low-severity notification).
 min_over_time(
-  (sum by (collector) (rate(meraki_exporter_collector_errors_total[15m])) > 0)[1h:]
+  (sum by (io_m7kni_exporter_collector_name) (rate(io_m7kni_exporter_collector_errors_total[15m])) > 0)[1h:]
 ) == 1
 ```
 
@@ -260,7 +260,7 @@ alert against the top-level health signals before treating it as critical:
   *every* sub-collection failed for that org this cycle (see `OrganizationCollector`/`OrgHealthTracker`
   in `core/org_health.py`).
 
-If `meraki_exporter_collector_errors_total` is climbing but `/ready` is `200` and
+If `io_m7kni_exporter_collector_errors_total` is climbing but `/ready` is `200` and
 `meraki_exporter_org_collection_status` is `1`, the cycle is completing with **partial** data loss
 for the affected sub-phase (e.g. one MR/MS/MX sub-collection, one config sub-collection, or one
 org's sensor gateway connections) - worth investigating, but not an outage. If `/health` becomes

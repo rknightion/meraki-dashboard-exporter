@@ -25,7 +25,7 @@ PROXY_DOCKERFILE: Final = Path("tests/harness/Dockerfile")
 COMPOSE_TEARDOWN_TIMEOUT_SECONDS: Final = 30
 DURATION_OBSERVATION_TIMEOUT_SECONDS: Final = 90
 DURATION_OBSERVATION_CONTROL_TOKEN: Final = "harness-control-token-not-a-secret"
-_DURATION_METRIC: Final = "meraki_exporter_collector_duration_seconds"
+_DURATION_METRIC: Final = "io_m7kni_exporter_collector_duration_seconds"
 SHUTDOWN_BARRIER_TIMEOUT_SECONDS: Final = 40
 SHUTDOWN_RUNNING_PROOF_SECONDS: Final = 0.5
 SHUTDOWN_EXIT_TIMEOUT_SECONDS: Final = 30
@@ -953,7 +953,9 @@ def _histogram_values(metrics_raw: str) -> dict[str, float]:
     for suffix in ("sum", "count"):
         pattern = re.compile(
             rf"^{re.escape(_DURATION_METRIC)}_{suffix}"
-            r'\{[^\n}]*collector="DeviceCollector"[^\n}]*\}\s+([^\s]+)$',
+            r'\{(?=[^\n}]*io_m7kni_exporter_collector_name="DeviceCollector")'
+            # Successful runs only: a failed run carries its error type.
+            r'(?=[^\n}]*error_type="")[^\n}]*\}\s+([^\s]+)$',
             re.MULTILINE,
         )
         match = pattern.search(metrics_raw)

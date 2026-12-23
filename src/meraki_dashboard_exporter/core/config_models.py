@@ -634,8 +634,8 @@ class OTelMetricsSettings(BaseModel):
         description=(
             "Which telemetry plane to push, keyed on the metric-name prefix "
             'split: "product" = meraki_* excluding meraki_exporter_*; "self" = '
-            "everything else (meraki_exporter_* plus the process/python runtime "
-            'families); "all" = both.'
+            "everything else (io_m7kni_exporter_*, otel_sdk_exporter_*, "
+            'meraki_exporter_* and the process/python runtime families); "all" = both.'
         ),
     )
     temporality: Literal["cumulative"] = Field(

@@ -9,7 +9,7 @@
       "description": "Update tool version assignments in the justfile",
       "managerFilePatterns": ["/^justfile$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)\\s*\\n[a-z_]+_version := \"(?<currentValue>[^\"]+)\""
+        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)\\s*\\n[a-z_]+_version := \"(?<currentValue>[^\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\""
       ]
     },
     {
@@ -19,6 +19,13 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>[^\\s]+) currentValue=(?<currentValue>[^\\s]+)\\s*\\n[a-z_]+_rev := \"(?<currentDigest>[a-f0-9]{40})\""
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "Track the shared exporter registry in rknightion/.github.",
+      "managerFilePatterns": ["/^telemetry/registry/manifest\\.yaml$/"],
+      "matchStrings": ["https://github\\.com/(?<depName>rknightion/\\.github)\\.git@(?<currentValue>v[^\\[]+)\\["],
+      "datasourceTemplate": "github-tags"
     }
   ],
   "packageRules": [
