@@ -68,7 +68,6 @@ class WebhookLogsCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationWebhooksLogs")
     async def _fetch_webhook_logs(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the organization's webhook delivery logs for the last hour."""
-        self._track_api_call("getOrganizationWebhooksLogs")
         response = await facade_for(self).call(
             "getOrganizationWebhooksLogs",
             self.api.organizations.getOrganizationWebhooksLogs,

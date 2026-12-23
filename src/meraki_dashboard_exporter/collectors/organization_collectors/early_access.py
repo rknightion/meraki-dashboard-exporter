@@ -73,7 +73,6 @@ class EarlyAccessCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationEarlyAccessFeaturesOptIns")
     async def _fetch_opt_ins(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the organization's Early Access feature opt-ins."""
-        self._track_api_call("getOrganizationEarlyAccessFeaturesOptIns")
         response = await facade_for(self).call(
             "getOrganizationEarlyAccessFeaturesOptIns",
             self.api.organizations.getOrganizationEarlyAccessFeaturesOptIns,

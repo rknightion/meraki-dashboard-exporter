@@ -193,7 +193,6 @@ class MXFirewallCollector(SubCollectorMixin):
             return self._deployment_modes.get(network_id)
         self._last_appliance_settings_collection[network_id] = time.time()
 
-        self._track_api_call("getNetworkApplianceSettings")
         try:
             response = await facade_for(self).call(
                 "getNetworkApplianceSettings",
@@ -439,7 +438,6 @@ class MXFirewallCollector(SubCollectorMixin):
                 )
 
             # L7 rules (same error-shape normalization as L3)
-            self._track_api_call("getNetworkApplianceFirewallL7FirewallRules")
             l7_response = await facade_for(self).call(
                 "getNetworkApplianceFirewallL7FirewallRules",
                 self.api.appliance.getNetworkApplianceFirewallL7FirewallRules,
@@ -573,7 +571,6 @@ class MXFirewallCollector(SubCollectorMixin):
 
         # IDS/IPS (intrusion) -- 400/404 without an Advanced Security license.
         try:
-            self._track_api_call("getNetworkApplianceSecurityIntrusion")
             intrusion_response = await facade_for(self).call(
                 "getNetworkApplianceSecurityIntrusion",
                 self.api.appliance.getNetworkApplianceSecurityIntrusion,
@@ -621,7 +618,6 @@ class MXFirewallCollector(SubCollectorMixin):
     ) -> None:
         """Collect Advanced Malware Protection settings; 400/404 without an Advanced Security license."""
         try:
-            self._track_api_call("getNetworkApplianceSecurityMalware")
             malware_response = await facade_for(self).call(
                 "getNetworkApplianceSecurityMalware",
                 self.api.appliance.getNetworkApplianceSecurityMalware,
@@ -714,7 +710,6 @@ class MXFirewallCollector(SubCollectorMixin):
             ttl_seconds=ttl_seconds,
         )
 
-        self._track_api_call("getNetworkApplianceFirewallOneToOneNatRules")
         one_to_one_response = await facade_for(self).call(
             "getNetworkApplianceFirewallOneToOneNatRules",
             self.api.appliance.getNetworkApplianceFirewallOneToOneNatRules,
@@ -733,7 +728,6 @@ class MXFirewallCollector(SubCollectorMixin):
             ttl_seconds=ttl_seconds,
         )
 
-        self._track_api_call("getNetworkApplianceFirewallOneToManyNatRules")
         one_to_many_response = await facade_for(self).call(
             "getNetworkApplianceFirewallOneToManyNatRules",
             self.api.appliance.getNetworkApplianceFirewallOneToManyNatRules,
@@ -833,7 +827,6 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
-        self._track_api_call("getNetworkApplianceStaticRoutes")
         try:
             routes_response = await facade_for(self).call(
                 "getNetworkApplianceStaticRoutes",
