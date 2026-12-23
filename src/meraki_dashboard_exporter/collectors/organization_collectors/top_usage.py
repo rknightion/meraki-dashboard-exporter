@@ -98,20 +98,21 @@ class TopUsageCollector(BaseOrganizationCollector):
         )
 
     @staticmethod
-    def _usage_total_bytes(entry: dict[str, Any]) -> float:
+    def _usage_total_bytes(entry: dict[str, Any]) -> float | None:
         """Extract an entry's total usage (megabytes) and convert to bytes.
 
-        Handled leniently so an unexpected shape yields 0 rather than raising.
+        Handled leniently so an unexpected shape yields None, no reading, rather
+        than raising.
         """
         usage = entry.get("usage")
-        total: Any = 0
+        total: Any = None
         if isinstance(usage, dict):
-            total = usage.get("total", 0)
+            total = usage.get("total")
         elif isinstance(usage, (int, float)) and not isinstance(usage, bool):
             # Some summary endpoints report usage as a bare number.
             total = usage
         if not isinstance(total, (int, float)) or isinstance(total, bool):
-            return 0.0
+            return None
         return float(total) * _USAGE_MB_TO_BYTES
 
     @with_error_handling(
@@ -208,9 +209,9 @@ class TopUsageCollector(BaseOrganizationCollector):
         """Publish one leaderboard from its (label value, row) pairs."""
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_TOP_USAGE)
         board = [
-            (create_org_labels({"id": org_id}, **{label: str(value)}), self._usage_total_bytes(row))
+            (create_org_labels({"id": org_id}, **{label: str(value)}), usage)
             for value, row in rows
-            if value
+            if value and (usage := self._usage_total_bytes(row)) is not None
         ]
         self.parent._retire_absent_series(
             org_id, getattr(self.parent, metric_name), [labels for labels, _ in board]

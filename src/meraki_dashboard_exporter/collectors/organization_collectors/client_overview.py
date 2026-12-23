@@ -37,7 +37,7 @@ class ClientOverviewCollector(BaseOrganizationCollector):
         """Initialize the collector with caching for last non-zero values."""
         super().__init__(parent)
         # Cache for last non-zero values per org
-        self._last_non_zero_values: dict[str, dict[str, float]] = {}
+        self._last_non_zero_values: dict[str, dict[str, float | None]] = {}
         # When each org's cache was last refreshed with a genuine non-zero response
         self._last_non_zero_timestamp: dict[str, float] = {}
         # How many consecutive all-zero responses have replayed the cache for this org
@@ -113,18 +113,21 @@ class ClientOverviewCollector(BaseOrganizationCollector):
 
             if client_overview:
                 # Extract client count
-                counts = client_overview.get("counts", {})
-                total_clients = counts.get("total", 0)
+                counts = client_overview.get("counts") or {}
+                total_clients = counts.get("total")
 
                 # Extract usage data. The API reports megabytes (confirmed against
                 # the dashboard on 2026-11-11, #1031); convert to bytes so the
                 # meraki_org_usage_*_bytes gauges carry base-unit values.
-                usage = client_overview.get("usage", {})
-                overall_usage = usage.get("overall", {})
-
-                total_bytes = overall_usage.get("total", 0) * MERAKI_MB_BYTES
-                downstream_bytes = overall_usage.get("downstream", 0) * MERAKI_MB_BYTES
-                upstream_bytes = overall_usage.get("upstream", 0) * MERAKI_MB_BYTES
+                usage = client_overview.get("usage") or {}
+                overall_usage = usage.get("overall") or {}
+                total_bytes, downstream_bytes, upstream_bytes = (
+                    # A figure that Meraki leaves out stays unpublished.
+                    None
+                    if overall_usage.get(field) is None
+                    else overall_usage[field] * MERAKI_MB_BYTES
+                    for field in ("total", "downstream", "upstream")
+                )
 
                 # Check if all values are zero (likely an API issue)
                 if (
@@ -150,10 +153,10 @@ class ClientOverviewCollector(BaseOrganizationCollector):
                             max_replays=self._MAX_CONSECUTIVE_ZERO_REPLAYS,
                         )
 
-                        total_clients = cached.get("total_clients", 0)
-                        total_bytes = cached.get("total_bytes", 0)
-                        downstream_bytes = cached.get("downstream_bytes", 0)
-                        upstream_bytes = cached.get("upstream_bytes", 0)
+                        total_clients = cached["total_clients"]
+                        total_bytes = cached["total_bytes"]
+                        downstream_bytes = cached["downstream_bytes"]
+                        upstream_bytes = cached["upstream_bytes"]
                         self._consecutive_zero_replays[org_id] = replay_count + 1
 
                         logger.info(

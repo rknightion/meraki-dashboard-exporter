@@ -1186,7 +1186,9 @@ class OrganizationCollector(MetricCollector):
             )
             for model_data in counts or []:
                 model = model_data.get("model", "Unknown")
-                count = model_data.get("total", 0)
+                count = model_data.get("total")
+                if count is None:
+                    continue
                 labels = create_org_labels(
                     org_data,
                     model=model,
@@ -1368,23 +1370,18 @@ class OrganizationCollector(MetricCollector):
         # Extract meta counts
         if isinstance(response, dict) and "meta" in response and "counts" in response["meta"]:
             counts = response["meta"]["counts"].get("items", {})
-            total = counts.get("total", 0)
-            remaining = counts.get("remaining", 0)
+            total = counts.get("total")
+            remaining = counts.get("remaining")
 
             # Set metrics
             # Create org labels using helper
             org_data = {"id": org_id, "name": org_name}
             org_labels = create_org_labels(org_data)
 
-            if self._packetcaptures_total:
+            if total is not None:
                 self._packetcaptures_total.labels(**org_labels).set(total)
-            else:
-                logger.error("_packetcaptures_total metric not initialized")
-
-            if self._packetcaptures_remaining:
+            if remaining is not None:
                 self._packetcaptures_remaining.labels(**org_labels).set(remaining)
-            else:
-                logger.error("_packetcaptures_remaining metric not initialized")
 
             logger.debug(
                 "Collected packet capture metrics",
@@ -1520,55 +1517,19 @@ class OrganizationCollector(MetricCollector):
 
             # API values are in Meraki MB; convert to bytes (x MERAKI_MB_BYTES) so the gauges
             # (renamed meraki_org_application_usage_*_bytes, issue #531) carry
-            # base-unit values.
-            total_mb = category_data.get("total", 0) * MERAKI_MB_BYTES
-            downstream_mb = category_data.get("downstream", 0) * MERAKI_MB_BYTES
-            upstream_mb = category_data.get("upstream", 0) * MERAKI_MB_BYTES
-            percentage = category_data.get("percentage", 0)
-
-            # Set metrics
-            # Create org labels using helper
-            org_data = {"id": org_id, "name": org_name}
+            # base-unit values. A figure that Meraki leaves out stays unpublished.
             labels = create_org_labels(
-                org_data,
-                category=sanitized_category,
+                {"id": org_id, "name": org_name}, category=sanitized_category
             )
-
-            if self._application_usage_total_mb:
-                self._set_metric(
-                    self._application_usage_total_mb,
-                    labels,
-                    total_mb,
-                    OrgMetricName.ORG_APPLICATION_USAGE_TOTAL_BYTES.value,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            if self._application_usage_downstream_mb:
-                self._set_metric(
-                    self._application_usage_downstream_mb,
-                    labels,
-                    downstream_mb,
-                    OrgMetricName.ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES.value,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            if self._application_usage_upstream_mb:
-                self._set_metric(
-                    self._application_usage_upstream_mb,
-                    labels,
-                    upstream_mb,
-                    OrgMetricName.ORG_APPLICATION_USAGE_UPSTREAM_BYTES.value,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            if self._application_usage_percentage:
-                self._set_metric(
-                    self._application_usage_percentage,
-                    labels,
-                    percentage,
-                    OrgMetricName.ORG_APPLICATION_USAGE_PERCENT.value,
-                    ttl_seconds=ttl_seconds,
-                )
+            for gauge, field, factor in (
+                (self._application_usage_total_mb, "total", MERAKI_MB_BYTES),
+                (self._application_usage_downstream_mb, "downstream", MERAKI_MB_BYTES),
+                (self._application_usage_upstream_mb, "upstream", MERAKI_MB_BYTES),
+                (self._application_usage_percentage, "percentage", 1),
+            ):
+                figure = category_data.get(field)
+                if figure is not None:
+                    self._set_metric(gauge, labels, figure * factor, ttl_seconds=ttl_seconds)
 
         logger.debug(
             "Collected application usage metrics",
@@ -1734,25 +1695,22 @@ class OrganizationCollector(MetricCollector):
 
         counts = overview.get("counts", {}) if isinstance(overview, dict) else {}
         labels = create_org_labels({"id": org_id, "name": org_name})
-        self._set_metric(
-            self._org_adaptive_policy_groups,
+        self._set_metric_value(
+            "_org_adaptive_policy_groups",
             labels,
-            counts.get("groups") or 0,
-            OrgMetricName.ORG_ADAPTIVE_POLICY_GROUPS.value,
+            counts.get("groups"),
             ttl_seconds=ttl,
         )
-        self._set_metric(
-            self._org_adaptive_policy_acls,
+        self._set_metric_value(
+            "_org_adaptive_policy_acls",
             labels,
-            counts.get("customAcls") or 0,
-            OrgMetricName.ORG_ADAPTIVE_POLICY_ACLS.value,
+            counts.get("customAcls"),
             ttl_seconds=ttl,
         )
-        self._set_metric(
-            self._org_adaptive_policy_policies,
+        self._set_metric_value(
+            "_org_adaptive_policy_policies",
             labels,
-            counts.get("policies") or 0,
-            OrgMetricName.ORG_ADAPTIVE_POLICY_POLICIES.value,
+            counts.get("policies"),
             ttl_seconds=ttl,
         )
         logger.debug(
