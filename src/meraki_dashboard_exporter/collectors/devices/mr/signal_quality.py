@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from ....core.api_facade import facade_for
 from ....core.async_utils import ManagedTaskGroup
 from ....core.constants import MRMetricName
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.fanout_cursor import (
     FanoutCursor,
     _positive_number,
@@ -296,20 +296,15 @@ class MRSignalQualityCollector(MRSubCollector):
         # so a failed AP is retried on a later attempt (#996).
         self._cursor.record_attempt(serial, _monotonic())
         with LogContext(org_id=org_id, network_id=network_id):
-            raw_history = await facade_for(self).call(
-                "getNetworkWirelessSignalQualityHistory",
+            history = await facade_for(self).call(
                 self.api.wireless.getNetworkWirelessSignalQualityHistory,
                 network_id,
                 deviceSerial=serial,
                 timespan=7200,
                 resolution=3600,
                 autoResolution=False,
+                expect=list,
             )
-        history = validate_response_format(
-            raw_history,
-            expected_type=list,
-            operation="getNetworkWirelessSignalQualityHistory",
-        )
         self._cursor.record_success(serial, _monotonic())
 
         rows = [_SignalQualityRow.model_validate(r) for r in history]

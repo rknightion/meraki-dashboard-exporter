@@ -11,14 +11,14 @@ Pattern established in Phase 3.1 following Phase 3.2 metric expiration integrati
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
 from ....core.domain_models import WirelessDeviceCpuLoadHistory
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.label_helpers import create_device_labels, create_network_labels
 from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
@@ -433,19 +433,13 @@ class MRPerformanceCollector(MRSubCollector):
 
         try:
             with LogContext(org_id=org_id):
-                ethernet_statuses = await facade_for(self).call(
-                    "getOrganizationWirelessDevicesEthernetStatuses",
+                ethernet_data = await facade_for(self).call(
                     self.api.wireless.getOrganizationWirelessDevicesEthernetStatuses,
                     org_id,
                     total_pages="all",
                     perPage=1000,
+                    expect=list,
                 )
-
-            ethernet_data = validate_response_format(
-                ethernet_statuses,
-                expected_type=list,
-                operation="getOrganizationWirelessDevicesEthernetStatuses",
-            )
 
             # Fetch succeeded — record the run so the gate can stretch (#617).
             self.parent._mark_group_ran(EndpointGroupName.MR_ETHERNET_STATUS)
@@ -616,20 +610,15 @@ class MRPerformanceCollector(MRSubCollector):
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.MR_POWER_MODE)
 
         with LogContext(org_id=org_id):
-            raw_history = await facade_for(self).call(
-                "getOrganizationWirelessDevicesPowerModeHistory",
+            history = await facade_for(self).call(
                 self.api.wireless.getOrganizationWirelessDevicesPowerModeHistory,
                 org_id,
                 total_pages="all",
                 # Endpoint max is 20 (default 10); matches the group cost_fn (#978).
                 perPage=20,
                 timespan=86400,
+                expect=list,
             )
-        history = validate_response_format(
-            raw_history,
-            expected_type=list,
-            operation="getOrganizationWirelessDevicesPowerModeHistory",
-        )
 
         # Fetch succeeded — record the run so the gate can stretch (#617).
         self.parent._mark_group_ran(EndpointGroupName.MR_POWER_MODE)
@@ -953,18 +942,13 @@ class MRPerformanceCollector(MRSubCollector):
 
         """
         with LogContext(org_id=org_id):
-            packet_loss = await facade_for(self).call(
-                "getOrganizationWirelessDevicesPacketLossByDevice",
+            result: list[dict[str, Any]] = await facade_for(self).call(
                 self.api.wireless.getOrganizationWirelessDevicesPacketLossByDevice,
                 org_id,
                 total_pages="all",
                 timespan=300,  # 5 minutes
+                expect=list,
             )
-        result: list[dict[str, Any]] = validate_response_format(
-            packet_loss,
-            expected_type=list,
-            operation="getOrganizationWirelessDevicesPacketLossByDevice",
-        )
         return result
 
     @log_api_call("getOrganizationWirelessDevicesPacketLossByNetwork")
@@ -984,19 +968,13 @@ class MRPerformanceCollector(MRSubCollector):
         """
         try:
             with LogContext(org_id=org_id):
-                packet_loss = await facade_for(self).call(
-                    "getOrganizationWirelessDevicesPacketLossByNetwork",
+                return await facade_for(self).call(
                     self.api.wireless.getOrganizationWirelessDevicesPacketLossByNetwork,
                     org_id,
                     total_pages="all",
                     timespan=300,  # 5 minutes
+                    expect=list,
                 )
-                packet_loss = validate_response_format(
-                    packet_loss,
-                    expected_type=list,
-                    operation="getOrganizationWirelessDevicesPacketLossByNetwork",
-                )
-                return packet_loss
         except Exception as exc:
             self.parent._track_logged_failure(exc)
             logger.exception(
@@ -1119,22 +1097,14 @@ class MRPerformanceCollector(MRSubCollector):
         # catches per-batch so it can distinguish a successful batch from a
         # failed one and only mark the group ran on >=1 success (#629).
         with LogContext(org_id=org_id):
-            cpu_data_raw = await facade_for(self).call(
-                "getOrganizationWirelessDevicesSystemCpuLoadHistory",
+            cpu_data: list[dict[str, Any]] = await facade_for(self).call(
                 self.api.wireless.getOrganizationWirelessDevicesSystemCpuLoadHistory,
                 org_id,
                 serials=serials,
                 timespan=300,  # 5 minutes
                 total_pages="all",
                 perPage=20,  # SDK max; batches are batch_size serials (default 20)
-            )
-            cpu_data = cast(
-                list[dict[str, Any]],
-                validate_response_format(
-                    cpu_data_raw,
-                    expected_type=list,
-                    operation="getOrganizationWirelessDevicesSystemCpuLoadHistory",
-                ),
+                expect=list,
             )
 
         # Process CPU data for each device

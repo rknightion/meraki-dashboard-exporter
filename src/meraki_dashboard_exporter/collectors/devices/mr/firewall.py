@@ -327,8 +327,8 @@ class MRFirewallCollector(MRSubCollector):
         """Fetch validated, enabled, numbered SSIDs for one network."""
         with LogContext(org_id=org_id, network_id=network_id):
             try:
-                raw = await facade_for(self).call(
-                    "getNetworkWirelessSsids", self.api.wireless.getNetworkWirelessSsids, network_id
+                data = await facade_for(self).call(
+                    self.api.wireless.getNetworkWirelessSsids, network_id, expect=list
                 )
             except Exception as exc:
                 # Discovery is optional on these networks. Consume the structured
@@ -338,9 +338,6 @@ class MRFirewallCollector(MRSubCollector):
                     raise
                 logger.debug("SSID discovery not available", status=status)
                 return []
-        data = validate_response_format(
-            raw, expected_type=list, operation="getNetworkWirelessSsids"
-        )
         parsed = [WirelessSsid.model_validate(row) for row in data if row.get("enabled")]
         return [ssid for ssid in parsed if ssid.number is not None]
 

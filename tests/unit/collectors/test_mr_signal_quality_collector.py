@@ -107,7 +107,9 @@ async def test_spent_budget_ends_cleanly_and_records_no_scheduler_failure() -> N
         time.sleep(0.2)
         return [{"endTs": "z", "snr": 20, "rssi": -60}]
 
-    api.wireless.getNetworkWirelessSignalQualityHistory = MagicMock(side_effect=_slow)
+    api.wireless.getNetworkWirelessSignalQualityHistory = MagicMock(
+        __name__="getNetworkWirelessSignalQualityHistory", side_effect=_slow
+    )
 
     parent = MagicMock()
     parent.api = api
