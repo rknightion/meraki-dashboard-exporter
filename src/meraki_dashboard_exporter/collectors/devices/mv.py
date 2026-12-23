@@ -540,9 +540,9 @@ class MVCollector(BaseDeviceCollector):
 
         ttl_seconds = self._analytics_ttl_seconds()
         for record in records:
-            if record.zoneId is None:
+            # A record without a count is no reading, not an empty zone.
+            if record.zoneId is None or record.averageCount is None:
                 continue
-            person_count = record.averageCount if record.averageCount is not None else 0.0
             labels = create_device_labels(
                 device,
                 org_id=org_id,
@@ -552,7 +552,7 @@ class MVCollector(BaseDeviceCollector):
             self.parent._set_metric(
                 self._mv_people_count,
                 labels,
-                person_count,
+                record.averageCount,
                 MVMetricName.MV_PEOPLE_COUNT.value,
                 ttl_seconds=ttl_seconds,
             )
@@ -605,27 +605,16 @@ class MVCollector(BaseDeviceCollector):
         device_labels = create_device_labels(device, org_id=org_id, org_name=org_name)
         ttl_seconds = self._analytics_ttl_seconds()
 
-        self.parent._set_metric(
-            self._mv_motion_based_retention_enabled,
-            device_labels,
-            1.0 if qr_model.motionBasedRetentionEnabled else 0.0,
-            MVMetricName.MV_MOTION_BASED_RETENTION_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
-        self.parent._set_metric(
-            self._mv_audio_recording_enabled,
-            device_labels,
-            1.0 if qr_model.audioRecordingEnabled else 0.0,
-            MVMetricName.MV_AUDIO_RECORDING_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
-        self.parent._set_metric(
-            self._mv_restricted_bandwidth_mode_enabled,
-            device_labels,
-            1.0 if qr_model.restrictedBandwidthModeEnabled else 0.0,
-            MVMetricName.MV_RESTRICTED_BANDWIDTH_MODE_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
+        for flag, gauge in (
+            (qr_model.motionBasedRetentionEnabled, self._mv_motion_based_retention_enabled),
+            (qr_model.audioRecordingEnabled, self._mv_audio_recording_enabled),
+            (qr_model.restrictedBandwidthModeEnabled, self._mv_restricted_bandwidth_mode_enabled),
+        ):
+            # A flag that the camera does not report has no series: absent is not off.
+            if flag is not None:
+                self.parent._set_metric(
+                    gauge, device_labels, 1.0 if flag else 0.0, ttl_seconds=ttl_seconds
+                )
 
         # quality/resolution/profileId are all documented as nullable in the
         # OpenAPI spec (e.g. profileId is null when the camera isn't assigned
@@ -697,13 +686,14 @@ class MVCollector(BaseDeviceCollector):
         device_labels = create_device_labels(device, org_id=org_id, org_name=org_name)
         ttl_seconds = self._sense_ttl_seconds()
 
-        self.parent._set_metric(
-            self._mv_sense_enabled,
-            device_labels,
-            1.0 if sense_model.senseEnabled else 0.0,
-            MVMetricName.MV_SENSE_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
+        if sense_model.senseEnabled is not None:
+            self.parent._set_metric(
+                self._mv_sense_enabled,
+                device_labels,
+                1.0 if sense_model.senseEnabled else 0.0,
+                MVMetricName.MV_SENSE_ENABLED.value,
+                ttl_seconds=ttl_seconds,
+            )
         self.parent._set_metric(
             self._mv_sense_mqtt_broker_configured,
             device_labels,
