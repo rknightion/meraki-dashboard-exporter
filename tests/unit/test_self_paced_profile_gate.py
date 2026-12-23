@@ -189,6 +189,16 @@ class TestClientsSelfPacedProfileGate(BaseCollectorTest):
         settings.clients.signal_quality_enabled = True
         return settings
 
+    @pytest.fixture
+    def mock_api(self, mock_api_builder) -> MagicMock:
+        """Give the client fan-outs named synchronous SDK methods."""
+        return (
+            mock_api_builder
+            .with_custom_response("getNetworkClientsApplicationUsage", [])
+            .with_custom_response("getNetworkWirelessSignalQualityHistory", [])
+            .build()
+        )
+
     @staticmethod
     def _wireless_client() -> NetworkClient:
         now = datetime.now(UTC)
@@ -213,8 +223,6 @@ class TestClientsSelfPacedProfileGate(BaseCollectorTest):
     ) -> None:
         """Under standard profile, priority-4 client self-paced fan-outs make zero API calls."""
         _attach_scheduler(collector, profile, rate_limiter, shape=_client_shape())
-        mock_api.networks.getNetworkClientsApplicationUsage.return_value = []
-        mock_api.wireless.getNetworkWirelessSignalQualityHistory.return_value = []
         clients = [self._wireless_client()]
 
         await collector._collect_application_usage("org_1", "Org", "N_1", "Net", clients)
@@ -233,8 +241,6 @@ class TestClientsSelfPacedProfileGate(BaseCollectorTest):
         """Over-budget shedding stops only the shed client fan-out."""
         scheduler = _attach_scheduler(collector, "full", rate_limiter, shape=_client_shape())
         scheduler._shed_groups = {EndpointGroupName.CLIENTS_APP_USAGE}
-        mock_api.networks.getNetworkClientsApplicationUsage.return_value = []
-        mock_api.wireless.getNetworkWirelessSignalQualityHistory.return_value = []
         clients = [self._wireless_client()]
 
         await collector._collect_application_usage("org_1", "Org", "N_1", "Net", clients)

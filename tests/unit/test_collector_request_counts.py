@@ -274,6 +274,7 @@ class TestRequestCounts(CollectorBehaviourTest):
         """Turn on the collectors and fetches that are off by default."""
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__ENABLED", "true")
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED", "true")
+        monkeypatch.setenv("MERAKI_EXPORTER_API__CLIENT_SIGNAL_QUALITY_MAX_CLIENTS", "2")
         monkeypatch.setenv("MERAKI_EXPORTER_COLLECTORS__COLLECT_INSIGHT", "true")
 
     @pytest.fixture
@@ -302,6 +303,12 @@ class TestRequestCounts(CollectorBehaviourTest):
 
         sent = Counter(request.operation for request in dashboard.requests)
         assert expected <= set(sent)
+        if isinstance(collector, ClientsCollector):
+            # Both runs refresh the list. The paced children run once, with two
+            # signal requests for the three wireless clients in the fixture.
+            assert sent["getNetworkClients"] == 2
+            assert sent["getNetworkClientsApplicationUsage"] == 1
+            assert sent["getNetworkWirelessSignalQualityHistory"] == 2
         name = type(collector).__name__
         requests = {(name, item): count for item, count in sent.items()}
         calls = counted(published)
