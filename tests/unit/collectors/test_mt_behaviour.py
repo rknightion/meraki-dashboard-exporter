@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from prometheus_client import REGISTRY
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.collectors.mt_alerts import MTSensorAlertsCollector
@@ -136,6 +137,12 @@ def errors(published: PublishedMetrics) -> float:
     return sum(published.series(ERRORS).values())
 
 
+def attempted_operations() -> set[str]:
+    """Return the operations the exporter counted an attempt for."""
+    attempts = PublishedMetrics(REGISTRY).series("meraki_exporter_api_request_attempts_total")
+    return {dict(key)["operation"] for key in attempts}
+
+
 def labels(published: PublishedMetrics, metric: str) -> list[dict[str, str]]:
     """Return the label sets of a metric."""
     return [dict(key) for key in published.series(metric)]
@@ -152,9 +159,10 @@ def serve_estate(dashboard: FakeDashboard) -> None:
     dashboard.reply(
         "getOrganizationDevices",
         [
-            device(SENSOR, "N_1"),
-            device(OTHER, "N_2", "MT40"),
+            # The sensors come last: rows that are skipped must not end the loop.
             device(GATEWAY, "N_3", "MS120-8", "switch"),
+            device(OTHER, "N_2", "MT40"),
+            device(SENSOR, "N_1"),
         ],
     )
     dashboard.reply(READINGS, [])
@@ -264,6 +272,27 @@ class TestReadings(SensorBehaviour):
 
         assert published.value(TEMPERATURE, serial=SENSOR, network_id="N_1", model="MT10") == 20
         assert published.value(TEMPERATURE, serial=OTHER, network_id="N_2", model="MT40") == 30
+
+    async def test_a_row_without_a_network_uses_the_inventory_one(
+        self, collector, dashboard, published
+    ) -> None:
+        """network is not a required field of the row."""
+        row = sensor(temperature(20.0))
+        del row["network"]
+        dashboard.reply(READINGS, [row])
+
+        await collector.collect()
+
+        assert published.value(TEMPERATURE, serial=SENSOR, network_id="N_1") == 20
+
+    async def test_the_organization_list_comes_from_the_shared_cache(
+        self, collector, dashboard
+    ) -> None:
+        """Two runs ask for the organisations once."""
+        await collector.collect()
+        await collector.collect()
+
+        assert len(dashboard.sent("getOrganizations")) == 1
 
     async def test_a_button_press(self, collector, dashboard, published) -> None:
         """The press is published as the time it happened, by press type."""
@@ -471,7 +500,7 @@ class TestMalformedRows(SensorBehaviour):
         with contextlib.suppress(ValueError):
             await collector.collect()
 
-        assert published.value(HUMIDITY, serial=SENSOR) == 40
+        assert published.value(HUMIDITY, org_id="1", serial=SENSOR) == 40
         assert published.value(PRESSED_AT, serial=SENSOR, press_type="short") == EPOCH
         assert "humidity" in {item["metric"] for item in labels(published, READ_AT)}
 
@@ -543,6 +572,7 @@ class TestMalformedRows(SensorBehaviour):
 
         assert rate_limiter.acquire.await_count == len(dashboard.requests)
         assert set(dashboard.sent(READINGS)[0].query) == {"perPage"}
+        assert {READINGS, GATEWAYS} <= attempted_operations()
 
 
 class TestSensorOrganizations(SensorBehaviour):
@@ -611,6 +641,22 @@ class TestSensorFilters(SensorBehaviour):
 
         for name in (TEMPERATURE, READ_AT, RSSI, CONNECTED_AT):
             assert [item["network_id"] for item in labels(published, name)] == ["N_1"], name
+
+    async def test_each_organization_is_filtered_by_its_own_networks(
+        self, collector, dashboard, published, settings: Settings
+    ) -> None:
+        """A second organisation's gateways are checked against its own network list."""
+        settings.meraki.org_id = None
+        dashboard.reply(
+            "getOrganizations", [{"id": "1", "name": "Org 1"}, {"id": "2", "name": "Org 2"}]
+        )
+        dashboard.reply("getOrganizationNetworks", [network("N_9")], organizationId="2")
+        dashboard.reply("getOrganizationDevices", [device(OTHER, "N_9")], organizationId="2")
+        dashboard.reply(GATEWAYS, {"items": [connection(OTHER, -40, "N_9")]}, organizationId="2")
+
+        await collector.collect()
+
+        assert published.value(RSSI, org_id="2", serial=OTHER) == -40
 
     async def test_only_the_configured_organization(self, collector, dashboard) -> None:
         """MERAKI_EXPORTER_MERAKI__ORG_ID."""
@@ -914,6 +960,7 @@ class TestAlertsFiltersAndLoad(AlertsBehaviour):
         for operation in (ALERTING, PROFILES, RELATIONSHIPS):
             found = published.value(calls, collector="MTSensorAlertsCollector", endpoint=operation)
             assert found == 1, operation
+        assert {ALERTING, PROFILES, RELATIONSHIPS} <= attempted_operations()
 
 
 class Clock:
