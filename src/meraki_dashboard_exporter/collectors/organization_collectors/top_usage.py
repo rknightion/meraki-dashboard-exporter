@@ -42,7 +42,6 @@ class TopUsageCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationSummaryTopClientsByUsage")
     async def _fetch_top_clients(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the top-N clients by usage."""
-        self._track_api_call("getOrganizationSummaryTopClientsByUsage")
         response = await facade_for(self).call(
             "getOrganizationSummaryTopClientsByUsage",
             self.api.organizations.getOrganizationSummaryTopClientsByUsage,
@@ -61,7 +60,6 @@ class TopUsageCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationSummaryTopSsidsByUsage")
     async def _fetch_top_ssids(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the top-N SSIDs by usage."""
-        self._track_api_call("getOrganizationSummaryTopSsidsByUsage")
         response = await facade_for(self).call(
             "getOrganizationSummaryTopSsidsByUsage",
             self.api.organizations.getOrganizationSummaryTopSsidsByUsage,
@@ -80,7 +78,6 @@ class TopUsageCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationSummaryTopClientsManufacturersByUsage")
     async def _fetch_top_manufacturers(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the top-N client-device manufacturers by usage."""
-        self._track_api_call("getOrganizationSummaryTopClientsManufacturersByUsage")
         response = await facade_for(self).call(
             "getOrganizationSummaryTopClientsManufacturersByUsage",
             self.api.organizations.getOrganizationSummaryTopClientsManufacturersByUsage,

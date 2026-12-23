@@ -5,6 +5,8 @@ tags:
   - scheduler
   - architecture
   - rate-limiting
+kind: explanation
+reader: operator
 ---
 
 # Scheduler Architecture

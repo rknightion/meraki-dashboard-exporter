@@ -1426,8 +1426,6 @@ class ClientsCollector(MetricCollector):
             batch_ids = client_ids[i : i + batch_size]
 
             try:
-                if i > 0:
-                    self._track_api_call("getNetworkClientsApplicationUsage")
                 usage_response = await facade_for(self).call(
                     "getNetworkClientsApplicationUsage",
                     self.api.networks.getNetworkClientsApplicationUsage,
@@ -1614,13 +1612,9 @@ class ClientsCollector(MetricCollector):
             wireless_client_count=len(clients_to_query),
         )
 
-        # Process each wireless client individually. One API call per client; the
-        # @log_api_call decorator already counts the first, so only track the rest
-        # to avoid an off-by-one overcount (mirrors the batched pattern elsewhere).
-        for idx, client in enumerate(clients_to_query):
+        # Process each wireless client individually. One API call per client.
+        for client in clients_to_query:
             try:
-                if idx > 0:
-                    self._track_api_call("getNetworkWirelessSignalQualityHistory")
                 signal_response = await facade_for(self).call(
                     "getNetworkWirelessSignalQualityHistory",
                     self.api.wireless.getNetworkWirelessSignalQualityHistory,

@@ -59,12 +59,6 @@ def log_api_call(
             # Log API call start
             logger.debug(f"API call: {operation}", operation=operation, **context)
 
-            # Track the API call if collector has the method
-            if hasattr(self, "_track_api_call"):
-                self._track_api_call(operation)
-            elif hasattr(self, "parent") and hasattr(self.parent, "_track_api_call"):
-                self.parent._track_api_call(operation)
-
             start_time = time.time()
             try:
                 # Make extracted IDs available to the facade while preserving
@@ -109,12 +103,6 @@ def log_api_call(
 
             # Log API call start
             logger.debug(f"API call: {operation}", operation=operation, **context)
-
-            # Track the API call if collector has the method
-            if hasattr(self, "_track_api_call"):
-                self._track_api_call(operation)
-            elif hasattr(self, "parent") and hasattr(self.parent, "_track_api_call"):
-                self.parent._track_api_call(operation)
 
             start_time = time.time()
             try:

@@ -200,6 +200,21 @@ jobs:
       lint-args: --set meraki.apiKey=dummy
       permutations: --set meraki.apiKey=dummy
 
+  # Page kinds, links and headings in docs/. No `needs: changes`: a documentation-only pull
+  # request must run this too.
+  docs-check:
+    name: docs check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the docs
+        uses: rknightion/.github/.github/actions/docs-check@282c2e532e9f25650b5e4e9d45ccd67b64c02fab # v1.64.2
+
   # The lines a pull request adds carry no identifier, email address, public address or credential
   # shape. Pull requests only, for the same reason. Check run: `privacy-sweep / Privacy sweep`.
   privacy-sweep:
@@ -224,7 +239,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6 # Leave time for job setup and the five-minute backlog check.
     if: always()
-    needs: [changes, test, docker-build-test, helm-lint-kubeconform, privacy-sweep, zizmor]
+    needs: [changes, test, docker-build-test, helm-lint-kubeconform, docs-check, privacy-sweep, zizmor]
     permissions:
       pull-requests: read
     steps:

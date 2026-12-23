@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Configuration Reference
 
 This document provides a comprehensive reference for all configuration options available in the Meraki Dashboard Exporter.

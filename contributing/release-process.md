@@ -1,8 +1,3 @@
----
-title: Release Process
-description: Release Meraki Dashboard Exporter with release-please, GitHub Actions, container images, and Helm chart publishing.
----
-
 # Release Process
 
 Releases are automated with **release-please** and GitHub Actions.
@@ -35,7 +30,7 @@ Releases are automated with **release-please** and GitHub Actions.
 
    Images go to `ghcr.io/<owner>/<repo>` with semver, branch, and PR tags; the
    chart is published to `ghcr.io/<owner>/charts/<chart-name>`. See
-   [Security](../security.md) for how to verify image signatures.
+   [Security](../docs/security.md) for how to verify image signatures.
 
 ## Recovering a failed publish
 

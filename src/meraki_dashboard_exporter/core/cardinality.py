@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import functools
 import itertools
+import threading
 import time
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Concatenate, Literal
 
 from fastapi.responses import HTMLResponse
 from prometheus_client import CollectorRegistry, Counter, Gauge
@@ -127,11 +130,27 @@ class CardinalityConfig:
         )
 
 
+def _locked[**P, R](
+    method: Callable[Concatenate[CardinalityMonitor, P], R],
+) -> Callable[Concatenate[CardinalityMonitor, P], R]:
+    """Run a monitor method while no other thread rebuilds or reads the tables."""
+
+    @functools.wraps(method)
+    def wrapper(self: CardinalityMonitor, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class CardinalityMonitor:
     """Monitors and reports on metric cardinality.
 
     Tracks the cardinality of metrics and labels to help identify
     high-cardinality metrics that might cause performance issues.
+
+    An analysis rebuilds the tables that the reports read, so the public methods share one lock.
+    They can wait for a whole registry walk: call them from a worker thread, not the event loop.
 
     Parameters
     ----------
@@ -161,6 +180,8 @@ class CardinalityMonitor:
         settings: Any | None = None,
     ) -> None:
         """Initialize the cardinality monitor."""
+        # Reentrant, because a report runs an analysis when the cache is cold.
+        self._lock = threading.RLock()
         self.registry = registry or REGISTRY
         self.warning_threshold = warning_threshold
         self.critical_threshold = critical_threshold
@@ -376,6 +397,7 @@ class CardinalityMonitor:
             return "product"
         return "exporter"
 
+    @_locked
     def analyze_cardinality(
         self, use_cache: bool = True, bypass_inventory_check: bool = False
     ) -> dict[str, Any]:
@@ -658,6 +680,7 @@ class CardinalityMonitor:
             )
             return None
 
+    @_locked
     def get_cardinality_report(self) -> dict[str, Any]:
         """Generate a detailed cardinality report.
 
@@ -793,6 +816,7 @@ class CardinalityMonitor:
 
         return growth_rates
 
+    @_locked
     def get_threshold_recommendations(self) -> dict[str, Any]:
         """Get recommendations for threshold adjustments.
 
@@ -836,6 +860,7 @@ class CardinalityMonitor:
 
         return recommendations
 
+    @_locked
     def get_label_value_distribution(self, metric_name: str | None = None) -> dict[str, Any]:
         """Get distribution of label values.
 
@@ -880,6 +905,7 @@ class CardinalityMonitor:
 
         return result
 
+    @_locked
     def get_all_metrics(self) -> list[dict[str, Any]]:
         """Get all metrics with full details.
 
@@ -901,6 +927,7 @@ class CardinalityMonitor:
             for name, data in sorted(self._full_metric_data.items())
         ]
 
+    @_locked
     def get_all_labels(self) -> list[dict[str, Any]]:
         """Get all labels with usage statistics.
 
@@ -946,6 +973,7 @@ class CardinalityMonitor:
 
         return sorted(result, key=lambda x: x["total_cardinality"], reverse=True)
 
+    @_locked
     def get_histogram_analysis(self) -> list[dict[str, Any]]:
         """Analyze histogram metrics for bucket cardinality.
 
@@ -976,6 +1004,7 @@ class CardinalityMonitor:
 
         return sorted(histograms, key=lambda x: x["total_cardinality"], reverse=True)
 
+    @_locked
     def get_top_k_metrics(self, k: int = 10, sort_by: str = "cardinality") -> dict[str, Any]:
         """Get top K metrics by cardinality or growth rate.
 
@@ -1034,6 +1063,7 @@ class CardinalityMonitor:
             "timestamp": analysis["timestamp"],
         }
 
+    @_locked
     def export_as_json(self) -> dict[str, Any]:
         """Export full cardinality data as JSON.
 
@@ -1054,6 +1084,7 @@ class CardinalityMonitor:
             "growth_rates": report.get("growth_rate", {}),
         }
 
+    @_locked
     def clear_cache(self) -> None:
         """Clear the analysis cache to force fresh analysis."""
         self._analysis_cache = None
@@ -1061,7 +1092,11 @@ class CardinalityMonitor:
         logger.debug("Cleared cardinality analysis cache")
 
 
-def setup_cardinality_endpoint(app: FastAPI, monitor: CardinalityMonitor) -> None:
+def setup_cardinality_endpoint(
+    app: FastAPI,
+    monitor: CardinalityMonitor,
+    run_registry_work: Callable[..., Awaitable[Any]],
+) -> None:
     """Set up cardinality monitoring endpoint.
 
     Parameters
@@ -1070,8 +1105,13 @@ def setup_cardinality_endpoint(app: FastAPI, monitor: CardinalityMonitor) -> Non
         FastAPI application.
     monitor : CardinalityMonitor
         Cardinality monitor instance.
+    run_registry_work : Callable[..., Awaitable[Any]]
+        Runs a function and its arguments on a worker thread.
 
     """
+
+    def build_report() -> tuple[dict[str, Any], dict[str, Any]]:
+        return monitor.get_cardinality_report(), monitor.get_threshold_recommendations()
 
     @app.get("/api/metrics/cardinality")
     async def get_cardinality_api(
@@ -1098,16 +1138,15 @@ def setup_cardinality_endpoint(app: FastAPI, monitor: CardinalityMonitor) -> Non
         k = max(1, min(k, 100))
 
         if format == "full":
-            return monitor.export_as_json()
+            return await run_registry_work(monitor.export_as_json)  # type: ignore[no-any-return]
         else:  # summary
-            return monitor.get_top_k_metrics(k=k, sort_by=sort_by)
+            return await run_registry_work(monitor.get_top_k_metrics, k, sort_by)  # type: ignore[no-any-return]
 
     @app.get("/cardinality", response_class=HTMLResponse)
     async def get_cardinality_report(request: Request) -> HTMLResponse:
         """Get cardinality analysis report in HTML format."""
         # Get the report data
-        report = monitor.get_cardinality_report()
-        recommendations = monitor.get_threshold_recommendations()
+        report, recommendations = await run_registry_work(build_report)
 
         # Get app state for template access
         templates = app.state.templates
@@ -1124,7 +1163,7 @@ def setup_cardinality_endpoint(app: FastAPI, monitor: CardinalityMonitor) -> Non
     async def get_all_metrics(request: Request) -> HTMLResponse:
         """Get all metrics with cardinality details."""
         # Get all metrics data
-        all_metrics = monitor.get_all_metrics()
+        all_metrics = await run_registry_work(monitor.get_all_metrics)
 
         # Get app state for template access
         templates = app.state.templates
@@ -1141,7 +1180,7 @@ def setup_cardinality_endpoint(app: FastAPI, monitor: CardinalityMonitor) -> Non
     async def get_all_labels(request: Request) -> HTMLResponse:
         """Get all labels with usage statistics."""
         # Get all labels data
-        all_labels = monitor.get_all_labels()
+        all_labels = await run_registry_work(monitor.get_all_labels)
 
         # Get app state for template access
         templates = app.state.templates
@@ -1157,12 +1196,12 @@ def setup_cardinality_endpoint(app: FastAPI, monitor: CardinalityMonitor) -> Non
     @app.get("/cardinality/export/json")
     async def export_cardinality_json() -> dict[str, Any]:
         """Export cardinality data as JSON."""
-        return monitor.export_as_json()
+        return await run_registry_work(monitor.export_as_json)  # type: ignore[no-any-return]
 
     @app.get("/cardinality/label-values/{metric_name}")
     async def get_metric_label_values(metric_name: str) -> dict[str, Any]:
         """Get label value distribution for a specific metric."""
-        return monitor.get_label_value_distribution(metric_name)
+        return await run_registry_work(monitor.get_label_value_distribution, metric_name)  # type: ignore[no-any-return]
 
     logger.info(
         "Added cardinality monitoring endpoints",

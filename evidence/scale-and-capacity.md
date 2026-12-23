@@ -121,6 +121,6 @@ the customer cedes the whole org API budget to the exporter.**
 - `except TypeError, ValueError:` is valid PEP 758 on py3.14 — NOT a bug (verified
   ast.parse; confirmed three times by independent lanes — do not "fix").
 - No liveTools / special-rate-limit endpoints called.
-- `docs/api-call-audit.md` is directionally accurate for the small case only; its
+- `evidence/api-call-audit.md` is directionally accurate for the small case only; its
   assumptions hide every finding above. `docs/scaling-guide.md` qualitative advice is
   sound; its numbers (512Mi, cardinality 25k) are not.

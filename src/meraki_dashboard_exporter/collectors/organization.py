@@ -1530,7 +1530,6 @@ class OrganizationCollector(MetricCollector):
             Configuration templates (empty list when none are defined).
 
         """
-        self._track_api_call("getOrganizationConfigTemplates")
         response = await facade_for(self).call(
             "getOrganizationConfigTemplates",
             self.api.organizations.getOrganizationConfigTemplates,
@@ -1609,7 +1608,6 @@ class OrganizationCollector(MetricCollector):
             Adaptive-policy overview (``counts`` object).
 
         """
-        self._track_api_call("getOrganizationAdaptivePolicyOverview")
         response = await facade_for(self).call(
             "getOrganizationAdaptivePolicyOverview",
             self.api.organizations.getOrganizationAdaptivePolicyOverview,

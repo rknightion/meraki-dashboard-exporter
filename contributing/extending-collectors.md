@@ -1,14 +1,9 @@
----
-title: Extending Collectors
-description: Add a Meraki metric collector, register its module, choose endpoint groups, and test its scheduled collection path.
----
-
 # Extending the Collector System
 
 Collectors gather metrics from the Meraki API. New collectors live in `src/meraki_dashboard_exporter/collectors/`. Always consult the relevant `AGENTS.md` in the target directory before making changes.
 
 ## Collector hierarchy and registration
-- **Main collectors** are auto-registered with the no-arg `@register_collector` decorator and each runs its own group-clocked loop, scheduled by `CollectorManager`/`ExporterApp._collector_loop`. There is no update-tier argument to the decorator — cadence is derived per collector from the endpoint groups it declares (see [Scheduler Architecture](observability/scheduler.md)).
+- **Main collectors** are auto-registered with the no-arg `@register_collector` decorator and each runs its own group-clocked loop, scheduled by `CollectorManager`/`ExporterApp._collector_loop`. There is no update-tier argument to the decorator — cadence is derived per collector from the endpoint groups it declares (see [Scheduler Architecture](../docs/observability/scheduler.md)).
 - **Registration is import-driven**: add your module to the import list in `src/meraki_dashboard_exporter/collectors/manager.py` so the decorator executes.
 - **Sub-collectors** are instantiated by a parent coordinator (manual registration in the parent `__init__`).
 
@@ -95,13 +90,13 @@ Use the error handling decorator to keep collectors resilient and to emit consis
 ```python
 from ..core.error_handling import with_error_handling, ErrorCategory
 
+
 @with_error_handling(
     operation="Fetch devices",
     continue_on_error=True,
     error_category=ErrorCategory.API_SERVER_ERROR,
 )
-async def _fetch_devices(self, org_id: str) -> list[Device] | None:
-    ...
+async def _fetch_devices(self, org_id: str) -> list[Device] | None: ...
 ```
 
 Common categories include `API_RATE_LIMIT`, `API_CLIENT_ERROR`, `API_SERVER_ERROR`,

@@ -32,14 +32,14 @@ def default_facade_limiter_for_tests(monkeypatch, request):
 
     original_init = MerakiApiFacade.__init__
 
-    def init_with_test_limiter(self, *, settings=None, rate_limiter=None):
+    def init_with_test_limiter(self, *, settings=None, rate_limiter=None, **kwargs):
         if rate_limiter is None:
             rate_limiter = _ImmediateFacadeLimiter()
             api_settings = getattr(settings, "api", None)
             max_retries = getattr(api_settings, "max_retries", None)
             if api_settings is not None and not isinstance(max_retries, int | float):
                 api_settings.max_retries = 0
-        original_init(self, settings=settings, rate_limiter=rate_limiter)
+        original_init(self, settings=settings, rate_limiter=rate_limiter, **kwargs)
 
     monkeypatch.setattr(MerakiApiFacade, "__init__", init_with_test_limiter)
     yield

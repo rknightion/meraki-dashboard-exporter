@@ -8,7 +8,6 @@ Allow: /deployment-operations/
 Allow: /integration-dashboards/
 Allow: /metrics/
 Allow: /collectors/
-Allow: /extending-collectors/
 
 # Static assets
 Allow: /assets/

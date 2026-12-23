@@ -1,6 +1,8 @@
 ---
 title: Data Freshness & Alerting Guidance
 description: How stale each metric can be, Meraki-side detection lag, and recommended alert `for:` durations
+kind: explanation
+reader: operator
 ---
 
 # Data Freshness & Alerting Guidance
