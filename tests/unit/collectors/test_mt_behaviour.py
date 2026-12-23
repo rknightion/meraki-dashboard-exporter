@@ -945,6 +945,14 @@ class TestAlertsFailures(AlertsBehaviour):
         if status != 404:
             assert errors(published) == 1
 
+    async def test_nothing_answered_is_a_failed_run(self, collector, dashboard) -> None:
+        """A run that collected nothing must not look like a success (#1401)."""
+        for operation in (ALERTING, PROFILES, RELATIONSHIPS):
+            dashboard.reply(operation, SDK_ERROR)
+
+        with pytest.raises(NothingCollectedError):
+            await collector.collect()
+
 
 class TestAlertsFiltersAndLoad(AlertsBehaviour):
     """The network filter and what the collector costs the API."""
@@ -1160,6 +1168,17 @@ class TestAlertsSchedule(Scheduled):
             "mt_alert_profiles",
             "mt_relationships",
         }
+
+    async def test_one_network_answering_is_a_success_and_none_is_not(
+        self, collector, dashboard, scheduler
+    ) -> None:
+        """The scheduler page: "a partial success still advances the clock"."""
+        dashboard.reply(ALERTING, SDK_ERROR, networkId="N_1")
+        dashboard.reply(PROFILES, SDK_ERROR)
+
+        await collector.collect()
+
+        assert self.succeeded(scheduler) == {"mt_sensor_alerts", "mt_relationships"}
 
     async def test_each_series_lives_as_long_as_its_group(
         self, collector, dashboard, published, expiration, clock
