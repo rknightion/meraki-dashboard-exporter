@@ -735,7 +735,7 @@ class InsightCollector(MetricCollector):
 
     @staticmethod
     def _is_license_absent(error: Exception) -> bool:
-        """Whether an error indicates Insight is unavailable for the org (400/404).
+        """Whether an error indicates Insight is unavailable for the org (400/402/404).
 
         Prefers the structured HTTP status (``meraki.APIError.status``) and
         falls back to a substring check for non-APIError exceptions.
@@ -748,11 +748,11 @@ class InsightCollector(MetricCollector):
         Returns
         -------
         bool
-            True when the error is a 400/404 "not available" response.
+            True when the error is a 400/402/404 "not available" response.
 
         """
         status = getattr(error, "status", None)
         if status is not None:
-            return status in {400, 404}
+            return status in {400, 402, 404}
         msg = str(error)
         return "400" in msg or "404" in msg
