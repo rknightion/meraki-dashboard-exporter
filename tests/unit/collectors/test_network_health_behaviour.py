@@ -966,6 +966,17 @@ class TestFailures(NetworkHealthBehaviour):
 
         assert published.series(ERRORS) == {}
 
+    @pytest.mark.parametrize("operation", [CONNECTIONS, DATA_RATES, BLUETOOTH, FAILED])
+    async def test_a_status_like_number_in_the_message_does_not_hide_a_failure(
+        self, collector, dashboard, published, operation
+    ) -> None:
+        """The HTTP status decides, not digits in the response body (#1282)."""
+        dashboard.reply(operation, {"errors": ["VLAN 400 and 404 are unknown"]}, status=403)
+
+        await collector.collect()
+
+        assert sum(published.series(ERRORS).values()) == 2
+
     async def test_one_failing_network_does_not_hide_the_other(
         self, collector, dashboard, published
     ) -> None:
