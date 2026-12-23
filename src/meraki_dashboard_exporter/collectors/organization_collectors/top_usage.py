@@ -24,6 +24,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -135,7 +136,7 @@ class TopUsageCollector(BaseOrganizationCollector):
                 return ErrorCategory.API_NOT_AVAILABLE
             raise  # The decorator retries rate limits, counts the failure and names its kind
 
-    async def collect(self, org_id: str, org_name: str) -> bool:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect org-wide top-N usage metrics.
 
         Each leaderboard stands alone, so one that fails leaves the other two published.
@@ -147,16 +148,9 @@ class TopUsageCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``False`` when a leaderboard failed, which the coordinator treats as
-            a failure (F-172). A leaderboard that is unavailable for this org
-            (400, 402 or 404) is not one.
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_TOP_USAGE):
-            return True
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             clients = await self._fetch_board(self._fetch_top_clients, org_id)
@@ -195,9 +189,12 @@ class TopUsageCollector(BaseOrganizationCollector):
                 [(row.get("name"), row) for row in manufacturers],
             )
 
-        return all(
-            isinstance(rows, list) or rows is ErrorCategory.API_NOT_AVAILABLE for rows in boards
-        )
+        if any(
+            not isinstance(rows, list) and rows is not ErrorCategory.API_NOT_AVAILABLE
+            for rows in boards
+        ):
+            return StepResult(ErrorCategory.UNKNOWN)
+        return StepResult()
 
     def _publish_board(
         self,

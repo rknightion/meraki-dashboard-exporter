@@ -37,6 +37,7 @@ from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.otel_data_logs import DataLogEvent
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -93,10 +94,10 @@ class WebhookLogsCollector(BaseOrganizationCollector):
 
     @with_error_handling(
         operation="Collect webhook delivery log metrics",
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def collect(self, org_id: str, org_name: str) -> bool:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect webhook delivery-log metrics.
 
         Parameters
@@ -106,17 +107,9 @@ class WebhookLogsCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success or when the endpoint is unavailable for this org
-            (404); on a real failure the error is re-raised so the decorator can
-            retry then swallow it. The coordinator treats any non-``True`` result
-            as a failure (F-172).
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_WEBHOOK_LOGS):
-            return True
+            return StepResult()
 
         try:
             with LogContext(org_id=org_id, org_name=org_name):
@@ -131,7 +124,7 @@ class WebhookLogsCollector(BaseOrganizationCollector):
             # Always process (even an empty list) so status codes that stop
             # appearing this window are explicitly zeroed.
             self._process_webhook_logs(org_id, org_name, list(scoped_logs))
-            return True
+            return StepResult()
 
         except Exception as e:
             if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
@@ -140,8 +133,8 @@ class WebhookLogsCollector(BaseOrganizationCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
-            raise  # Let decorator handle non-404 errors (retry + swallow)
+                return StepResult()
+            raise
 
     def _process_webhook_logs(self, org_id: str, org_name: str, logs: list[dict[str, Any]]) -> None:
         """Aggregate webhook delivery attempts by HTTP response status code.

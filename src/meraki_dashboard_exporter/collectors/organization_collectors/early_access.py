@@ -44,6 +44,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 logger = get_logger(__name__)
@@ -94,10 +95,10 @@ class EarlyAccessCollector(BaseOrganizationCollector):
 
     @with_error_handling(
         operation="Collect early access opt-in metrics",
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def collect(self, org_id: str, org_name: str) -> bool:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect Early Access opt-in inventory + beta-API risk metrics.
 
         Parameters
@@ -107,17 +108,9 @@ class EarlyAccessCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success, when the group is not due, or when the endpoint is
-            unavailable for this org (404); on a real (non-404) failure the error
-            is re-raised so the decorator can retry rate limits and then swallow it.
-            The coordinator treats any non-``True`` result as a failure (F-172).
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_EARLY_ACCESS):
-            return True
+            return StepResult()
 
         try:
             with LogContext(org_id=org_id, org_name=org_name):
@@ -129,12 +122,12 @@ class EarlyAccessCollector(BaseOrganizationCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
-            raise  # Let decorator handle non-404 errors (retry + swallow)
+                return StepResult()
+            raise
 
         self.parent._mark_group_ran(EndpointGroupName.ORG_EARLY_ACCESS)
         self._process_opt_ins(org_id, org_name, raw)
-        return True
+        return StepResult()
 
     def _process_opt_ins(self, org_id: str, org_name: str, raw: list[dict[str, Any]]) -> None:
         """Emit opt-in inventory + scoped-network + has_beta_api metrics.

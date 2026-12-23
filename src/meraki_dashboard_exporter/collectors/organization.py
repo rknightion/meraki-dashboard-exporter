@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Coroutine
 from typing import Any, ClassVar, cast
 
 from ..core.api_facade import facade_for
@@ -38,6 +37,7 @@ from .organization_collectors import (
     TopUsageCollector,
     WebhookLogsCollector,
 )
+from .steps import StepResult
 
 logger = get_logger(__name__)
 
@@ -638,70 +638,54 @@ class OrganizationCollector(MetricCollector):
     async def _run_org_sub_collections(
         self, org_id: str, org_name: str
     ) -> tuple[list[str], int, list[ErrorCategory]]:
-        """Run every per-organization sub-collection, tracking which ones fail.
+        """Run every step, keeping organisation health separate from group scheduling.
 
-        Every sub-collection is attempted even if an earlier one failed, so a
-        single broken or unavailable endpoint never prevents metrics for the
-        rest of the organization from being collected. A 404 (endpoint not
-        available for this org -- e.g. packet captures or firmware upgrade
-        history not applicable) is treated as expected, not a failure.
-
-        Note: `api_metrics`, `firmware_metrics`,
-        `device_availability_changes_metrics`, `license_metrics`, and
-        `client_overview` delegate to sub-collectors in
-        `organization_collectors/` that swallow their own exceptions (by
-        design, for resilience) rather than raising. To keep an isolated
-        failure in one of those five observable by ``OrgHealthTracker``
-        (bug-bash F-172), each of those delegating wrappers now returns a
-        boolean success signal: ``True`` on success or an expected 404, and
-        ``False`` on a real (non-404) failure. ``_attempt`` records a wrapper
-        that returns ``False`` as a failed sub-collection, alongside the six
-        sub-collections implemented directly in this module (which instead
-        raise on failure and return ``None`` on success).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        Returns
-        -------
-        tuple[list[str], int, list[ErrorCategory]]
-            ``(failed, succeeded, categories)`` -- ``failed`` is the names of
-            sub-collections that failed with a non-404 error this cycle
-            (either by raising, the six direct sub-collections, or by
-            returning ``False``, the five delegating sub-collectors); empty
-            if every sub-collection succeeded or 404'd. ``succeeded`` is the
-            count of sub-collections whose result was not ``False`` (i.e. a
-            direct sub-collection returning ``None``, or a delegating
-            sub-collector returning ``True``) -- used by the caller (#509) to
-            detect an org where every attempted sub-collection failed. A 404
-            (``API_NOT_AVAILABLE``) early-return counts as neither failed nor
-            succeeded.
-
+        A normal completion includes a closed group gate or locally handled refusal.
+        Only the step can mark its group as run. An unavailable endpoint reported
+        to the coordinator counts as neither a completion nor a failure.
         """
         failed: list[str] = []
         categories: list[ErrorCategory] = []
         succeeded = 0
 
-        async def _attempt(
-            name: str,
-            coro: Coroutine[Any, Any, bool | ErrorCategory | None],
-        ) -> None:
-            nonlocal succeeded
+        for name, collect in (
+            ("api_metrics", self.api_usage_collector.collect),
+            ("network_metrics", self._collect_network_metrics),
+            ("device_metrics", self._collect_device_metrics),
+            ("device_counts_by_model", self._collect_device_counts_by_model),
+            ("device_availability_metrics", self._collect_device_availability_metrics),
+            (
+                "device_availability_changes_metrics",
+                self.device_availability_history_collector.collect,
+            ),
+            ("firmware_metrics", self.firmware_collector.collect),
+            ("license_metrics", self.license_collector.collect),
+            ("client_overview", self.client_overview_collector.collect),
+            ("packet_capture_metrics", self._collect_packet_capture_metrics),
+            ("application_usage_metrics", self._collect_application_usage_metrics),
+            ("config_templates", self._collect_config_templates),
+            ("adaptive_policy", self._collect_adaptive_policy),
+            ("top_usage_metrics", self.top_usage_collector.collect),
+            ("webhook_logs_metrics", self.webhook_logs_collector.collect),
+            ("firmware_compliance_metrics", self.firmware_collector.collect_compliance),
+            ("early_access_metrics", self.early_access_collector.collect),
+        ):
             try:
-                result = await coro
+                # All retry decorators here raise on exhaustion.
+                result = cast(StepResult, await collect(org_id, org_name))
             except CollectorError as exc:
-                if exc.category == ErrorCategory.API_NOT_AVAILABLE:
-                    return
-                categories.append(exc.category)
-                failed.append(name)
+                # The retry decorator already counted this error. Failures from
+                # these optional feeds must not trigger cross-domain backoff.
+                local_only = name in {
+                    "device_availability_changes_metrics",
+                    "webhook_logs_metrics",
+                    "early_access_metrics",
+                }
+                result = StepResult(ErrorCategory.UNKNOWN if local_only else exc.category)
             except Exception as exc:
                 category = categorize_error(exc)
                 if category is ErrorCategory.API_NOT_AVAILABLE:
-                    return
+                    continue
                 logger.exception(
                     "Sub-collection failed for organization",
                     org_id=org_id,
@@ -709,124 +693,22 @@ class OrganizationCollector(MetricCollector):
                     sub_collection=name,
                 )
                 self._track_error(category)
-                categories.append(category)
-                failed.append(name)
-            else:
-                # Delegating sub-collectors signal a real (non-404) failure by
-                # returning False instead of raising (F-172). The six direct
-                # sub-collections return None on success and are unaffected.
-                if isinstance(result, ErrorCategory):
-                    if result is ErrorCategory.API_NOT_AVAILABLE:
-                        return
-                    categories.append(result)
-                    failed.append(name)
-                elif result is False:
-                    categories.append(ErrorCategory.UNKNOWN)
-                    failed.append(name)
-                else:
-                    succeeded += 1
+                result = StepResult(category)
 
-        await _attempt("api_metrics", self._collect_api_metrics(org_id, org_name))
-        await _attempt("network_metrics", self._collect_network_metrics(org_id, org_name))
-        await _attempt("device_metrics", self._collect_device_metrics(org_id, org_name))
-        await _attempt(
-            "device_counts_by_model", self._collect_device_counts_by_model(org_id, org_name)
-        )
-        await _attempt(
-            "device_availability_metrics",
-            self._collect_device_availability_metrics(org_id, org_name),
-        )
-        await _attempt(
-            "device_availability_changes_metrics",
-            self._collect_device_availability_changes_metrics(org_id, org_name),
-        )
-        await _attempt("firmware_metrics", self._collect_firmware_metrics(org_id, org_name))
-        await _attempt("license_metrics", self._collect_license_metrics(org_id, org_name))
-        await _attempt("client_overview", self._collect_client_overview(org_id, org_name))
-        await _attempt(
-            "packet_capture_metrics", self._collect_packet_capture_metrics(org_id, org_name)
-        )
-        await _attempt(
-            "application_usage_metrics",
-            self._collect_application_usage_metrics(org_id, org_name),
-        )
-        # Phase 4 (#618): #297 config templates + #298 adaptive policy are direct
-        # sub-collections (raise on failure); #299 top usage, #300 webhook logs and
-        # #611 firmware compliance delegate to sub-collectors returning a bool.
-        await _attempt("config_templates", self._collect_config_templates(org_id, org_name))
-        await _attempt("adaptive_policy", self._collect_adaptive_policy(org_id, org_name))
-        await _attempt("top_usage_metrics", self._collect_top_usage_metrics(org_id, org_name))
-        await _attempt("webhook_logs_metrics", self._collect_webhook_logs_metrics(org_id, org_name))
-        await _attempt(
-            "firmware_compliance_metrics",
-            self._collect_firmware_compliance_metrics(org_id, org_name),
-        )
-        await _attempt("early_access_metrics", self._collect_early_access_metrics(org_id, org_name))
+            if result.category is None:
+                succeeded += 1
+            elif result.category is not ErrorCategory.API_NOT_AVAILABLE:
+                failed.append(name)
+                categories.append(result.category)
 
         return failed, succeeded, categories
-
-    async def _collect_api_metrics(self, org_id: str, org_name: str) -> bool | ErrorCategory:
-        """Collect API usage metrics.
-
-        Returns the sub-collector's success/failure signal so an isolated
-        failure here is observable by ``OrgHealthTracker`` (F-172): ``True`` on
-        success or an expected 404, ``False`` on a real (non-404) failure. The
-        sub-collector owns its own error handling (it never raises), so no
-        ``with_error_handling`` wrapper is needed on this thin delegator.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        return await self.api_usage_collector.collect(org_id, org_name)
-
-    async def _collect_firmware_metrics(self, org_id: str, org_name: str) -> bool | ErrorCategory:
-        """Collect firmware upgrade status metrics.
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        result = await self.firmware_collector.collect(org_id, org_name)
-        return result if result is not None else ErrorCategory.UNKNOWN
-
-    async def _collect_device_availability_changes_metrics(
-        self, org_id: str, org_name: str
-    ) -> bool:
-        """Collect device availability change-history (flap) metrics.
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        return await self.device_availability_history_collector.collect(org_id, org_name) is True
 
     @with_error_handling(
         operation="Collect network metrics",
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_network_metrics(self, org_id: str, org_name: str) -> None:
+    async def _collect_network_metrics(self, org_id: str, org_name: str) -> StepResult:
         """Collect network metrics.
 
         Parameters
@@ -914,13 +796,14 @@ class OrganizationCollector(MetricCollector):
             self._last_network_tags[org_id] = current_tags
         else:
             logger.error("_network_tag_info metric not initialized")
+        return StepResult()
 
     @with_error_handling(
         operation="Collect device metrics",
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_device_metrics(self, org_id: str, org_name: str) -> None:
+    async def _collect_device_metrics(self, org_id: str, org_name: str) -> StepResult:
         """Collect device metrics.
 
         Parameters
@@ -978,6 +861,7 @@ class OrganizationCollector(MetricCollector):
             self._seen_device_types[org_id] = set(device_counts)
         else:
             logger.error("_devices_total metric not initialized")
+        return StepResult()
 
     @log_api_call("getOrganizationDevicesOverviewByModel")
     @with_error_handling(
@@ -985,7 +869,7 @@ class OrganizationCollector(MetricCollector):
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_device_counts_by_model(self, org_id: str, org_name: str) -> None:
+    async def _collect_device_counts_by_model(self, org_id: str, org_name: str) -> StepResult:
         """Collect device counts by specific model.
 
         Scoped to the configured NetworkFilter (via ``networkIds``) so this
@@ -1002,14 +886,14 @@ class OrganizationCollector(MetricCollector):
 
         """
         if not self._should_run_group(EndpointGroupName.ORG_DEVICE_MODEL_OVERVIEW):
-            return
+            return StepResult()
 
         scope = await self.inventory.network_id_query(org_id)
         if scope is None:
             if self._devices_by_model_total is not None:
                 self._expire_absent_series(self._devices_by_model_total, (org_id,), [])
             self._mark_group_not_applicable(EndpointGroupName.ORG_DEVICE_MODEL_OVERVIEW)
-            return
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             overview = await facade_for(self).call(
@@ -1040,7 +924,7 @@ class OrganizationCollector(MetricCollector):
                 org_id=org_id,
                 response_type=type(overview).__name__,
             )
-            return
+            return StepResult()
 
         # Create org labels using helper
         org_data = {"id": org_id, "name": org_name}
@@ -1060,31 +944,14 @@ class OrganizationCollector(MetricCollector):
             )
         else:
             logger.error("_devices_by_model_total metric not initialized")
-
-    async def _collect_license_metrics(self, org_id: str, org_name: str) -> bool | ErrorCategory:
-        """Collect license metrics.
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        result = await self.license_collector.collect(org_id, org_name)
-        return result if result is not None else ErrorCategory.UNKNOWN
+        return StepResult()
 
     @with_error_handling(
         operation="Collect device availability metrics",
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_device_availability_metrics(self, org_id: str, org_name: str) -> None:
+    async def _collect_device_availability_metrics(self, org_id: str, org_name: str) -> StepResult:
         """Collect device availability metrics.
 
         Parameters
@@ -1096,7 +963,7 @@ class OrganizationCollector(MetricCollector):
 
         """
         if not self._should_run_group(EndpointGroupName.ORG_AVAILABILITIES):
-            return
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             availabilities = await self.inventory.get_device_availabilities(org_id)
@@ -1152,23 +1019,7 @@ class OrganizationCollector(MetricCollector):
             self._seen_availability_keys[org_id] = set(availability_counts)
         else:
             logger.error("_devices_availability_total metric not initialized")
-
-    async def _collect_client_overview(self, org_id: str, org_name: str) -> bool | ErrorCategory:
-        """Collect client overview metrics.
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        return await self.client_overview_collector.collect(org_id, org_name)
+        return StepResult()
 
     @log_api_call("getOrganizationDevicesPacketCaptureCaptures")
     @with_error_handling(
@@ -1176,7 +1027,7 @@ class OrganizationCollector(MetricCollector):
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_packet_capture_metrics(self, org_id: str, org_name: str) -> None:
+    async def _collect_packet_capture_metrics(self, org_id: str, org_name: str) -> StepResult:
         """Collect packet capture metrics.
 
         Scoped to the configured NetworkFilter (via ``networkIds``) so packet
@@ -1193,7 +1044,7 @@ class OrganizationCollector(MetricCollector):
 
         """
         if not self._should_run_group(EndpointGroupName.ORG_PACKET_CAPTURES):
-            return
+            return StepResult()
 
         scope = await self.inventory.network_id_query(org_id)
         if scope is None:
@@ -1201,7 +1052,7 @@ class OrganizationCollector(MetricCollector):
                 if gauge is not None:
                     self._expire_absent_series(gauge, (org_id,), [])
             self._mark_group_not_applicable(EndpointGroupName.ORG_PACKET_CAPTURES)
-            return
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             response = await facade_for(self).call(
@@ -1252,6 +1103,7 @@ class OrganizationCollector(MetricCollector):
                 org_id=org_id,
                 response_type=type(response).__name__,
             )
+        return StepResult()
 
     def _sanitize_category_name(self, category: str) -> str:
         """Sanitize category name for use as a Prometheus label.
@@ -1309,7 +1161,7 @@ class OrganizationCollector(MetricCollector):
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_application_usage_metrics(self, org_id: str, org_name: str) -> None:
+    async def _collect_application_usage_metrics(self, org_id: str, org_name: str) -> StepResult:
         """Collect application usage metrics by category.
 
         ``quantity`` is clamped to ``_APPLICATION_USAGE_MAX_QUANTITY`` (50),
@@ -1327,7 +1179,7 @@ class OrganizationCollector(MetricCollector):
 
         """
         if not self._should_run_group(EndpointGroupName.ORG_APP_USAGE):
-            return
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             raw_response = await facade_for(self).call(
@@ -1383,6 +1235,7 @@ class OrganizationCollector(MetricCollector):
             org_id=org_id,
             categories_count=len(response),
         )
+        return StepResult()
 
     # --- Phase 4 (#618) organization signal expansion ---
 
@@ -1420,7 +1273,7 @@ class OrganizationCollector(MetricCollector):
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_config_templates(self, org_id: str, org_name: str) -> None:
+    async def _collect_config_templates(self, org_id: str, org_name: str) -> StepResult:
         """Collect config-template count and template-binding metrics (#297).
 
         Raises on a real API failure so the coordinator's per-org accounting
@@ -1435,7 +1288,7 @@ class OrganizationCollector(MetricCollector):
 
         """
         if not self._should_run_group(EndpointGroupName.ORG_CONFIG_TEMPLATES):
-            return
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             templates = await self._fetch_config_templates(org_id)
@@ -1468,6 +1321,7 @@ class OrganizationCollector(MetricCollector):
             template_count=len(templates),
             networks_bound=bound_count,
         )
+        return StepResult()
 
     @log_api_call("getOrganizationAdaptivePolicyOverview")
     async def _fetch_adaptive_policy_overview(self, org_id: str) -> dict[str, Any]:
@@ -1503,7 +1357,7 @@ class OrganizationCollector(MetricCollector):
         continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_adaptive_policy(self, org_id: str, org_name: str) -> None:
+    async def _collect_adaptive_policy(self, org_id: str, org_name: str) -> StepResult:
         """Collect adaptive-policy overview counts (#298).
 
         Adaptive policy is absent unless the organization is licensed for it;
@@ -1519,7 +1373,7 @@ class OrganizationCollector(MetricCollector):
 
         """
         if not self._should_run_group(EndpointGroupName.ORG_ADAPTIVE_POLICY):
-            return
+            return StepResult()
 
         try:
             with LogContext(org_id=org_id, org_name=org_name):
@@ -1534,7 +1388,7 @@ class OrganizationCollector(MetricCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return
+                return StepResult()
             raise
 
         self._mark_group_ran(EndpointGroupName.ORG_ADAPTIVE_POLICY)
@@ -1555,74 +1409,4 @@ class OrganizationCollector(MetricCollector):
             custom_acls=counts.get("customAcls"),
             policies=counts.get("policies"),
         )
-
-    async def _collect_top_usage_metrics(self, org_id: str, org_name: str) -> bool:
-        """Collect org-wide top-N usage metrics (#299).
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        return await self.top_usage_collector.collect(org_id, org_name) is True
-
-    async def _collect_webhook_logs_metrics(self, org_id: str, org_name: str) -> bool:
-        """Collect webhook delivery-log metrics (#300).
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        return await self.webhook_logs_collector.collect(org_id, org_name) is True
-
-    async def _collect_firmware_compliance_metrics(
-        self, org_id: str, org_name: str
-    ) -> bool | ErrorCategory:
-        """Collect firmware compliance metrics (#611).
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        result = await self.firmware_collector.collect_compliance(org_id, org_name)
-        return result if result is not None else ErrorCategory.UNKNOWN
-
-    async def _collect_early_access_metrics(self, org_id: str, org_name: str) -> bool:
-        """Collect Early Access opt-in + beta-API risk metrics (#278, #279).
-
-        Returns the sub-collector's success/failure signal (see
-        ``_collect_api_metrics``) so an isolated failure is counted by
-        ``OrgHealthTracker`` (F-172).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-
-        """
-        return await self.early_access_collector.collect(org_id, org_name) is True
+        return StepResult()

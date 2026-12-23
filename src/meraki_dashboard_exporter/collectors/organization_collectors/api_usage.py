@@ -14,6 +14,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -216,7 +217,7 @@ class APIUsageCollector(BaseOrganizationCollector):
             series=len(by_operation),
         )
 
-    async def collect(self, org_id: str, org_name: str) -> bool | ErrorCategory:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect API usage metrics.
 
         Parameters
@@ -226,19 +227,9 @@ class APIUsageCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` when the primary overview is successfully fetched and
-            accounted for, or when the endpoint is unavailable for this org
-            (404). Optional enrichment failure is tracked separately and does
-            not change this overview result. A real (non-404) overview failure
-            returns its classified error category so the parent coordinator can
-            update ``OrgHealthTracker`` (F-172).
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_API_USAGE):
-            return True
+            return StepResult()
 
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_API_USAGE)
         try:
@@ -359,7 +350,7 @@ class APIUsageCollector(BaseOrganizationCollector):
 
             # The primary overview succeeded (or returned benign no-data), so
             # the org itself remains healthy even if the enrichment was partial.
-            return True
+            return StepResult()
 
         except Exception as e:
             # A 404 means the endpoint is not available for this org -- expected,
@@ -371,7 +362,7 @@ class APIUsageCollector(BaseOrganizationCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
+                return StepResult()
             logger.exception(
                 "Failed to collect API metrics",
                 org_id=org_id,
@@ -379,4 +370,4 @@ class APIUsageCollector(BaseOrganizationCollector):
             )
             category = categorize_error(e)
             self._track_error(category)
-            return category
+            return StepResult(category)

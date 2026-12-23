@@ -13,6 +13,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -73,7 +74,7 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             ),
         )
 
-    async def collect(self, org_id: str, org_name: str) -> bool | ErrorCategory:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect client overview metrics.
 
         Parameters
@@ -83,17 +84,9 @@ class ClientOverviewCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success or when the endpoint is unavailable for this
-            org (404); ``False`` on a real (non-404) failure. The parent
-            coordinator uses this signal so an isolated failure here is counted
-            by ``OrgHealthTracker`` (F-172) instead of being silently swallowed.
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_CLIENT_OVERVIEW):
-            return True
+            return StepResult()
 
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_CLIENT_OVERVIEW)
         try:
@@ -213,7 +206,7 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             # Reached only when no exception was raised (success or benign
             # no-data). Signal success so the parent does not count this cycle
             # as a failure (F-172).
-            return True
+            return StepResult()
 
         except Exception as e:
             # A 402 or 404 by its HTTP status: the text can quote a number of its own.
@@ -225,7 +218,7 @@ class ClientOverviewCollector(BaseOrganizationCollector):
                     org_name=org_name,
                 )
                 # Not available for this org is expected, not a health failure.
-                return True
+                return StepResult()
             logger.exception(
                 "Failed to collect client overview metrics",
                 org_id=org_id,
@@ -234,4 +227,4 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             # A real (non-404) failure must be surfaced to OrgHealthTracker via
             # the parent (F-172).
             self._track_error(category)
-            return category
+            return StepResult(category)
