@@ -2039,6 +2039,31 @@ class TestClientLogs(DataLogs):
         assert published.value("meraki_mr_clients_connected", serial=AP) == 7
         assert failures(published) == 1
 
+    async def test_failed_packet_loss_leaves_signal_quality(
+        self, collector, dashboard, exported
+    ) -> None:
+        """#637: the two events do not depend on each other."""
+        serve(dashboard)
+        dashboard.reply(CLIENT_LOSS, EXHAUSTED)
+        dashboard.reply(NETWORK_CLIENTS, [network_client()])
+        dashboard.reply(SIGNAL, [signal_row(-58, 37)])
+
+        await collector.collect()
+
+        assert len(self.records(exported, SIGNAL_EVENT)) == 1
+
+    async def test_failed_network_leaves_the_others(self, collector, dashboard, exported) -> None:
+        """A network that did not list its clients costs only its own records."""
+        serve(dashboard, device(), device(AP2, network="N_2"), device(AP3, network="N_3"))
+        dashboard.reply(NETWORK_CLIENTS, [network_client()])
+        dashboard.reply(NETWORK_CLIENTS, EXHAUSTED, networkId="N_2")
+        dashboard.reply(SIGNAL, [signal_row(-58, 37)])
+
+        await collector.collect()
+
+        found = {item["network.id"] for item in self.records(exported, SIGNAL_EVENT)}
+        assert found == {"N_1", "N_3"}
+
 
 class TestClientLogIdentifiers(DataLogs):
     """MERAKI_EXPORTER_OTEL__LOGS__INCLUDE_IDENTIFIERS=true."""
