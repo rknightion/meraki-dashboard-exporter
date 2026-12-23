@@ -64,7 +64,7 @@ class STPConfiguration(BaseModel):
         result = {}
         for priority_group in self.stpBridgePriority:
             priority = priority_group.get("stpPriority", 32768)  # Default STP priority
-            switches = priority_group.get("switches", [])
+            switches = priority_group.get("switches") or []
             for switch_serial in switches:
                 result[switch_serial] = priority
         return result
@@ -876,8 +876,8 @@ class ClientData(BaseModel):
     ip6: str | None = None
     ip6Local: str | None = None
     user: str | None = None
-    firstSeen: datetime
-    lastSeen: datetime
+    firstSeen: datetime | None = None
+    lastSeen: datetime | None = None
     manufacturer: str | None = None
     os: str | None = None
     deviceTypePrediction: str | None = None
@@ -888,12 +888,12 @@ class ClientData(BaseModel):
     ssid: str | None = None
     vlan: str | None = None
     switchport: str | None = None
-    status: Literal["Online", "Offline"] | str = "Offline"
-    usage: dict[str, float] | None = None
+    status: Literal["Online", "Offline"] | str | None = "Offline"
+    usage: dict[str, float | None] | None = None
     notes: str | None = None
     groupPolicy8021x: str | None = None
     adaptivePolicyGroup: str | None = None
-    smInstalled: bool = False
+    smInstalled: bool | None = False
     namedVlan: str | None = None
     pskGroup: str | None = None
     wirelessCapabilities: str | None = None

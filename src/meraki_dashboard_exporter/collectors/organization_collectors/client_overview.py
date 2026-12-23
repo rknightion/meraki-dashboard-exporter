@@ -37,7 +37,7 @@ class ClientOverviewCollector(BaseOrganizationCollector):
         """Initialize the collector with caching for last non-zero values."""
         super().__init__(parent)
         # Cache for last non-zero values per org
-        self._last_non_zero_values: dict[str, dict[str, float]] = {}
+        self._last_non_zero_values: dict[str, dict[str, float | None]] = {}
         # When each org's cache was last refreshed with a genuine non-zero response
         self._last_non_zero_timestamp: dict[str, float] = {}
         # How many consecutive all-zero responses have replayed the cache for this org
@@ -113,26 +113,20 @@ class ClientOverviewCollector(BaseOrganizationCollector):
 
             if client_overview:
                 # Extract client count
-                counts = client_overview.get("counts", {})
-                total_clients = counts.get("total", 0)
+                counts = client_overview.get("counts") or {}
+                total_clients = counts.get("total")
 
                 # Extract usage data. The API reports megabytes (confirmed against
                 # the dashboard on 2026-11-11, #1031); convert to bytes so the
                 # meraki_org_usage_*_bytes gauges carry base-unit values.
-                usage = client_overview.get("usage", {})
-                overall_usage = usage.get("overall", {})
-
-                total_bytes = overall_usage.get("total", 0) * MERAKI_MB_BYTES
-                downstream_bytes = overall_usage.get("downstream", 0) * MERAKI_MB_BYTES
-                upstream_bytes = overall_usage.get("upstream", 0) * MERAKI_MB_BYTES
+                usage = (client_overview.get("usage") or {}).get("overall") or {}
+                total_bytes, downstream_bytes, upstream_bytes = (
+                    None if usage.get(field) is None else usage[field] * MERAKI_MB_BYTES
+                    for field in ("total", "downstream", "upstream")
+                )
 
                 # Check if all values are zero (likely an API issue)
-                if (
-                    total_clients == 0
-                    and total_bytes == 0
-                    and downstream_bytes == 0
-                    and upstream_bytes == 0
-                ):
+                if total_clients == total_bytes == downstream_bytes == upstream_bytes == 0:
                     cached = self._last_non_zero_values.get(org_id)
                     cached_at = self._last_non_zero_timestamp.get(org_id)
                     replay_count = self._consecutive_zero_replays.get(org_id, 0)
@@ -150,10 +144,10 @@ class ClientOverviewCollector(BaseOrganizationCollector):
                             max_replays=self._MAX_CONSECUTIVE_ZERO_REPLAYS,
                         )
 
-                        total_clients = cached.get("total_clients", 0)
-                        total_bytes = cached.get("total_bytes", 0)
-                        downstream_bytes = cached.get("downstream_bytes", 0)
-                        upstream_bytes = cached.get("upstream_bytes", 0)
+                        total_clients = cached["total_clients"]
+                        total_bytes = cached["total_bytes"]
+                        downstream_bytes = cached["downstream_bytes"]
+                        upstream_bytes = cached["upstream_bytes"]
                         self._consecutive_zero_replays[org_id] = replay_count + 1
 
                         logger.info(
@@ -199,33 +193,15 @@ class ClientOverviewCollector(BaseOrganizationCollector):
                 org_labels = create_org_labels(org_data)
 
                 # Set metrics
-                self._set_metric_value(
-                    "_clients_total",
-                    org_labels,
-                    total_clients,
-                    ttl_seconds=ttl,
-                )
-
-                self._set_metric_value(
-                    "_usage_total_kb",
-                    org_labels,
-                    total_bytes,
-                    ttl_seconds=ttl,
-                )
-
-                self._set_metric_value(
-                    "_usage_downstream_kb",
-                    org_labels,
-                    downstream_bytes,
-                    ttl_seconds=ttl,
-                )
-
-                self._set_metric_value(
-                    "_usage_upstream_kb",
-                    org_labels,
-                    upstream_bytes,
-                    ttl_seconds=ttl,
-                )
+                for gauge, value in (
+                    ("_clients_total", total_clients),
+                    ("_usage_total_kb", total_bytes),
+                    ("_usage_downstream_kb", downstream_bytes),
+                    ("_usage_upstream_kb", upstream_bytes),
+                ):
+                    # A missing field is no reading, not a zero.
+                    if value is not None:
+                        self._set_metric_value(gauge, org_labels, value, ttl_seconds=ttl)
 
             else:
                 logger.warning("No client overview data available", org_id=org_id)
@@ -236,8 +212,9 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             return True
 
         except Exception as e:
-            # Check if this is a 404 error (endpoint might not be available)
-            if "404" in str(e):
+            # A 402 or 404 by its HTTP status: the text can quote a number of its own.
+            category = categorize_error(e)
+            if category is ErrorCategory.API_NOT_AVAILABLE:
                 logger.debug(
                     "Client overview API not available for organization",
                     org_id=org_id,
@@ -252,4 +229,4 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             )
             # A real (non-404) failure must be surfaced to OrgHealthTracker via
             # the parent (F-172).
-            return categorize_error(e)
+            return category

@@ -206,9 +206,6 @@ def serve(
         ],
     )
     dashboard.reply("getOrganizationDevicesSystemMemoryUsageHistoryByInterval", {"items": []})
-    # The device collector asks every organisation for these, with or without switches.
-    dashboard.reply("getOrganizationSwitchPortsOverview", {"counts": {"total": 0}})
-    dashboard.reply("getOrganizationSummarySwitchPowerHistory", [])
     dashboard.reply(STATUSES, [status_row()])
     dashboard.reply(BANDS_OP, items(bands()))
     dashboard.reply(TOWERS_OP, items(tower()))
@@ -966,10 +963,7 @@ class TestFailures(MGBehaviour):
     async def test_unavailable_endpoint_is_not_counted(
         self, collector, dashboard, published, operation: str, status: int
     ) -> None:
-        """No answer publishes nothing, and counts only as api_not_available.
-
-        Current behaviour: docs/upgrading.md says a 402 or 404 adds nothing to the counter.
-        """
+        """docs/upgrading.md: a 402 or 404 publishes nothing and adds nothing to the counter."""
         serve(dashboard)
         dashboard.reply(operation, {"errors": ["Not found"]}, status=status)
 
@@ -977,9 +971,7 @@ class TestFailures(MGBehaviour):
 
         for metric in FAMILIES_OF[operation]:
             assert published.series(metric) == {}
-        assert {dict(key)["error_type"] for key in published.series(ERRORS)} == {
-            "api_not_available"
-        }
+        assert published.series(ERRORS) == {}
 
     @pytest.mark.parametrize("operation", MG_OPERATIONS)
     async def test_failure_after_success_writes_no_zero(

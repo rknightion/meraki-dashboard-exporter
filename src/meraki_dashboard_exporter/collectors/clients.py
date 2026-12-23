@@ -20,6 +20,7 @@ from ..core.constants.api_constants import MERAKI_KB_BYTES
 from ..core.constants.metrics_constants import CollectorMetricName
 from ..core.error_handling import (
     ErrorCategory,
+    categorize_error,
     validate_response_format,
     with_error_handling,
 )
@@ -671,7 +672,7 @@ class ClientsCollector(MetricCollector):
                 network_name=network_name,
                 error_type=type(e).__name__,
             )
-            self._track_error(ErrorCategory.API_CLIENT_ERROR)
+            self._track_logged_failure(e)
             return False
 
         # Accumulate for the aggregate INFO summary emitted by _collect_impl (F-171).
@@ -715,7 +716,15 @@ class ClientsCollector(MetricCollector):
         )
 
         # Update metrics
-        await self._update_metrics(org_id, org_name, network_id, network_name, clients, hostnames)
+        await self._update_metrics(
+            org_id,
+            org_name,
+            network_id,
+            network_name,
+            clients,
+            hostnames,
+            complete_snapshot=complete_snapshot,
+        )
 
         # Collect application usage data
         await self._collect_application_usage(org_id, org_name, network_id, network_name, clients)
@@ -1025,8 +1034,8 @@ class ClientsCollector(MetricCollector):
         totals: dict[str, tuple[float, float]] = {}
         for row in application_usage:
             application = self._sanitize_application_name(row.get("application"))
-            received = float(row.get("received", 0))
-            sent = float(row.get("sent", 0))
+            received = float(row.get("received") or 0)
+            sent = float(row.get("sent") or 0)
             previous_received, previous_sent = totals.get(application, (0.0, 0.0))
             totals[application] = (previous_received + received, previous_sent + sent)
 
@@ -1118,6 +1127,8 @@ class ClientsCollector(MetricCollector):
         hostnames: dict[str, str | None],
         current: int = 0,
         total: int = 0,
+        *,
+        complete_snapshot: bool,
     ) -> None:
         """Update Prometheus metrics for clients.
 
@@ -1139,6 +1150,9 @@ class ClientsCollector(MetricCollector):
             Current progress (for logging).
         total : int
             Total items (for logging).
+        complete_snapshot : bool
+            False when a client limit cut the list, so that a count it no longer has may still
+            have clients.
 
         """
         # Per-series TTL for the clients_list group so a stretched cadence does
@@ -1190,43 +1204,33 @@ class ClientsCollector(MetricCollector):
             )
 
             # Set client status
-            status_value = 1 if client.status == "Online" else 0
-            self._set_metric(
-                self.client_status,
-                labels,
-                status_value,
-                ClientMetricName.CLIENT_STATUS.value,
-                ttl_seconds=ttl,
-            )
+            if client.status is not None:
+                self._set_metric(
+                    self.client_status,
+                    labels,
+                    1 if client.status == "Online" else 0,
+                    ClientMetricName.CLIENT_STATUS.value,
+                    ttl_seconds=ttl,
+                )
 
-            # Set usage metrics (as gauges - these are point-in-time measurements)
-            if client.usage:
-                sent_kb = client.usage.get("sent", 0)
-                recv_kb = client.usage.get("recv", 0)
-                total_kb = client.usage.get("total", 0)
-
-                # Set gauge values (API returns Meraki KB; convert to bytes, x1024)
-                self._set_metric(
-                    self.client_usage_sent,
-                    labels,
-                    float(sent_kb) * MERAKI_KB_BYTES,
-                    ClientMetricName.CLIENT_USAGE_SENT_BYTES.value,
-                    ttl_seconds=ttl,
-                )
-                self._set_metric(
-                    self.client_usage_recv,
-                    labels,
-                    float(recv_kb) * MERAKI_KB_BYTES,
-                    ClientMetricName.CLIENT_USAGE_RECV_BYTES.value,
-                    ttl_seconds=ttl,
-                )
-                self._set_metric(
-                    self.client_usage_total,
-                    labels,
-                    float(total_kb) * MERAKI_KB_BYTES,
-                    ClientMetricName.CLIENT_USAGE_TOTAL_BYTES.value,
-                    ttl_seconds=ttl,
-                )
+            # Set usage metrics (as gauges - these are point-in-time measurements).
+            # The API returns Meraki KB. It sends a total that its document does not list, so
+            # without one the total is the sum. A null volume has no series.
+            usage = client.usage or {}
+            sent_kb = usage.get("sent")
+            recv_kb = usage.get("recv")
+            total_kb = usage.get("total")
+            if total_kb is None and sent_kb is not None and recv_kb is not None:
+                total_kb = sent_kb + recv_kb
+            for gauge, volume_kb, name in (
+                (self.client_usage_sent, sent_kb, ClientMetricName.CLIENT_USAGE_SENT_BYTES),
+                (self.client_usage_recv, recv_kb, ClientMetricName.CLIENT_USAGE_RECV_BYTES),
+                (self.client_usage_total, total_kb, ClientMetricName.CLIENT_USAGE_TOTAL_BYTES),
+            ):
+                if volume_kb is not None:
+                    self._set_metric(
+                        gauge, labels, volume_kb * MERAKI_KB_BYTES, name.value, ttl_seconds=ttl
+                    )
 
             # Emit the id-keyed join metric (issue #533): the only client metric
             # carrying descriptive/PII-ish labels. Numeric series above join back
@@ -1283,6 +1287,7 @@ class ClientsCollector(MetricCollector):
 
         # Update aggregated metrics after processing all clients
         # 1. Wireless capabilities metrics
+        capabilities_series: list[dict[str, str]] = []
         for capability, count in capabilities_count.items():
             # Use create_network_labels for network-level metrics
             network_data = {"id": network_id, "name": network_name}
@@ -1292,6 +1297,7 @@ class ClientsCollector(MetricCollector):
                 org_name=org_name,
                 type=capability,
             )
+            capabilities_series.append(cap_labels)
             self._set_metric(
                 self.client_capabilities_count,
                 cap_labels,
@@ -1305,8 +1311,15 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
+        self._expire_absent_series(
+            self.client_capabilities_count,
+            (network_id,),
+            capabilities_series,
+            complete=complete_snapshot,
+        )
 
         # 2. SSID metrics
+        ssid_series: list[dict[str, str]] = []
         for ssid_name, count in ssid_count.items():
             # Use create_network_labels for network-level metrics
             network_data = {"id": network_id, "name": network_name}
@@ -1316,6 +1329,7 @@ class ClientsCollector(MetricCollector):
                 org_name=org_name,
                 ssid=ssid_name,
             )
+            ssid_series.append(ssid_labels)
             self._set_metric(
                 self.clients_per_ssid,
                 ssid_labels,
@@ -1329,8 +1343,12 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
+        self._expire_absent_series(
+            self.clients_per_ssid, (network_id,), ssid_series, complete=complete_snapshot
+        )
 
         # 3. VLAN metrics
+        vlan_series: list[dict[str, str]] = []
         for vlan_id, count in vlan_count.items():
             # Use create_network_labels for network-level metrics
             network_data = {"id": network_id, "name": network_name}
@@ -1340,6 +1358,7 @@ class ClientsCollector(MetricCollector):
                 org_name=org_name,
                 vlan=vlan_id,
             )
+            vlan_series.append(vlan_labels)
             self._set_metric(
                 self.clients_per_vlan,
                 vlan_labels,
@@ -1353,6 +1372,9 @@ class ClientsCollector(MetricCollector):
                 count=count,
                 network_id=network_id,
             )
+        self._expire_absent_series(
+            self.clients_per_vlan, (network_id,), vlan_series, complete=complete_snapshot
+        )
 
     @with_error_handling(
         operation="Collect application usage",
@@ -1422,6 +1444,7 @@ class ClientsCollector(MetricCollector):
         # 1000 client IDs, but passing that many as a comma-separated query param risks
         # an HTTP 414 (URI Too Long) at scale -- cap well below that (#525).
         batch_size = 100
+        answered = 0
         for i in range(0, len(client_ids), batch_size):
             batch_ids = client_ids[i : i + batch_size]
 
@@ -1444,6 +1467,8 @@ class ClientsCollector(MetricCollector):
                     ),
                 )
 
+                answered += 1
+
                 # Process usage data for each client
                 for client_usage in usage_data:
                     client_id = client_usage.get("clientId")
@@ -1453,7 +1478,7 @@ class ClientsCollector(MetricCollector):
                     # Bound the per-client application dimension before metric
                     # emission. See _bound_application_usage for the stable tie-break.
                     for sanitized_app, (received_kb, sent_kb) in self._bound_application_usage(
-                        client_usage.get("applicationUsage", [])
+                        client_usage.get("applicationUsage") or []
                     ).items():
                         total_kb = received_kb + sent_kb
 
@@ -1507,9 +1532,15 @@ class ClientsCollector(MetricCollector):
                     batch_size=len(batch_ids),
                     error_type=type(e).__name__,
                 )
-                self._track_error(ErrorCategory.API_CLIENT_ERROR)
+                self._track_logged_failure(e)
+                if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
+                    answered += 1
                 # Continue with next batch
                 continue
+
+        if not answered:
+            # Leave the interval open, so that the next client list tries again.
+            return
 
         self._last_app_usage_by_network[network_id] = time.time()
         # The app-usage group's cadence is enforced locally per network rather
@@ -1613,6 +1644,7 @@ class ClientsCollector(MetricCollector):
         )
 
         # Process each wireless client individually. One API call per client.
+        answered = 0
         for client in clients_to_query:
             try:
                 signal_response = await facade_for(self).call(
@@ -1631,6 +1663,8 @@ class ClientsCollector(MetricCollector):
                         operation="getNetworkWirelessSignalQualityHistory",
                     ),
                 )
+
+                answered += 1
 
                 if not signal_data:
                     logger.debug(
@@ -1700,9 +1734,15 @@ class ClientsCollector(MetricCollector):
                     network_id=network_id,
                     error_type=type(e).__name__,
                 )
-                self._track_error(ErrorCategory.API_CLIENT_ERROR)
+                self._track_logged_failure(e)
+                if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
+                    answered += 1
                 # Continue with next client
                 continue
+
+        if not answered:
+            # Leave the interval open, so that the next client list tries again.
+            return
 
         # Record the run so the interval gate can throttle the next cycle (F-060).
         self._last_signal_quality_by_network[network_id] = time.time()
