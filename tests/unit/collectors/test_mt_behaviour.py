@@ -1099,6 +1099,39 @@ class TestSensorSchedule(Scheduled):
         await collector.collect()
         assert len(dashboard.sent(READINGS)) == 2
 
+    async def test_one_due_cycle_polls_both_sensor_operations_for_each_organization(
+        self, collector, dashboard, scheduler, clock
+    ) -> None:
+        """The group clock belongs to the cycle, not to the first organisation."""
+        dashboard.reply(
+            "getOrganizations", [{"id": "1", "name": "Org 1"}, {"id": "2", "name": "Org 2"}]
+        )
+        dashboard.reply("getOrganizationNetworks", [network("N_9")], organizationId="2")
+        dashboard.reply(
+            "getOrganizationDevices", [device("Q2XX-0000-0009", "N_9")], organizationId="2"
+        )
+
+        await collector.collect()
+
+        sent = {
+            operation: [request.path["organizationId"] for request in dashboard.sent(operation)]
+            for operation in (READINGS, GATEWAYS)
+        }
+        assert sent == {READINGS: ["1", "2"], GATEWAYS: ["1", "2"]}, (
+            "a due MT cycle must poll both operations for both organisations"
+        )
+        [first] = scheduler.diagnostics()["groups"]
+        assert first["attempts"] == 1
+        assert first["last_success_timestamp_seconds"] is not None
+
+        clock.ahead = 800
+        await collector.collect()
+
+        assert all(len(dashboard.sent(operation)) == 2 for operation in sent)
+        [second] = scheduler.diagnostics()["groups"]
+        assert second["attempts"] == first["attempts"]
+        assert second["last_success_timestamp_seconds"] == first["last_success_timestamp_seconds"]
+
     async def test_a_failure_is_not_recorded_as_a_success(
         self, collector, dashboard, scheduler
     ) -> None:
