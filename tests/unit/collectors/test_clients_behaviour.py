@@ -17,6 +17,7 @@ from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
 from meraki_dashboard_exporter.core.config import Settings
+from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.org_health import OrgHealthTracker
 from meraki_dashboard_exporter.core.scheduler import EndpointScheduler
@@ -832,7 +833,8 @@ class TestScope(ClientsBehaviour):
         dashboard.reply(CLIENTS_OP, EXHAUSTED)
         await inventory.invalidate()
 
-        await collector.collect()
+        with pytest.raises(NothingCollectedError):
+            await collector.collect()
 
         assert {name: published.series(name) for name in before} == before
 
@@ -843,7 +845,8 @@ class TestScope(ClientsBehaviour):
         tracker.record_failure("1", "Org")
         collector.org_health_tracker = tracker
 
-        await collector.collect()
+        with pytest.raises(NothingCollectedError):
+            await collector.collect()
 
         assert dashboard.sent(CLIENTS_OP) == []
 
@@ -970,7 +973,8 @@ class TestSchedule(SignalOn):
         serve(dashboard, client())
         dashboard.reply(CLIENTS_OP, EXHAUSTED)
 
-        await collector.collect()
+        with pytest.raises(NothingCollectedError):
+            await collector.collect()
 
         exporter = PublishedMetrics(REGISTRY)
         failures = "meraki_exporter_scheduler_group_failures_total"

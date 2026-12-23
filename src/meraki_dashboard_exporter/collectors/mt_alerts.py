@@ -10,19 +10,17 @@ the org-wide `MTSensorCollector`.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import Any, ClassVar, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.api_facade import facade_for
-from ..core.async_utils import ManagedTaskGroup
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import MTMetricName, ProductType
 from ..core.domain_models import SensorAlertsOverviewByMetric
 from ..core.error_handling import (
     ErrorCategory,
-    NothingCollectedError,
     validate_response_format,
     with_error_handling,
 )
@@ -32,15 +30,6 @@ from ..core.logging_helpers import LogContext, log_metric_collection_summary
 from ..core.metrics import LabelName, create_labels
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
-
-if TYPE_CHECKING:
-    from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
-
-    from ..core.config import Settings
-    from ..core.metric_expiration import MetricExpirationManager
-    from ..core.org_health import OrgHealthTracker
-    from ..services.inventory import OrganizationInventory
 
 logger = get_logger(__name__)
 
@@ -140,35 +129,6 @@ class MTSensorAlertsCollector(MetricCollector):
         ),
     )
 
-    def __init__(
-        self,
-        api: DashboardAPI,
-        settings: Settings,
-        inventory: OrganizationInventory,
-        registry: CollectorRegistry | None = None,
-        expiration_manager: MetricExpirationManager | None = None,
-        rate_limiter: Any | None = None,
-        scheduler: Any | None = None,
-        data_log_emitter: Any | None = None,
-        org_health_tracker: OrgHealthTracker | None = None,
-    ) -> None:
-        """Initialize MT sensor alerts collector."""
-        super().__init__(
-            api,
-            settings,
-            inventory,
-            registry,
-            expiration_manager,
-            rate_limiter,
-            scheduler=scheduler,
-            data_log_emitter=data_log_emitter,
-        )
-
-        # Shared per-org health tracker (F-169): when present, per-org collection is
-        # skipped for organizations currently in backoff. Gating consumer only -- the
-        # tracker is owned/updated by OrganizationCollector.
-        self.org_health_tracker = org_health_tracker
-
     def _initialize_metrics(self) -> None:
         """Initialize sensor alerting metrics."""
         self._alerting_sensors_count = self._create_gauge(
@@ -208,9 +168,8 @@ class MTSensorAlertsCollector(MetricCollector):
         )
 
     async def _collect_impl(self) -> None:
-        """Collect network-wide sensor alerting counts across all organizations."""
-        start_time = asyncio.get_event_loop().time()
-        organizations_processed = 0
+        """Collect network-wide sensor alerting counts."""
+        start_time = asyncio.get_running_loop().time()
 
         # #617 gate: skip the whole per-network fan-out only when NONE of this
         # collector's three groups (alerting counts, alert profiles, #308
@@ -225,62 +184,30 @@ class MTSensorAlertsCollector(MetricCollector):
             logger.debug("No MT sensor alert-family groups due this heartbeat; skipping")
             return
 
-        organizations = await self.inventory.get_organizations()
-        if not organizations:
-            logger.warning("No organizations found for MT sensor alerts collection")
-            return
-
-        # Backoff check moved into the coordinator's task-creation loop (#509 /
-        # frozen rule 2c) so an all-orgs-in-backoff cycle can't masquerade as
-        # success -- checked before constructing the worker coroutine to avoid
-        # never-awaited-coroutine warnings.
-        skipped_backoff = 0
         # Which groups sent a request, and which of those got an answer.
         asked: set[EndpointGroupName] = set()
         answered: set[EndpointGroupName] = set()
-        async with ManagedTaskGroup(
-            name="mt_sensor_alerts_collector_orgs",
-            max_concurrency=self.settings.api.concurrency_limit,
-        ) as group:
-            for org in organizations:
-                org_id = org["id"]
-                org_name = org.get("name", org_id)
-                if (
-                    self.org_health_tracker is not None
-                    and not self.org_health_tracker.should_collect(org_id)
-                ):
-                    skipped_backoff += 1
-                    logger.debug(
-                        "Skipping MT sensor alert collection for organization in backoff",
-                        org_id=org_id,
-                        org_name=org_name,
-                    )
-                    continue
-                await group.create_task(
-                    self._collect_org_sensor_alerts(
-                        org_id,
-                        org_name,
-                        alerts_due=alerts_due,
-                        profiles_due=profiles_due,
-                        relationships_due=relationships_due,
-                        asked=asked,
-                        answered=answered,
-                    ),
-                    name=f"org_{org_id}",
-                )
-                organizations_processed += 1
 
-        attempted = len(organizations) - skipped_backoff
-        no_org_collected = group.succeeded_count == 0 and (group.failed_count > 0 or attempted == 0)
-        # A failed fetch is logged and counted where it happens, so an organisation
-        # task succeeds even when every request it sent failed.
-        if no_org_collected or (asked and not answered):
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=attempted,
-                failed=group.failed_count if no_org_collected else attempted,
-                skipped_backoff=skipped_backoff,
+        async def collect_org(org: dict[str, Any]) -> bool:
+            org_id = org["id"]
+            org_asked: set[EndpointGroupName] = set()
+            org_answered: set[EndpointGroupName] = set()
+            await self._collect_org_sensor_alerts(
+                org_id,
+                org.get("name", org_id),
+                alerts_due=alerts_due,
+                profiles_due=profiles_due,
+                relationships_due=relationships_due,
+                asked=org_asked,
+                answered=org_answered,
             )
+            asked.update(org_asked)
+            answered.update(org_answered)
+            return not org_asked or bool(org_answered)
+
+        organizations_processed = await self._collect_organizations(collect_org)
+        if not organizations_processed:
+            return
 
         # Advance the scheduler's last-ran clock for each due group, except one
         # whose every request failed: that attempt is then counted as a failure.
@@ -295,7 +222,7 @@ class MTSensorAlertsCollector(MetricCollector):
         log_metric_collection_summary(
             "MTSensorAlertsCollector",
             metrics_collected=0,
-            duration_seconds=asyncio.get_event_loop().time() - start_time,
+            duration_seconds=asyncio.get_running_loop().time() - start_time,
             organizations_processed=organizations_processed,
             api_calls_made=0,
         )
@@ -316,10 +243,6 @@ class MTSensorAlertsCollector(MetricCollector):
         answered: set[EndpointGroupName] | None = None,
     ) -> None:
         """Collect sensor alerting counts for all sensor-capable networks in an organization.
-
-        Note: the org-health-backoff gate has moved to ``_collect_impl`` (#509)
-        so an all-orgs-in-backoff cycle is visible to the coordinator's failure
-        accounting; this method no longer re-checks it.
 
         Parameters
         ----------

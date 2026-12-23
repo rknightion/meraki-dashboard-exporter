@@ -49,25 +49,6 @@ def calculate_collector_admission_limit(settings: Any) -> int:
     return min(configured, executor_capacity)
 
 
-# Collectors that consult the shared OrgHealthTracker to skip per-org collection
-# for organizations currently in exponential backoff (F-169). Three of them also
-# *record* their per-org verdict into the tracker, each under its own failure
-# domain (#547): OrganizationCollector (SOURCE_ORGANIZATION), DeviceCollector
-# (SOURCE_DEVICE), and NetworkHealthCollector (SOURCE_NETWORK_HEALTH) -- so a
-# persistent failure in any one domain engages backoff even when the org
-# collector is healthy or disabled. ClientsCollector, AlertsCollector, and
-# MTSensorAlertsCollector remain gating consumers only (read should_collect,
-# never mutate the tracker).
-_ORG_HEALTH_TRACKER_COLLECTORS = frozenset({
-    "OrganizationCollector",
-    "DeviceCollector",
-    "NetworkHealthCollector",
-    "ClientsCollector",
-    "AlertsCollector",
-    "MTSensorAlertsCollector",
-})
-
-
 class CollectorManager:
     """Manages and coordinates metric collectors on per-collector, group-clocked loops.
 
@@ -270,12 +251,6 @@ class CollectorManager:
                 continue
 
             try:
-                # Create instance of the collector with inventory service and expiration manager
-                # Pass the shared org_health_tracker to every collector that gates
-                # per-org collection on it for graceful degradation (F-169).
-                extra_kwargs: dict[str, Any] = {}
-                if collector_name in _ORG_HEALTH_TRACKER_COLLECTORS:
-                    extra_kwargs["org_health_tracker"] = self.org_health_tracker
                 collector_instance = collector_class(
                     api=self.client.api,
                     settings=self.settings,
@@ -284,7 +259,7 @@ class CollectorManager:
                     rate_limiter=self.rate_limiter,
                     scheduler=self.scheduler,
                     data_log_emitter=self.data_log_emitter,
-                    **extra_kwargs,
+                    org_health_tracker=self.org_health_tracker,
                 )
                 # Index and lock it either way, so the control API can answer
                 # "disabled" for a collector switched off by its own setting

@@ -6,31 +6,23 @@ This collector handles environmental sensor metrics from MT devices.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 
 from ..core.collector import MetricCollector
 from ..core.constants import MTMetricName
-from ..core.logging import get_logger
 from ..core.logging_helpers import log_metric_collection_summary
 from ..core.metrics import LabelName
+from ..core.org_health import SOURCE_GLOBAL
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName, pages
 from .devices import MTCollector
-
-if TYPE_CHECKING:
-    from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
-
-    from ..core.config import Settings
-    from ..core.metric_expiration import MetricExpirationManager
-    from ..services.inventory import OrganizationInventory
-
-logger = get_logger(__name__)
 
 
 @register_collector
 class MTSensorCollector(MetricCollector):
     """Collector for fast-moving sensor metrics (MT devices)."""
+
+    org_health_source = SOURCE_GLOBAL
 
     # #617 §2 (FAST heartbeat). One group spans both org-wide fetches this
     # collector issues per cycle: the latest sensor readings and the
@@ -49,29 +41,8 @@ class MTSensorCollector(MetricCollector):
         ),
     )
 
-    def __init__(
-        self,
-        api: DashboardAPI,
-        settings: Settings,
-        inventory: OrganizationInventory,
-        registry: CollectorRegistry | None = None,
-        expiration_manager: MetricExpirationManager | None = None,
-        rate_limiter: Any | None = None,
-        scheduler: Any | None = None,
-        data_log_emitter: Any | None = None,
-    ) -> None:
-        """Initialize MT sensor collector."""
-        super().__init__(
-            api,
-            settings,
-            inventory,
-            registry,
-            expiration_manager,
-            rate_limiter,
-            scheduler=scheduler,
-            data_log_emitter=data_log_emitter,
-        )
-        # MTCollector publishes through this collector's gauges, schedule and inventory.
+    def _initialize_collector(self) -> None:
+        """Initialize the sub-collector that publishes the sensor readings."""
         self.mt_collector = MTCollector(self)
 
     def _initialize_metrics(self) -> None:
@@ -388,16 +359,15 @@ class MTSensorCollector(MetricCollector):
         )
 
     async def _collect_impl(self) -> None:
-        """Collect sensor metrics by delegating to MT collector.
+        """Collect sensor metrics by delegating to the MT collector."""
+        start_time = asyncio.get_running_loop().time()
 
-        No blanket error handling here (#509) — exceptions from
-        ``collect_sensor_metrics`` (including ``NothingCollectedError``) must
-        propagate so the manager records the cycle as a failure.
-        """
-        start_time = asyncio.get_event_loop().time()
+        async def collect_org(org: dict[str, Any]) -> bool:
+            return await self.mt_collector.collect_sensor_metrics(
+                org["id"], org.get("name", org["id"])
+            )
 
-        # Delegate to MT collector to collect sensor metrics
-        await self.mt_collector.collect_sensor_metrics()
+        await self._collect_organizations(collect_org, batch_size=1)
 
         # Log collection summary
         # The actual metrics count and API calls will be tracked by MTCollector

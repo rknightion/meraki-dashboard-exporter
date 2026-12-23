@@ -42,7 +42,6 @@ from ..core.collector import MetricCollector
 from ..core.constants import InsightMetricName, ProductType
 from ..core.error_handling import (
     ErrorCategory,
-    NothingCollectedError,
     validate_response_format,
     with_error_handling,
 )
@@ -50,6 +49,7 @@ from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
 from ..core.logging_helpers import LogContext
 from ..core.metrics import LabelName, create_labels
+from ..core.org_health import SOURCE_GLOBAL
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
 
@@ -201,18 +201,10 @@ class InsightCollector(MetricCollector):
         """Name the flag an operator would flip to turn this collector on."""
         return "collectors.collect_insight is false"
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """Initialize the Insight collector.
+    org_health_source = SOURCE_GLOBAL
 
-        Parameters
-        ----------
-        *args : Any
-            Positional arguments forwarded to :class:`MetricCollector`.
-        **kwargs : Any
-            Keyword arguments forwarded to :class:`MetricCollector`.
-
-        """
-        super().__init__(*args, **kwargs)
+    def _initialize_collector(self) -> None:
+        """Initialize the monitored-application and info-label caches."""
         # Per-org cache of the selected (post-cap) monitored applications so a
         # heartbeat where only INSIGHT_APP_HEALTH is due (its 900s floor fires
         # more often than the 3600s applications floor) can fan out without a
@@ -287,7 +279,7 @@ class InsightCollector(MetricCollector):
         )
 
     async def _collect_impl(self) -> None:
-        """Collect Insight application-health metrics across all organizations."""
+        """Collect Insight application-health metrics when due."""
         if not self.settings.collectors.collect_insight:
             logger.debug("Insight collection disabled (collect_insight=False); skipping")
             return
@@ -300,18 +292,12 @@ class InsightCollector(MetricCollector):
             logger.debug("No Insight groups due this heartbeat; skipping")
             return
 
-        organizations = await self.inventory.get_organizations()
-        if not organizations:
-            logger.debug("No organizations found for Insight collection")
-            return
-
-        health_complete = True
-        apps_answered: list[str] = []
-        health_asked: list[str] = []
-        health_answered: list[str] = []
-        for org in organizations:
+        async def collect_org(org: dict[str, Any]) -> bool:
             org_id = org["id"]
             org_name = org.get("name", org_id)
+            apps_answered: list[str] = []
+            health_asked: list[str] = []
+            health_answered: list[str] = []
             with LogContext(org_id=org_id, org_name=org_name):
                 completed = await self._collect_org(
                     org_id,
@@ -322,29 +308,16 @@ class InsightCollector(MetricCollector):
                     health_asked=health_asked,
                     health_answered=health_answered,
                 )
-            # `with_error_handling` returns None when it swallowed an exception or
-            # the deadline; only an explicit True means the org finished.
-            if completed is not True:
-                health_complete = False
-
-        # Advance the scheduler's last-ran clock for each group that was due. The
-        # health group is marked only when every organization's fan-out finished,
-        # so a cut-short run is recorded as a failure and retried (#980). The same
-        # holds for a fan-out in which every request failed.
-        if apps_due and apps_answered:
-            self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
-        if health_due and health_complete and (health_answered or not health_asked):
-            self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
-
-        # A failed request is logged and counted where it happens. A run in which
-        # none succeeded must not move the success time (#509).
-        failed = bool(health_asked) or not health_complete
-        if failed and not apps_answered and not health_answered:
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=len(organizations),
-                failed=len(organizations),
+            # A cut-short fan-out or one with no answers must be retried (#980).
+            if apps_due and apps_answered:
+                self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
+            if health_due and completed is True and (health_answered or not health_asked):
+                self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
+            return bool(
+                apps_answered or health_answered or (completed is True and not health_asked)
             )
+
+        await self._collect_organizations(collect_org, batch_size=1)
 
     @with_error_handling(
         operation="Collect Insight applications",
