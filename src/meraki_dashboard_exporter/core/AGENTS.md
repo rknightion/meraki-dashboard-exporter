@@ -19,8 +19,8 @@
   `effective_rate_per_second()` feeds straight into the scheduler's next solve. A throttled org's
   cadence therefore changes with no config change.
 - `OrgHealthTracker` (`org_health.py`) backs an org off after 5 consecutive failures, for 60s
-  doubling to a 3600s cap, while healthy orgs keep collecting. An org that vanishes from output for
-  minutes at a time is that backoff, not a collector bug.
+  doubling to a 3600s cap. `MetricCollector` applies it to every collector and fails the skipped run.
+  An org that vanishes from output for minutes at a time is that backoff, not a collector bug.
 - Cardinality endpoints are top-level routes, not nested under `/status` (see `setup_cardinality_endpoint`).
 - `constants/config_constants.py` holds only the `MERAKI_API_BASE_URL*` constants, which back the
   regional-origin allowlist. Runtime config comes from `Settings` / `APISettings`.

@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-import time
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..core.api_facade import facade_for
-from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import OrgMetricName
 from ..core.domain_models import ConfigurationChange
 from ..core.error_handling import (
     CollectorError,
     ErrorCategory,
-    NothingCollectedError,
     validate_response_format,
 )
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
-from ..core.logging_helpers import LogContext, log_metric_collection_summary
+from ..core.logging_helpers import LogContext
 from ..core.metrics import LabelName
+from ..core.org_health import SOURCE_GLOBAL
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
 
@@ -32,6 +30,8 @@ logger = get_logger(__name__)
 @register_collector
 class ConfigCollector(MetricCollector):
     """Collector for configuration and security settings."""
+
+    backoff_source = SOURCE_GLOBAL
 
     # Scheduler endpoint group (#617 §2, SLOW tier). ``config_org`` (pri4) covers
     # the whole per-org config cycle: login security, admins, configuration changes,
@@ -160,81 +160,11 @@ class ConfigCollector(MetricCollector):
             labelnames=[LabelName.ORG_ID],
         )
 
-    async def _collect_impl(self) -> None:
-        """Collect configuration metrics."""
-        start_time = time.time()
-        metrics_collected = 0
-        api_calls_made = 0
-
-        # Scheduler-gated as the ``config_org`` group (#617 §2): the whole SLOW
-        # config cycle is skipped this heartbeat until the group is due (floor
-        # 900s, stretchable to 3600s).
-        if not self._should_run_group(EndpointGroupName.CONFIG_ORG):
-            logger.debug("config_org group not due this heartbeat; skipping config collection")
-            return
-
-        # An organization-fetch failure propagates
-        # out of _collect_impl (no blanket except) so the manager records a
-        # real cycle failure instead of a swallowed one (#509).
-        organizations = await self.inventory.get_organizations()
-        if not organizations:
-            logger.warning("No organizations found for config collection")
-            return
-
-        # Collect metrics for each organization with bounded concurrency
-        # (never raw asyncio.gather) so we respect the API concurrency budget
-        # while still collecting per-org errors (F-016).
-        results = await process_in_batches_with_errors(
-            organizations,
-            self._collect_org_config,
-            batch_size=self.settings.api.concurrency_limit,
-            delay_between_batches=0.0,
-            max_concurrency=self.settings.api.concurrency_limit,
-            item_description="organization",
-            error_context_func=lambda org: {
-                "org_id": org.get("id"),
-                "org_name": org.get("name"),
-            },
-        )
-
-        # Count successful collections
-        failures = sum(1 for _, result in results if isinstance(result, Exception))
-        successes = len(results) - failures
-        for _org, result in results:
-            if not isinstance(result, Exception):
-                # Each org makes 3 API calls (login security + admins + config changes)
-                api_calls_made += 3
-
-        # Log collection summary
-        duration = time.time() - start_time
-        log_metric_collection_summary(
-            "ConfigCollector",
-            metrics_collected=metrics_collected,
-            duration_seconds=duration,
-            organizations_processed=len(organizations),
-            api_calls_made=api_calls_made,
-        )
-
-        # All orgs present but zero org-scope collections succeeded = total
-        # cycle failure (#509 / RES-01) so the manager stops recording a
-        # spurious success and /ready trips correctly.
-        if organizations and successes == 0 and failures > 0:
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=len(organizations),
-                failed=failures,
-            )
-
-        # Record a successful config cycle so the gate throttles the next one.
-        self._mark_group_ran(EndpointGroupName.CONFIG_ORG)
-
-    async def _collect_org_config(self, org: dict[str, Any]) -> None:
-        """Collect configuration for a specific organization.
+    async def _collect_org(self, org: dict[str, Any]) -> None:
+        """Collect configuration for the organization, when ``config_org`` is due.
 
         Each sub-collection is isolated: one broken endpoint never blocks the
-        others (partial failure = org success). Only when ALL sub-collections
-        fail does this org count as failed for the coordinator's #509
-        all-orgs-failed accounting.
+        others. The organization failed only when all of them did.
 
         Parameters
         ----------
@@ -242,8 +172,12 @@ class ConfigCollector(MetricCollector):
             Organization data.
 
         """
+        if not self._should_run_group(EndpointGroupName.CONFIG_ORG):
+            logger.debug("config_org group not due this heartbeat; skipping config collection")
+            return
+
         org_id = org["id"]
-        org_name = org["name"]
+        org_name = org.get("name", org_id)
 
         sub_collections = (
             ("login_security", self._collect_login_security),
@@ -271,6 +205,8 @@ class ConfigCollector(MetricCollector):
                 ErrorCategory.API_CLIENT_ERROR,
                 {"org_id": org_id},
             )
+
+        self._mark_group_ran(EndpointGroupName.CONFIG_ORG)
 
     def _set_org_metric(self, gauge: Gauge, org_id: str, value: float) -> None:
         """Set an organization's series and let it expire with the config_org group."""

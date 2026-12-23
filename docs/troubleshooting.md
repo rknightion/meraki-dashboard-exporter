@@ -122,28 +122,29 @@ expecting its series in `/metrics`.
 
 ## Per-org backoff (repeated collection skips for one organization)
 
-**Symptom:** one organization's metrics stop updating (or were never populated) while others in
-the same exporter instance are fine.
+**Symptom:** the organization's metrics stop updating (or were never populated), and collectors
+fail with `NothingCollectedError`.
 
 **Check:**
 
 - Log lines: `"Organization entering backoff"` (fields: `org_id`, `org_name`, `source`,
   `consecutive_failures`, `backoff_seconds`) and, on recovery, `"Organization failure domain recovered from backoff"`.
-- Per-collector skip lines while an org is backed off: `"Skipping organization collection due to
-  backoff"`, `"Skipping device collection for organization in backoff"`, `"Skipping network health
-  collection for organization in backoff"`, `"Skipping client collection for organization in
-  backoff"`, `"Skipping alert collection for organization in backoff"`, `"Skipping MT sensor alert
-  collection for organization in backoff"`.
+- One line for each collector run that backoff skipped: `"Skipping collection for organization in
+  backoff"` (fields: `collector`, `org_id`, `org_name`, `consecutive_failures`).
+- `io_m7kni_exporter_collector_errors_total{error_type="NothingCollectedError"}` and
+  `meraki_exporter_collector_failure_streak`: a run that backoff skipped collected nothing, so it
+  counts as a failed run for every collector.
 - `meraki_exporter_org_collection_status{org_id="..."}` - 1 when the last collection succeeded, 0
   when it failed or the org is currently in backoff.
 
 **How it works (`core/org_health.py`'s `OrgHealthTracker`):** backoff is tracked per failure
 *source* (organization, device, network-health collectors each report independently under their
-own bucket), and the *effective* consecutive-failure count driving backoff is the **max across all
-sources** - a persistent failure in any one domain is enough to back the org off, even if the
-others are healthy. Backoff duration grows exponentially (`base_backoff * 2^(failures -
-threshold)`, capped at `max_backoff`) and clears automatically once **every** source's failure
-count drops back under the threshold.
+own bucket). The organization, device and network health collectors each pause for a backoff in their
+own bucket. The alerts, clients and MT sensor alert collectors pause while **any** bucket is in
+backoff. The config, Insight and MT sensor collectors pause only for an organization-wide verdict,
+which pauses every collector: the API refused the key, or two buckets failed to connect. Backoff
+duration grows exponentially (`base_backoff * 2^(failures - threshold)`, capped at `max_backoff`), and
+a bucket clears with its first success.
 
 **Fix:** the underlying cause is almost always a real per-org API failure (auth, org-specific 403,
 persistent 5xx from Meraki) - fix that and the org recovers automatically on its next successful

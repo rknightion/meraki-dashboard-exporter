@@ -123,8 +123,8 @@ advances the clock) or `mark_not_applicable` (there was nothing to fetch). When 
 `collectors.collector_timeout`.
 
 The sensor alert overview group also records success when there are no sensor networks to query.
-If the configuration collector receives an empty organisation list after opening its group, that
-group is counted as a failure even though there was nothing to fetch.
+A collector opens no group while the organisation is in backoff, so a skipped run counts no group
+attempt and no group failure. The run itself counts as failed.
 
 | How the last attempt ended | When the group is next due |
 | --- | --- |

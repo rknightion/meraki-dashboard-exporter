@@ -211,7 +211,7 @@ docker compose up -d
 
 A collector cycle can **succeed overall** — `/ready` stays `200`, and the coordinator does not
 raise — while one or more *sub-phases* inside it fail and are silently tolerated. This is
-deliberate resilience (a single broken endpoint, e.g. one MX VPN fetch or one org's config
+deliberate resilience (a single broken endpoint, e.g. one MX VPN fetch or one config
 sub-collection, must never abort the rest of that cycle's collection), but it means the honest
 top-level failure signals
 (a raised `_collect_impl()`, `/health` staleness, `meraki_exporter_org_collection_status`) can stay

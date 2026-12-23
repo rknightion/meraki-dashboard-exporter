@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import asyncio
 import functools
 import math
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from time import monotonic
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 
-from ..core.async_utils import ManagedTaskGroup
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import NetworkHealthMetricName, NetworkMetricName, ProductType
 from ..core.error_handling import (
     ErrorCategory,
-    NothingCollectedError,
     categorize_error,
     with_error_handling,
 )
@@ -28,8 +25,8 @@ from ..core.fanout_cursor import (
 )
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_batch_operation
-from ..core.logging_helpers import log_metric_collection_summary
 from ..core.metrics import LabelName
+from ..core.org_health import SOURCE_NETWORK_HEALTH
 from ..core.otel_tracing import trace_method
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName, pages
@@ -41,17 +38,6 @@ from .network_health_collectors.latency_stats import LatencyStatsCollector
 from .network_health_collectors.mesh import MeshCollector
 from .network_health_collectors.rf_health import RFHealthCollector
 from .network_health_collectors.ssid_performance import SSIDPerformanceCollector
-
-if TYPE_CHECKING:
-    from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
-
-    from ..core.config import Settings
-    from ..core.metric_expiration import MetricExpirationManager
-    from ..core.org_health import OrgHealthTracker
-    from ..services.inventory import OrganizationInventory
-
-from ..core.org_health import SOURCE_NETWORK_HEALTH
 
 logger = get_logger(__name__)
 
@@ -73,6 +59,10 @@ _BUNDLE_CALL_COSTS = {
 @register_collector
 class NetworkHealthCollector(MetricCollector):
     """Collector for medium-moving network health metrics."""
+
+    # This collector also records its own verdict under this source (#547), so failing
+    # network endpoints engage backoff even when the organization collector is healthy.
+    backoff_source = SOURCE_NETWORK_HEALTH
 
     # Endpoint-group declarations for the adaptive scheduler (#617 §2). All
     # network-health groups run on the MEDIUM heartbeat at priority 3
@@ -157,38 +147,10 @@ class NetworkHealthCollector(MetricCollector):
         ),
     )
 
-    def __init__(
-        self,
-        api: DashboardAPI,
-        settings: Settings,
-        inventory: OrganizationInventory,
-        registry: CollectorRegistry | None = None,
-        expiration_manager: MetricExpirationManager | None = None,
-        rate_limiter: Any | None = None,
-        scheduler: Any | None = None,
-        data_log_emitter: Any | None = None,
-        org_health_tracker: OrgHealthTracker | None = None,
-    ) -> None:
-        """Initialize network health collector with sub-collectors."""
-        super().__init__(
-            api,
-            settings,
-            inventory,
-            registry,
-            expiration_manager,
-            rate_limiter,
-            scheduler=scheduler,
-            data_log_emitter=data_log_emitter,
-        )
-
-        # Shared per-org health tracker (F-169 / #547): when present, per-org
-        # collection is skipped for organizations currently in backoff, AND this
-        # collector reports its own per-org verdict into the tracker under the
-        # SOURCE_NETWORK_HEALTH failure domain so network-endpoint failures engage
-        # backoff even when the organization collector is healthy or disabled.
-        self.org_health_tracker = org_health_tracker
+    def _initialize_state(self) -> None:
+        """Create the sub-collectors and the per-network sweep state."""
         self._bundle_cursors: dict[str, dict[EndpointGroupName, FanoutCursor]] = {}
-        # Parallel org workers and their network tasks inherit their own sweep TTLs.
+        # The network tasks of a sweep inherit its TTLs.
         self._bundle_ttls: ContextVar[dict[EndpointGroupName, float | None] | None] = ContextVar(
             "network_health_bundle_ttls", default=None
         )
@@ -338,114 +300,9 @@ class NetworkHealthCollector(MetricCollector):
             ],
         )
 
-    async def _collect_impl(self) -> None:
-        """Collect network health metrics with parallel organization processing.
-
-        Organizations are processed in parallel with bounded concurrency
-        to significantly improve performance for multi-org deployments.
-
-        Raises
-        ------
-        NothingCollectedError
-            If organizations were present but every org-scope worker failed
-            or was skipped for backoff (#509 / RES-01) — a failure signal for
-            the manager instead of a spurious success.
-
-        """
-        start_time = asyncio.get_event_loop().time()
-        metrics_collected = 0
-        organizations_processed = 0
-        api_calls_made = 0
-
-        # Get organizations (raises on total failure; no blanket swallow).
-        organizations = await self._fetch_organizations()
-        if organizations is not None:
-            for org_id in self._bundle_cursors.keys() - {org["id"] for org in organizations}:
-                del self._bundle_cursors[org_id]
-        if not organizations:
-            logger.warning("No organizations found for network health collection")
-            return
-        api_calls_made += 1
-
-        logger.info(
-            "Starting parallel organization processing",
-            org_count=len(organizations),
-            concurrency_limit=self.settings.api.concurrency_limit,
-        )
-
-        # Process organizations in parallel with bounded concurrency. Backoff
-        # checks happen here (before task creation) rather than inside the
-        # worker so an all-in-backoff cycle can't masquerade as success (#509).
-        skipped_backoff = 0
-        async with ManagedTaskGroup(
-            name="network_health_collector_orgs",
-            max_concurrency=self.settings.api.concurrency_limit,
-        ) as group:
-            for org in organizations:
-                org_id = org["id"]
-                org_name = org.get("name", org_id)
-                if (
-                    self.org_health_tracker is not None
-                    and not self.org_health_tracker.should_collect(
-                        org_id, source=SOURCE_NETWORK_HEALTH
-                    )
-                ):
-                    skipped_backoff += 1
-                    logger.debug(
-                        "Skipping network health collection for organization in backoff",
-                        org_id=org_id,
-                        org_name=org_name,
-                    )
-                    continue
-                await group.create_task(
-                    self._collect_org_network_health(org_id, org_name),
-                    name=f"org_{org_id}",
-                )
-                organizations_processed += 1
-
-        attempted = len(organizations) - skipped_backoff
-        if (
-            organizations
-            and group.succeeded_count == 0
-            and (group.failed_count > 0 or attempted == 0)
-        ):
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=attempted,
-                failed=group.failed_count,
-                skipped_backoff=skipped_backoff,
-            )
-
-        # Approximate API calls (actual count may vary)
-        api_calls_made += organizations_processed * 5
-
-        # Log collection summary
-        log_metric_collection_summary(
-            "NetworkHealthCollector",
-            metrics_collected=metrics_collected,
-            duration_seconds=asyncio.get_event_loop().time() - start_time,
-            organizations_processed=organizations_processed,
-            api_calls_made=api_calls_made,
-        )
-
-    @with_error_handling(
-        operation="Fetch organizations",
-        continue_on_error=False,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_organizations(self) -> list[dict[str, Any]]:
-        """Fetch organizations for network health collection using inventory cache.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of organizations or None on error.
-
-        """
-        # No _track_api_call here: inventory.get_organizations() is served from the
-        # inventory cache (the cache accounts for its own real upstream calls);
-        # counting it here inflated the exporter's API-budget telemetry on cache hits.
-        return await self.inventory.get_organizations()
+    async def _collect_org(self, org: dict[str, Any]) -> None:
+        """Collect network health for the organization."""
+        await self._collect_org_network_health(org["id"], org.get("name", org["id"]))
 
     @trace_method("process.organization")
     @log_batch_operation("collect network health", batch_size=None)
@@ -474,8 +331,8 @@ class NetworkHealthCollector(MetricCollector):
 
         """
         # #547: report this org's network-health verdict into the shared tracker.
-        # The verdict mirrors the coordinator's raise/return accounting exactly --
-        # the worker "fails" only when the network fetch raises; per-network bundle
+        # The verdict matches how the run counts: it fails only when the network
+        # fetch raises; per-network bundle
         # failures are isolated by process_in_batches_with_errors and are a
         # success for this domain. Recorded in a finally so exactly one verdict is
         # written per org per cycle, on every path, before the raise propagates.
@@ -483,7 +340,7 @@ class NetworkHealthCollector(MetricCollector):
         failure_category: ErrorCategory | None = None
         try:
             # Get all networks. A failure here (raised through inventory) means
-            # this org's worker fails; no blanket swallow.
+            # the run fails; no blanket swallow.
             networks = await self._fetch_networks_for_health(org_id)
 
             # Add org info to each network
@@ -537,9 +394,8 @@ class NetworkHealthCollector(MetricCollector):
     ) -> None:
         """Report this org's network-health verdict into the shared tracker (#547).
 
-        No-op when no tracker is wired. Runs synchronously (no await) so
-        concurrent per-org workers never interleave a read-modify-write on the
-        tracker's per-source counters.
+        Runs synchronously (no await) so concurrent collectors never interleave a
+        read-modify-write on the tracker's per-source counters.
 
         Parameters
         ----------
@@ -553,8 +409,6 @@ class NetworkHealthCollector(MetricCollector):
             Classification of the failure, when available.
 
         """
-        if self.org_health_tracker is None:
-            return
         if success:
             self.org_health_tracker.record_success(org_id, org_name, source=SOURCE_NETWORK_HEALTH)
         else:

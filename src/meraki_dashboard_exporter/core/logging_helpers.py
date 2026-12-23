@@ -36,34 +36,4 @@ class LogContext:
             structlog.contextvars.unbind_contextvars(*self.context.keys())
 
 
-def log_metric_collection_summary(
-    collector_name: str, metrics_collected: int, duration_seconds: float, **stats: Any
-) -> None:
-    """Log a summary of metric collection with consistent format.
-
-    Parameters
-    ----------
-    collector_name : str
-        Name of the collector
-    metrics_collected : int
-        Number of metrics collected
-    duration_seconds : float
-        Time taken to collect metrics
-    **stats : Any
-        Additional statistics (devices_processed, api_calls_made, etc.)
-
-    """
-    summary = {
-        "collector": collector_name,
-        "metrics_collected": metrics_collected,
-        "duration_seconds": round(duration_seconds, 3),
-        "metrics_per_second": round(metrics_collected / duration_seconds, 2)
-        if duration_seconds > 0
-        else 0,
-    }
-    summary.update(stats)
-
-    logger.debug(f"Collection summary: {collector_name}", **summary)
-
-
 # Structured logging message templates

@@ -705,9 +705,9 @@ class TestPerFetchDeadline:
                 "meraki_dashboard_exporter/collectors/network_health.py",
                 "_collect_org_network_health",
             ),
-            ("meraki_dashboard_exporter/collectors/organization.py", "_collect_org_metrics"),
+            ("meraki_dashboard_exporter/collectors/organization.py", "_collect_org"),
             ("meraki_dashboard_exporter/collectors/mt_alerts.py", "_collect_org_sensor_alerts"),
-            ("meraki_dashboard_exporter/collectors/insight.py", "_collect_org"),
+            ("meraki_dashboard_exporter/collectors/insight.py", "_collect_org_insight"),
         }
         found = []
         for path in source_root.rglob("*.py"):

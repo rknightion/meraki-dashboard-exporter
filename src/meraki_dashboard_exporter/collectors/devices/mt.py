@@ -14,7 +14,6 @@ from ...core.constants import (
 from ...core.domain_models import SensorGatewayConnection, SensorMeasurement
 from ...core.error_handling import (
     ErrorCategory,
-    NothingCollectedError,
     categorize_error,
     validate_response_format,
 )
@@ -51,103 +50,31 @@ class MTCollector(BaseDeviceCollector):
         # Their main metrics come from sensor readings
         pass
 
-    async def collect_sensor_metrics(
-        self, org_id: str | None = None, org_name: str | None = None
-    ) -> None:
-        """Collect sensor metrics for all MT devices.
-
-        This method handles the full sensor collection process including
-        fetching devices and their readings.
-
-        Parameters
-        ----------
-        org_id : str | None
-            Organization ID. If None, collects for all orgs.
-        org_name : str | None
-            Organization name. If None, will be determined based on org_id.
-
-        Raises
-        ------
-        NothingCollectedError
-            If organizations were present but every org's sensor collection
-            failed (#509) — a total-failure cycle must surface as a failure,
-            not a silently-swallowed success.
-
-        """
-        # Get organizations
-        if org_id:
-            org_ids = [org_id]
-        elif self.settings.meraki.org_id:
-            org_ids = [self.settings.meraki.org_id]
-        else:
-            orgs = await self.parent.inventory.get_organizations()
-            org_ids = [org["id"] for org in orgs]
-
-        # #617: gate both org-wide fetches (readings + gateway connections) as a
-        # single endpoint group. Compute due-ness once; the fetch sites re-check
-        # (fail-open) and this heartbeat marks the group ran only on success so
-        # the scheduler's last-ran clock advances exactly once per real cycle.
-        group = EndpointGroupName.MT_SENSOR_READINGS
-        due = self.parent._should_run_group(group)
-
-        # Collect sensors for each organization
-        succeeded = 0
-        failed = 0
-        for organization_id in org_ids:
-            try:
-                # Reuse a caller-provided org_name for the requested org;
-                # otherwise resolve it from the inventory cache.
-                if org_name is not None and organization_id == org_id:
-                    current_org_name = org_name
-                else:
-                    current_org_name = await self._get_org_name(organization_id)
-
-                await self._collect_org_sensors(organization_id, current_org_name, due=due)
-                succeeded += 1
-                await self._collect_org_gateway_connections(
-                    organization_id, current_org_name, due=due
-                )
-            except Exception as exc:
-                logger.exception(
-                    "Failed to collect sensors for organization",
-                    org_id=organization_id,
-                )
-                self.parent._track_error(categorize_error(exc))
-                failed += 1
-                # Continue with next organization
-
-        if org_ids and succeeded == 0 and failed > 0:
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=len(org_ids),
-                failed=failed,
-            )
-
-        # Mark the group ran only when it was due and at least one org succeeded.
-        if due and succeeded > 0:
-            self.parent._mark_group_ran(group)
-
-    async def _get_org_name(self, org_id: str) -> str:
-        """Get organization name.
+    async def collect_sensor_metrics(self, org_id: str, org_name: str) -> None:
+        """Collect sensor readings and gateway connections for all MT devices.
 
         Parameters
         ----------
         org_id : str
             Organization ID.
-
-        Returns
-        -------
-        str
-            Organization name or org_id if not found.
+        org_name : str
+            Organization name.
 
         """
+        # #617: one endpoint group gates both org-wide fetches. Ask once and pass the
+        # answer down, because ``_should_run_group`` records an attempt.
+        group = EndpointGroupName.MT_SENSOR_READINGS
+        due = self.parent._should_run_group(group)
+
         try:
-            for org in await self.parent.inventory.get_organizations():
-                if org.get("id") == org_id:
-                    return str(org.get("name", org_id))
-        except Exception:
-            logger.debug("Failed to get org name", org_id=org_id)
-        return org_id
+            await self._collect_org_sensors(org_id, org_name, due=due)
+        except Exception as exc:
+            self.parent._track_error(categorize_error(exc))
+            raise
+        await self._collect_org_gateway_connections(org_id, org_name, due=due)
+
+        if due:
+            self.parent._mark_group_ran(group)
 
     @log_api_call("getOrganizationSensorReadingsLatest")
     async def _fetch_sensor_readings(self, org_id: str) -> list[dict[str, Any]]:

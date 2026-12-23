@@ -12,10 +12,12 @@ from prometheus_client.core import REGISTRY
 
 from ..core.cardinality import CardinalityConfig, normalize_metric_name
 from ..core.constants.metrics_constants import CollectorMetricName
-from ..core.error_handling import ErrorCategory, categorize_error
+from ..core.error_handling import ErrorCategory, NothingCollectedError, categorize_error
 from ..core.exemplars import add_exemplar
 from ..core.logging import get_logger
+from ..core.logging_helpers import LogContext
 from ..core.metrics import LabelName
+from ..core.org_health import OrgHealthTracker
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
@@ -31,6 +33,9 @@ logger = get_logger(__name__)
 
 class MetricCollector(ABC):
     """Abstract base class for metric collectors.
+
+    The exporter serves one organization. This class finds it, leaves it alone while it is in
+    backoff, and fails the run when it gave nothing. A collector implements ``_collect_org``.
 
     Parameters
     ----------
@@ -49,6 +54,10 @@ class MetricCollector(ABC):
     # Coordinators override this in Wave 2 (sub-collector groups are declared on
     # their coordinator — one file = one owner); the base declares none.
     endpoint_groups: ClassVar[tuple[EndpointGroup, ...]] = ()
+
+    # Failure domain whose backoff pauses this collector. An organization-wide verdict
+    # (``SOURCE_GLOBAL``) pauses every collector; None pauses on the backoff of any domain.
+    backoff_source: ClassVar[str | None] = None
 
     # Set True for the duration of a forced run (manual trigger) so every group's
     # gate opens regardless of its schedule (#631); the manager toggles it.
@@ -99,6 +108,7 @@ class MetricCollector(ABC):
         rate_limiter: Any | None = None,
         scheduler: EndpointScheduler | None = None,
         data_log_emitter: DataLogEmitter | None = None,
+        org_health_tracker: OrgHealthTracker | None = None,
     ) -> None:
         """Initialize the metric collector with API client and settings.
 
@@ -127,6 +137,9 @@ class MetricCollector(ABC):
             product data. Sub-collectors reach it via
             ``self.parent.data_log_emitter``; ``None`` (tests / logs disabled)
             means producers gate on ``is_event_enabled`` and no-op.
+        org_health_tracker : OrgHealthTracker | None
+            Backoff state of the organization, shared by every collector. A
+            collector built without one keeps its own.
 
         """
         self.api = api
@@ -137,6 +150,9 @@ class MetricCollector(ABC):
         self.rate_limiter = rate_limiter
         self.scheduler = scheduler
         self.data_log_emitter = data_log_emitter
+        self.org_health_tracker = org_health_tracker or OrgHealthTracker(
+            max_consecutive_failures=settings.monitoring.max_consecutive_failures
+        )
         self._metrics: dict[str, Any] = {}
 
         # Per-metric cardinality control (#309): families named in
@@ -155,19 +171,73 @@ class MetricCollector(ABC):
             MetricCollector._metrics_initialized = True
 
         self._initialize_metrics()
+        self._initialize_state()
 
     @abstractmethod
     def _initialize_metrics(self) -> None:
         """Initialize Prometheus metrics."""
         ...
 
-    @abstractmethod
-    async def _collect_impl(self) -> None:
-        """Implement metric collection from the Meraki API.
+    def _initialize_state(self) -> None:
+        """Create sub-collectors and per-collector state, once the metrics exist."""
+        return
 
-        Subclasses should implement this method instead of collect().
+    async def _collect_impl(self) -> None:
+        """Collect the organization, unless it is in backoff.
+
+        Raises
+        ------
+        NothingCollectedError
+            The organization is in backoff, or its collection failed.
+
         """
-        ...
+        name = self.__class__.__name__
+        if not self.is_active:
+            logger.debug("Collector is not active", collector=name, reason=self.inactive_reason)
+            return
+
+        organizations = await self.inventory.get_organizations()
+        if not organizations:
+            logger.warning("No organization found to collect", collector=name)
+            return
+        # Start-up settles on one organization or stops (core/discovery.py), so a second one
+        # here is a programming error and must not be dropped in silence.
+        (org,) = organizations
+        org_id = org["id"]
+
+        with LogContext(org_id=org_id, org_name=org.get("name", org_id)):
+            if not self.org_health_tracker.should_collect(org_id, source=self.backoff_source):
+                health = self.org_health_tracker.get_health(org_id)
+                logger.info(
+                    "Skipping collection for organization in backoff",
+                    collector=name,
+                    consecutive_failures=health.consecutive_failures if health else 0,
+                )
+                self._on_org_backoff(org)
+                raise NothingCollectedError(name, attempted=0, failed=0, skipped_backoff=1)
+            try:
+                await self._collect_org(org)
+            except Exception as exc:
+                logger.exception("Failed to collect organization", collector=name)
+                raise NothingCollectedError(name, attempted=1, failed=1) from exc
+
+    async def _collect_org(self, org: dict[str, Any]) -> None:
+        """Collect this collector's metrics for the organization.
+
+        Raise when the organization gave nothing. Log and count a part that failed while
+        others succeeded.
+
+        Parameters
+        ----------
+        org : dict[str, Any]
+            The organization, with at least ``id``.
+
+        """
+        raise NotImplementedError(f"{self.__class__.__name__} must implement _collect_org")
+
+    def _on_org_backoff(self, org: dict[str, Any]) -> None:
+        """React to a run that was skipped because the organization is in backoff."""
+        return
 
     async def collect(self) -> None:
         """Collect metrics from the Meraki API with performance tracking and tracing.

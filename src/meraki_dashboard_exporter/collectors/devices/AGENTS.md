@@ -20,15 +20,15 @@ sub-collectors delegate to the parent, every device series is tracked as `Device
 
 ## Ownership is not what the filename suggests
 
-`DeviceCollector.__init__` instantiates the MX org-wide sub-collectors directly
+`DeviceCollector._initialize_state` instantiates the MX org-wide sub-collectors directly
 (`mx_ha_collector`, `mx_uplink_usage_collector`, `mx_uplink_health_collector`) alongside
 `ms_stack_collector` and `ms_power_collector`. They are not owned by `mx.py` or `ms.py` despite the
 filenames, so a change to the MX coordinator does not reach them.
 
 ## Never clear a shared gauge's label series
 
-An org-wide sub-collector method runs once per org, concurrently across orgs, against one shared
-gauge instance. Clearing the gauge's series there wipes every other org's series mid-cycle. Stale
+Clearing a gauge before writing it again leaves a gap that a scrape can hit, and a failed fetch then
+drops series that should ride out their TTL. Stale
 label series after a status transition are removed by the metric expiration manager via
 `parent._set_metric` tracking instead.
 

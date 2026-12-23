@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 from collections.abc import Coroutine
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import Any, ClassVar, cast
 
 from ..core.api_facade import facade_for
-from ..core.async_utils import ManagedTaskGroup
 from ..core.collector import MetricCollector
 from ..core.constants import DeviceMetricName, NetworkMetricName, OrgMetricName
 from ..core.constants.api_constants import MERAKI_MB_BYTES
@@ -16,7 +14,6 @@ from ..core.constants.metrics_constants import CollectorMetricName
 from ..core.error_handling import (
     CollectorError,
     ErrorCategory,
-    NothingCollectedError,
     categorize_error,
     validate_response_format,
     with_error_handling,
@@ -24,9 +21,9 @@ from ..core.error_handling import (
 from ..core.label_helpers import create_org_labels
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call, log_batch_operation
-from ..core.logging_helpers import LogContext, log_metric_collection_summary
+from ..core.logging_helpers import LogContext
 from ..core.metrics import LabelName, create_labels
-from ..core.org_health import SOURCE_ORGANIZATION, OrgHealthTracker
+from ..core.org_health import SOURCE_ORGANIZATION
 from ..core.otel_tracing import trace_method
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName, pages
@@ -40,14 +37,6 @@ from .organization_collectors import (
     TopUsageCollector,
     WebhookLogsCollector,
 )
-
-if TYPE_CHECKING:
-    from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
-
-    from ..core.config import Settings
-    from ..core.metric_expiration import MetricExpirationManager
-    from ..services.inventory import OrganizationInventory
 
 logger = get_logger(__name__)
 
@@ -63,6 +52,8 @@ _API_USAGE_MAX_CALLS_PER_RUN = 1 + pages(10 * 3600, 1000)
 @register_collector
 class OrganizationCollector(MetricCollector):
     """Collector for organization-level metrics."""
+
+    backoff_source = SOURCE_ORGANIZATION
 
     # #617 §2 — org endpoint groups (fetch-site gated below). All MEDIUM tier;
     # cost_fn estimates API calls per one execution over the org shape.
@@ -160,35 +151,8 @@ class OrganizationCollector(MetricCollector):
         ),
     )
 
-    def __init__(
-        self,
-        api: DashboardAPI,
-        settings: Settings,
-        inventory: OrganizationInventory,
-        registry: CollectorRegistry | None = None,
-        expiration_manager: MetricExpirationManager | None = None,
-        rate_limiter: Any | None = None,
-        scheduler: Any | None = None,
-        data_log_emitter: Any | None = None,
-        org_health_tracker: OrgHealthTracker | None = None,
-    ) -> None:
-        """Initialize organization collector with sub-collectors."""
-        super().__init__(
-            api,
-            settings,
-            inventory,
-            registry,
-            expiration_manager,
-            rate_limiter,
-            scheduler=scheduler,
-            data_log_emitter=data_log_emitter,
-        )
-
-        # Per-org health tracker for graceful degradation
-        self.org_health_tracker = org_health_tracker or OrgHealthTracker(
-            max_consecutive_failures=settings.monitoring.max_consecutive_failures
-        )
-
+    def _initialize_state(self) -> None:
+        """Create the sub-collectors and the label sets of the previous pass."""
         self._last_network_tags: dict[str, set[tuple[str, str]]] = {}
         # Last meraki_org_info label set per org, so a changed org_name removes the
         # superseded series instead of leaving two that break `group_left` joins.
@@ -513,97 +477,9 @@ class OrganizationCollector(MetricCollector):
             labelnames=[LabelName.ORG_ID],
         )
 
-    async def _collect_impl(self) -> None:
-        """Collect organization metrics with parallel organization processing.
-
-        Organizations are processed in parallel with bounded concurrency
-        to significantly improve performance for multi-org deployments.
-        """
-        start_time = asyncio.get_event_loop().time()
-        metrics_collected = 0
-        organizations_processed = 0
-        api_calls_made = 0
-
-        # Get organizations. No blanket try/except here (#509): a failure to
-        # fetch organizations is a genuine collection failure and must raise
-        # out of _collect_impl so the manager records the cycle as a failure
-        # instead of a spurious success.
-        organizations = await self._fetch_organizations()
-        if not organizations:
-            logger.warning("No organizations found to collect metrics from")
-            return
-        api_calls_made += 1
-
-        logger.info(
-            "Starting parallel organization processing",
-            org_count=len(organizations),
-            concurrency_limit=self.settings.api.concurrency_limit,
-        )
-
-        # Process organizations in parallel with bounded concurrency. Orgs
-        # currently in OrgHealthTracker backoff are skipped HERE, before the
-        # worker coroutine is even constructed (not inside the worker), so an
-        # all-orgs-in-backoff cycle can be distinguished from a genuine
-        # success by the frozen coordinator failure rule below (#509).
-        skipped_backoff = 0
-        async with ManagedTaskGroup(
-            name="org_collector_orgs",
-            max_concurrency=self.settings.api.concurrency_limit,
-        ) as group:
-            for org in organizations:
-                org_id = org["id"]
-                if not self.org_health_tracker.should_collect(org_id, source=SOURCE_ORGANIZATION):
-                    health = self.org_health_tracker.get_health(org_id)
-                    logger.info(
-                        "Skipping organization collection due to backoff",
-                        org_id=org_id,
-                        org_name=org.get("name"),
-                        consecutive_failures=health.consecutive_failures if health else 0,
-                    )
-                    self._org_collection_status.labels(**create_org_labels(org)).set(0)
-                    skipped_backoff += 1
-                    continue
-                await group.create_task(
-                    self._collect_org_metrics(org),
-                    name=f"org_{org_id}",
-                )
-                organizations_processed += 1
-
-        attempted = len(organizations) - skipped_backoff
-        if (
-            organizations
-            and group.succeeded_count == 0
-            and (group.failed_count > 0 or attempted == 0)
-        ):
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=attempted,
-                failed=group.failed_count,
-                skipped_backoff=skipped_backoff,
-            )
-
-        # Approximate API calls (actual count may vary)
-        api_calls_made += organizations_processed * 7
-
-        # Log collection summary
-        log_metric_collection_summary(
-            "OrganizationCollector",
-            metrics_collected=metrics_collected,
-            duration_seconds=asyncio.get_event_loop().time() - start_time,
-            organizations_processed=organizations_processed,
-            api_calls_made=api_calls_made,
-        )
-
-    async def _fetch_organizations(self) -> list[dict[str, Any]] | None:
-        """Fetch organizations using inventory cache.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of organizations or None on error.
-
-        """
-        return await self.inventory.get_organizations()
+    def _on_org_backoff(self, org: dict[str, Any]) -> None:
+        """Publish the skipped run in the organization status."""
+        self._org_collection_status.labels(**create_org_labels(org)).set(0)
 
     @trace_method("process.organization")
     @log_batch_operation("collect org metrics", batch_size=1)
@@ -612,13 +488,8 @@ class OrganizationCollector(MetricCollector):
         apply_deadline=False,
         continue_on_error=False,
     )
-    async def _collect_org_metrics(self, org: dict[str, Any]) -> None:
+    async def _collect_org(self, org: dict[str, Any]) -> None:
         """Collect metrics for a specific organization.
-
-        Note: the OrgHealthTracker backoff check has moved to the coordinator
-        (`_collect_impl`), which now skips backed-off orgs before this worker
-        is even scheduled (#509) -- so this method no longer needs to check
-        `should_collect` itself.
 
         Parameters
         ----------
@@ -708,9 +579,8 @@ class OrganizationCollector(MetricCollector):
 
         if failed_sub_collections and succeeded_sub_collections == 0:
             # Every sub-collection failed with a real (non-404) error this
-            # cycle -- this org contributed nothing this cycle, so this
-            # worker must raise to be counted as failed by the coordinator's
-            # ManagedTaskGroup (#509). Raised OUTSIDE the try/except above (a
+            # cycle -- this org contributed nothing, so the run must fail
+            # (#509). Raised OUTSIDE the try/except above (a
             # deliberate deviation from the spec's literal placement) so
             # OrgHealthTracker.record_failure -- already called once in the
             # F-040 branch above -- is not invoked a second time by the

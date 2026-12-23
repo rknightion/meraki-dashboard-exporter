@@ -3,7 +3,8 @@
 ## When to use `@with_error_handling()` decorator
 
 - All methods that make API calls (through `facade_for(self).call(...)`)
-- All top-level `_collect_impl()` and `collect()` methods
+- Not `collect()` or `_collect_impl()`: the base class owns them, and an error raised out of
+  `_collect_org()` must reach it to count as a failed run
 - Parameters: `continue_on_error=True` for non-critical collectors, appropriate `ErrorCategory`
 
 ## When to use manual `try/except`

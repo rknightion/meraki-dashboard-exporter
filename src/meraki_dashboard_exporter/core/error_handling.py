@@ -131,13 +131,12 @@ class RetryableAPIError(CollectorError):
 
 
 class NothingCollectedError(CollectorError):
-    """A collection cycle produced zero successful organization-scope updates.
+    """A run collected nothing: the organization failed or is in backoff.
 
-    Raised by coordinator collectors when organizations were present but every
-    attempted unit of work failed (or every org was skipped for backoff), so the
-    manager records the cycle as a FAILURE instead of a spurious success
-    (#509 / RES-01). The failure seam contract: a collector signals failure by
-    raising out of ``_collect_impl()``; success/failure accounting lives ONLY in
+    ``MetricCollector`` raises it, so the manager records the run as a FAILURE
+    instead of a spurious success (#509 / RES-01). The failure seam contract: a
+    collector signals failure by raising out of ``_collect_org()``;
+    success/failure accounting lives ONLY in
     ``collectors/manager.py`` (collector_health) and ``core/collector.py``
     (success timestamp / error counter).
     """

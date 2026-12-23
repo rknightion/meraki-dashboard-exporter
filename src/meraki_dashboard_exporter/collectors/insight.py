@@ -46,8 +46,8 @@ from ..core.error_handling import (
 )
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
-from ..core.logging_helpers import LogContext
 from ..core.metrics import LabelName, create_labels
+from ..core.org_health import SOURCE_GLOBAL
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
 
@@ -143,6 +143,8 @@ class InsightCollector(MetricCollector):
     ``collectors.insight_app_health_enabled``.
     """
 
+    backoff_source = SOURCE_GLOBAL
+
     # Scheduler endpoint groups (#617). Both carry ``enabled_fn`` (frozen in the
     # seam) keying off ``appliance_network_count`` — Insight is MX-based, so the
     # groups contribute zero demand and never run for an appliance-less org.
@@ -199,18 +201,8 @@ class InsightCollector(MetricCollector):
         """Name the flag an operator would flip to turn this collector on."""
         return "collectors.collect_insight is false"
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """Initialize the Insight collector.
-
-        Parameters
-        ----------
-        *args : Any
-            Positional arguments forwarded to :class:`MetricCollector`.
-        **kwargs : Any
-            Keyword arguments forwarded to :class:`MetricCollector`.
-
-        """
-        super().__init__(*args, **kwargs)
+    def _initialize_state(self) -> None:
+        """Start with no known applications."""
         # Per-org cache of the selected (post-cap) monitored applications so a
         # heartbeat where only INSIGHT_APP_HEALTH is due (its 900s floor fires
         # more often than the 3600s applications floor) can fan out without a
@@ -281,12 +273,8 @@ class InsightCollector(MetricCollector):
             labelnames=[LabelName.ORG_ID, LabelName.NETWORK_ID, LabelName.APPLICATION_ID],
         )
 
-    async def _collect_impl(self) -> None:
-        """Collect Insight application-health metrics across all organizations."""
-        if not self.settings.collectors.collect_insight:
-            logger.debug("Insight collection disabled (collect_insight=False); skipping")
-            return
-
+    async def _collect_org(self, org: dict[str, Any]) -> None:
+        """Collect the Insight groups that are due."""
         apps_due = self._should_run_group(EndpointGroupName.INSIGHT_APPLICATIONS)
         health_due = self.settings.collectors.insight_app_health_enabled and self._should_run_group(
             EndpointGroupName.INSIGHT_APP_HEALTH
@@ -295,47 +283,28 @@ class InsightCollector(MetricCollector):
             logger.debug("No Insight groups due this heartbeat; skipping")
             return
 
-        organizations = await self.inventory.get_organizations()
-        if not organizations:
-            logger.debug("No organizations found for Insight collection")
-            return
-
-        health_complete = True
-        for org in organizations:
-            org_id = org["id"]
-            org_name = org.get("name", org_id)
-            with LogContext(org_id=org_id, org_name=org_name):
-                completed = await self._collect_org(
-                    org_id, org_name, apps_due=apps_due, health_due=health_due
-                )
-            # `with_error_handling` returns None when it swallowed an exception or
-            # the deadline; only an explicit True means the org finished.
-            if completed is not True:
-                health_complete = False
-
-        # Advance the scheduler's last-ran clock for each group that was due. The
-        # health group is marked only when every organization's fan-out finished,
-        # so a cut-short run is recorded as a failure and retried (#980).
-        if apps_due:
-            self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
-        if health_due and health_complete:
-            self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
+        await self._collect_org_insight(
+            org["id"], org.get("name", org["id"]), apps_due=apps_due, health_due=health_due
+        )
 
     @with_error_handling(
         operation="Collect Insight applications",
         apply_deadline=False,
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_org(
+    async def _collect_org_insight(
         self,
         org_id: str,
         org_name: str,
         *,
         apps_due: bool,
         health_due: bool,
-    ) -> bool:
-        """Collect Insight metrics for one organization.
+    ) -> None:
+        """Collect Insight metrics, and mark each due group that finished.
+
+        A group whose fetch raised stays unmarked, so the scheduler records a
+        failure and retries it (#980). An organization without Insight is an answer.
 
         Parameters
         ----------
@@ -349,15 +318,6 @@ class InsightCollector(MetricCollector):
             Whether the per-network application-health group is due (and
             enabled) this heartbeat.
 
-        Returns
-        -------
-        bool
-            ``True`` on every normal exit (applications unavailable for the
-            organization, health not due or no selected application, fan-out
-            finished). The error-handling decorator returns ``None`` instead when
-            it swallowed an exception or the deadline, which callers treat as
-            "did not complete".
-
         """
         # (Re)fetch the monitored-application inventory when the applications
         # group is due, or when the cache is cold (needed to fan out health).
@@ -368,16 +328,21 @@ class InsightCollector(MetricCollector):
                     "Insight applications unavailable for organization; skipping",
                     org_id=org_id,
                 )
-                return True
-            applications = [InsightApplication.model_validate(a) for a in raw_apps]
-            selected = self._select_applications(applications, org_id)
-            self._app_cache[org_id] = selected
-            self._emit_application_inventory(org_id, applications, selected)
+                health_targets: list[InsightApplication] = []
+            else:
+                applications = [InsightApplication.model_validate(a) for a in raw_apps]
+                health_targets = self._select_applications(applications, org_id)
+                self._app_cache[org_id] = health_targets
+                self._emit_application_inventory(org_id, applications, health_targets)
+            if apps_due:
+                self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
+        else:
+            health_targets = self._app_cache[org_id]
 
-        selected = self._app_cache.get(org_id, [])
-        if health_due and selected:
-            await self._collect_application_health(org_id, org_name, selected)
-        return True
+        if health_due:
+            if health_targets:
+                await self._collect_application_health(org_id, org_name, health_targets)
+            self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
 
     def _select_applications(
         self, applications: list[InsightApplication], org_id: str

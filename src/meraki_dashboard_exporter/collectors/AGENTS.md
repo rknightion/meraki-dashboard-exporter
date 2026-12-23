@@ -7,14 +7,17 @@
   is imported: a new top-level collector module must be added to the explicit import block in
   `CollectorManager._initialize_collectors()` (`manager.py`) or it never registers and never runs,
   with no error.
-- Sub-collectors are instantiated by hand in their parent coordinator's `__init__` and never carry
+- Sub-collectors are instantiated by hand in their parent coordinator's `_initialize_state()` and never carry
   the decorator.
 - A registered class is matched against `settings.collectors.active_collectors` by
   `ClassName.replace("Collector", "").lower()`. A name in `enabled_collectors` matching no class
   only warns, so a typo disables a collector quietly; a name in `disable_collectors` matching no class
   is ignored without a log line, so a typo there leaves the collector running.
-- Implement `_initialize_metrics()` and `_collect_impl()`. Never override `collect()`: it wraps
-  `_collect_impl()` with tracing and the duration/error/success metrics.
+- Implement `_initialize_metrics()` and `_collect_org(org)`, and create state and sub-collectors in
+  `_initialize_state()` instead of a constructor. The base class (`core/collector.py`) finds the one
+  organization, applies the backoff of `backoff_source`, and raises `NothingCollectedError` when
+  `_collect_org` raises. A collector does none of that itself.
+- Never override `collect()`: it wraps the run with tracing and the duration/error/success metrics.
 
 ## Filtering org-wide responses
 

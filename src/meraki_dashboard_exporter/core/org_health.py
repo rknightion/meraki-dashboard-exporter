@@ -83,8 +83,7 @@ class OrgHealthTracker:
     """Tracks per-organization collection health for graceful degradation.
 
     After N consecutive failures for an org (in any single failure domain),
-    exponentially backs off collection for that org while continuing normal
-    collection for healthy orgs.
+    exponentially backs off collection for that org.
 
     Multiple collectors write into one shared tracker, each under its own
     ``source`` (#547). See the module docstring for the race-free design.

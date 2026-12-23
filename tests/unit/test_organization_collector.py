@@ -716,7 +716,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         collector._collect_packet_capture_metrics = _boom  # type: ignore[method-assign]
         collector._collect_application_usage_metrics = _boom  # type: ignore[method-assign]
 
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         health = collector.org_health_tracker.get_health(org["id"])
         assert health is not None
@@ -747,7 +747,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         collector._collect_network_metrics = _boom  # type: ignore[method-assign]
         collector._collect_license_metrics = _tracked_license  # type: ignore[method-assign]
 
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         assert "license_metrics" in network_calls
 
@@ -766,7 +766,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         collector._collect_network_metrics = _boom  # type: ignore[method-assign]
 
         # Must not raise - only one of several sub-collections failed.
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         self.assert_collector_error(collector, metrics, error_type="api_server_error")
 
@@ -789,7 +789,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         collector._collect_application_usage_metrics = _boom  # type: ignore[method-assign]
 
         for _ in range(collector.org_health_tracker.max_consecutive_failures):
-            await collector._collect_org_metrics(org)
+            await collector._collect_org(org)
 
         assert collector.org_health_tracker.should_collect(org["id"]) is False
         metrics.assert_gauge_value(
@@ -858,7 +858,7 @@ class TestOrganizationCollector(BaseCollectorTest):
             return_value=None
         )
 
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         health = collector.org_health_tracker.get_health(org["id"])
         assert health is None or health.consecutive_failures == 0
@@ -921,7 +921,7 @@ class TestOrganizationCollector(BaseCollectorTest):
             return_value=False
         )
 
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         health = collector.org_health_tracker.get_health(org["id"])
         assert health is not None
@@ -944,7 +944,7 @@ class TestOrganizationCollector(BaseCollectorTest):
             side_effect=Exception("500 Internal Server Error")
         )
 
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         health = collector.org_health_tracker.get_health(org["id"])
         assert health is not None
@@ -967,7 +967,7 @@ class TestOrganizationCollector(BaseCollectorTest):
             side_effect=Exception("404 Not Found")
         )
 
-        await collector._collect_org_metrics(org)
+        await collector._collect_org(org)
 
         health = collector.org_health_tracker.get_health(org["id"])
         assert health is None or health.consecutive_failures == 0
@@ -1149,14 +1149,14 @@ class TestOrganizationCollector(BaseCollectorTest):
                 if sample.name == f"{OrgMetricName.ORG_INFO.value}_info"
             ]
 
-        await collector._collect_org_metrics({"id": "org-n", "name": "Name A"})
+        await collector._collect_org({"id": "org-n", "name": "Name A"})
         assert _org_info_samples() == [{"org_id": "org-n", "org_name": "Name A"}]
 
-        await collector._collect_org_metrics({"id": "org-n", "name": "Name B"})
+        await collector._collect_org({"id": "org-n", "name": "Name B"})
         assert _org_info_samples() == [{"org_id": "org-n", "org_name": "Name B"}]
 
         # An unchanged name stays a single series.
-        await collector._collect_org_metrics({"id": "org-n", "name": "Name B"})
+        await collector._collect_org({"id": "org-n", "name": "Name B"})
         assert _org_info_samples() == [{"org_id": "org-n", "org_name": "Name B"}]
 
     async def test_network_tags_emit_distinct_series_without_changing_network_info(

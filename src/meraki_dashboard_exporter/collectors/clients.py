@@ -130,40 +130,17 @@ class ClientsCollector(MetricCollector):
     @property
     def is_active(self) -> bool:
         """Check if this collector is actively collecting metrics."""
-        return getattr(self, "_enabled", False)
+        return self.settings.clients.enabled
 
     @property
     def inactive_reason(self) -> str:
         """Name the flag an operator would flip to turn this collector on."""
         return "clients.enabled is false"
 
-    def __init__(self, *args: Any, **kwargs: Any):
-        """Initialize the clients collector.
-
-        Parameters
-        ----------
-        *args : Any
-            Positional arguments passed to parent.
-        **kwargs : Any
-            Keyword arguments passed to parent. ``org_health_tracker`` (F-169), if
-            present, is consumed here rather than forwarded to the base collector.
-
-        """
-        # Shared per-org health tracker (F-169): consumed before the base __init__
-        # (which does not accept it). When present, per-org collection is skipped
-        # for organizations currently in backoff. Gating consumer only -- the
-        # tracker is owned/updated by OrganizationCollector.
-        self.org_health_tracker = kwargs.pop("org_health_tracker", None)
-
-        super().__init__(*args, **kwargs)
-
-        # Check if client collection is enabled
+    def _initialize_state(self) -> None:
+        """Create the client store, the DNS resolver and the per-network state."""
         if not self.settings.clients.enabled:
-            logger.info("Client data collection is disabled")
-            self._enabled = False
             return
-
-        self._enabled = True
 
         # Initialize services
         self.client_store = ClientStore(self.settings)
@@ -442,12 +419,8 @@ class ClientsCollector(MetricCollector):
             ],
         )
 
-    async def _collect_impl(self) -> None:
-        """Collect client metrics from all organizations and networks."""
-        if not self._enabled:
-            logger.debug("Client collection is disabled, skipping")
-            return
-
+    async def _collect_org(self, org: dict[str, Any]) -> None:
+        """Collect clients for every network of the organization."""
         # Scheduler-gated as the ``clients_list`` group (#617 §2): the whole
         # per-network getNetworkClients fan-out (and its downstream app-usage /
         # signal-quality collection) is skipped this heartbeat until the group is
@@ -463,49 +436,12 @@ class ClientsCollector(MetricCollector):
         # Reset the global emission-cap counter (#533) for this collection cycle.
         self._cycle_clients_emitted = 0
 
-        organizations = await self.inventory.get_organizations()
-
-        if not organizations:
+        org_id = org["id"]
+        networks = await self.inventory.get_networks(org_id)
+        if not networks:
             self._mark_group_not_applicable(EndpointGroupName.CLIENTS_LIST)
-            return
-
-        # Track whether ANY network across ANY org fetched clients successfully so
-        # the clients_list group is marked ran only on >=1 successful fetch (#629).
-        # Total failure (every network failed, or every org skipped by backoff)
-        # leaves the gate open so the next heartbeat retries.
-        any_network_succeeded = False
-
-        for org in organizations:
-            org_id = org["id"]
-            org_name = org["name"]
-
-            # Skip organizations currently in backoff so a persistently-failing org
-            # does not receive full-rate client collection every cycle (F-169).
-            if self.org_health_tracker is not None and not self.org_health_tracker.should_collect(
-                org_id
-            ):
-                logger.debug(
-                    "Skipping client collection for organization in backoff",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                continue
-
-            # Get all networks for the organization
-            networks = await self.inventory.get_networks(org_id)
-
-            if not networks:
-                continue
-
-            # Process networks directly without batching to avoid lambda issues
-            # Since we're already processing one org at a time, this is fine
-            if await self._process_network_batch(org_id, org_name, networks):
-                any_network_succeeded = True
-
-        # Record a successful clients_list cycle so the gate throttles the next,
-        # but only when at least one network actually fetched (#629); otherwise
-        # leave the gate open so the next heartbeat retries.
-        if any_network_succeeded:
+        # Without one successful fetch the gate stays open and the next heartbeat retries (#629).
+        elif await self._process_network_batch(org_id, org.get("name", org_id), networks):
             self._mark_group_ran(EndpointGroupName.CLIENTS_LIST)
 
         # Aggregate INFO summary for the whole collection (F-171): the per-network
@@ -558,7 +494,7 @@ class ClientsCollector(MetricCollector):
         -------
         bool
             ``True`` when at least one network's ``getNetworkClients`` fetch
-            succeeded this batch, used by ``_collect_impl`` to decide whether to
+            succeeded this batch, used by ``_collect_org`` to decide whether to
             mark the ``clients_list`` group ran (#629).
 
         """
@@ -631,7 +567,7 @@ class ClientsCollector(MetricCollector):
         bool
             ``True`` when the ``getNetworkClients`` fetch for this network
             succeeded, ``False`` when it failed. The per-network success signal
-            lets ``_collect_impl`` mark the ``clients_list`` group ran only when
+            lets ``_collect_org`` mark the ``clients_list`` group ran only when
             at least one network fetched successfully (#629). The outer
             ``@with_error_handling(continue_on_error=True)`` wrapper returns
             ``None`` if anything downstream raises, which also counts as failure.
@@ -674,7 +610,7 @@ class ClientsCollector(MetricCollector):
             self._track_error(ErrorCategory.API_CLIENT_ERROR)
             return False
 
-        # Accumulate for the aggregate INFO summary emitted by _collect_impl (F-171).
+        # Accumulate for the aggregate INFO summary emitted by _collect_org (F-171).
         self._collection_networks += 1
         self._collection_clients += len(clients)
 

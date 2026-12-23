@@ -38,7 +38,7 @@ def register_collector[T: MetricCollector](cls: type[T]) -> type[T]:
     --------
     >>> @register_collector
     ... class MyCollector(MetricCollector):
-    ...     async def _collect_impl(self) -> None:
+    ...     async def _collect_org(self, org: dict[str, Any]) -> None:
     ...         pass
 
     """

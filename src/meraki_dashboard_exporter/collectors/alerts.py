@@ -2,35 +2,20 @@
 
 from __future__ import annotations
 
-import time
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 
 from ..core.api_facade import facade_for
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import AlertMetricName
-from ..core.error_handling import (
-    ErrorCategory,
-    NothingCollectedError,
-    validate_response_format,
-    with_error_handling,
-)
+from ..core.error_handling import ErrorCategory, validate_response_format, with_error_handling
 from ..core.label_helpers import create_network_labels
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call, log_batch_operation
-from ..core.logging_helpers import LogContext, log_metric_collection_summary
+from ..core.logging_helpers import LogContext
 from ..core.metrics import LabelName
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
-
-if TYPE_CHECKING:
-    from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
-
-    from ..core.config import Settings
-    from ..core.metric_expiration import MetricExpirationManager
-    from ..core.org_health import OrgHealthTracker
-    from ..services.inventory import OrganizationInventory
 
 logger = get_logger(__name__)
 
@@ -57,35 +42,8 @@ class AlertsCollector(MetricCollector):
         ),
     )
 
-    def __init__(
-        self,
-        api: DashboardAPI,
-        settings: Settings,
-        inventory: OrganizationInventory,
-        registry: CollectorRegistry | None = None,
-        expiration_manager: MetricExpirationManager | None = None,
-        rate_limiter: Any | None = None,
-        scheduler: Any | None = None,
-        data_log_emitter: Any | None = None,
-        org_health_tracker: OrgHealthTracker | None = None,
-    ) -> None:
-        """Initialize alerts collector."""
-        super().__init__(
-            api,
-            settings,
-            inventory,
-            registry,
-            expiration_manager,
-            rate_limiter,
-            scheduler=scheduler,
-            data_log_emitter=data_log_emitter,
-        )
-
-        # Shared per-org health tracker (F-169): when present, per-org collection is
-        # skipped for organizations currently in backoff. Gating consumer only -- the
-        # tracker is owned/updated by OrganizationCollector.
-        self.org_health_tracker = org_health_tracker
-
+    def _initialize_state(self) -> None:
+        """Start with no emitted label keys."""
         # Label keys emitted on the previous successful pass, per org (#992). A key
         # that is absent from the next successful response is written once as 0 so
         # a resolved alert reads 0 instead of freezing at its last count until TTL.
@@ -149,164 +107,56 @@ class AlertsCollector(MetricCollector):
             ],
         )
 
-    def _org_in_backoff(self, org_id: str) -> bool:
-        """Return True if the org is currently backed off and should be skipped.
+    async def _collect_org(self, org: dict[str, Any]) -> None:
+        """Collect assurance alerts, then sensor alerts, each when its group is due."""
+        org_id = org["id"]
+        org_name = org.get("name", "unknown")
 
-        Backward compatible: when no tracker is wired in (``None``) collection
-        always proceeds (F-169).
+        if self._should_run_group(EndpointGroupName.ALERTS_ASSURANCE):
+            await self._collect_org_alerts(org_id, org_name)
+            self._mark_group_ran(EndpointGroupName.ALERTS_ASSURANCE)
+
+        if self._should_run_group(EndpointGroupName.ALERTS_SENSOR_OVERVIEW):
+            await self._collect_sensor_alerts(org_id, org_name)
+
+    async def _collect_sensor_alerts(self, org_id: str, org_name: str) -> None:
+        """Collect sensor alerts for the networks that have MT sensors.
+
+        Network health alerts need no list here: they are derived from the
+        getOrganizationAssuranceAlerts response in _collect_org_alerts (F-064 / issue #273).
 
         Parameters
         ----------
         org_id : str
             Organization ID.
-
-        Returns
-        -------
-        bool
-            True when the shared tracker says this org should NOT be collected.
+        org_name : str
+            Organization name.
 
         """
-        return self.org_health_tracker is not None and not self.org_health_tracker.should_collect(
-            org_id
+        sensor_networks = await self.inventory.get_networks_with_device_types(org_id, ["sensor"])
+        for network in sensor_networks:
+            network["orgId"] = org_id
+            network["orgName"] = org_name
+
+        results = await process_in_batches_with_errors(
+            sensor_networks,
+            self._collect_network_sensor_alerts,
+            batch_size=self.settings.api.network_batch_size,
+            delay_between_batches=self.settings.api.batch_delay,
+            max_concurrency=self.settings.api.concurrency_limit,
+            item_description="sensor alert network",
+            error_context_func=lambda network: {
+                "org_id": network.get("orgId"),
+                "network_id": network.get("id"),
+                "network_name": network.get("name"),
+            },
         )
 
-    async def _collect_impl(self) -> None:
-        """Collect alert metrics."""
-        start_time = time.time()
-        metrics_collected = 0
-        api_calls_made = 0
-
-        orgs_data = await self.inventory.get_organizations()
-        if not orgs_data:
-            logger.warning("No organizations found for alerts collection")
-            return
-
-        # Build org mapping
-        if self.settings.meraki.org_id:
-            org_ids = [self.settings.meraki.org_id]
-            org_names = {self.settings.meraki.org_id: orgs_data[0].get("name", "configured_org")}
-        else:
-            org_ids = [org["id"] for org in orgs_data]
-            org_names = {org["id"]: org.get("name", "unknown") for org in orgs_data}
-
-        # Pre-filter orgs currently in backoff so an all-in-backoff cycle can't
-        # masquerade as success (#509 / F-169).
-        skipped_backoff = 0
-        attempted_org_ids: list[str] = []
-        for org_id in org_ids:
-            if self._org_in_backoff(org_id):
-                logger.debug(
-                    "Skipping alert collection for organization in backoff",
-                    org_id=org_id,
-                    org_name=org_names.get(org_id, "unknown"),
-                )
-                skipped_backoff += 1
-                continue
-            attempted_org_ids.append(org_id)
-
-        # Assurance alerts (getOrganizationAssuranceAlerts). Scheduler-gated as
-        # the ``alerts_assurance`` group (#617 §2): when the group is not yet due
-        # the whole per-org assurance fan-out is skipped this heartbeat.
-        if self._should_run_group(EndpointGroupName.ALERTS_ASSURANCE):
-            # Collect alerts for each organization (bounded concurrency)
-            org_results = await process_in_batches_with_errors(
-                attempted_org_ids,
-                lambda org_id: self._collect_org_alerts(org_id, org_names.get(org_id, "unknown")),
-                batch_size=self.settings.api.network_batch_size,
-                delay_between_batches=self.settings.api.batch_delay,
-                max_concurrency=self.settings.api.concurrency_limit,
-                item_description="organization alerts",
-                error_context_func=lambda org_id: {
-                    "org_id": org_id,
-                    "org_name": org_names.get(org_id, "unknown"),
-                },
-            )
-
-            # Count successful collections
-            for _, result in org_results:
-                if not isinstance(result, Exception):
-                    api_calls_made += 1
-
-            org_failures = sum(1 for _, r in org_results if isinstance(r, Exception))
-            org_successes = len(org_results) - org_failures
-            if org_ids and org_successes == 0 and (org_failures > 0 or not attempted_org_ids):
-                raise NothingCollectedError(
-                    self.__class__.__name__,
-                    attempted=len(attempted_org_ids),
-                    failed=org_failures,
-                    skipped_backoff=skipped_backoff,
-                )
-
-            # Record a successful assurance cycle so the gate throttles the next.
-            self._mark_group_ran(EndpointGroupName.ALERTS_ASSURANCE)
-
-        # Collect sensor alerts for networks with MT sensors. Scheduler-gated as
-        # the ``alerts_sensor_overview`` group (#617 §2): the whole per-sensor-net
-        # fan-out is skipped this heartbeat when the group is not yet due.
-        # Only query networks that actually have sensor devices (reduces API calls).
-        # Network health alerts no longer need a separate network list here: they
-        # are derived from the org-wide getOrganizationAssuranceAlerts response
-        # already fetched above in _collect_org_alerts (F-064 / issue #273), which
-        # also drops the getNetworkHealthAlerts fan-out this loop used to build.
-        if self._should_run_group(EndpointGroupName.ALERTS_SENSOR_OVERVIEW):
-            sensor_networks = []
-            for org_id in org_ids:
-                # Skip sensor-alert fan-out for orgs in backoff too (F-169).
-                if self._org_in_backoff(org_id):
-                    continue
-                # Use filtered network list (only networks with sensors)
-                org_sensor_networks = await self.inventory.get_networks_with_device_types(
-                    org_id, ["sensor"]
-                )
-
-                # Add org info to networks
-                for network in org_sensor_networks:
-                    network["orgId"] = org_id
-                    network["orgName"] = org_names.get(org_id, org_id)
-                sensor_networks.extend(org_sensor_networks)
-
-            # Collect sensor alerts only for networks with sensors
-            sensor_successes = 0
-            if sensor_networks:
-                logger.debug(
-                    "Collecting sensor alerts for filtered networks",
-                    networks_with_sensors=len(sensor_networks),
-                )
-                sensor_results = await process_in_batches_with_errors(
-                    sensor_networks,
-                    self._collect_network_sensor_alerts,
-                    batch_size=self.settings.api.network_batch_size,
-                    delay_between_batches=self.settings.api.batch_delay,
-                    max_concurrency=self.settings.api.concurrency_limit,
-                    item_description="sensor alert network",
-                    error_context_func=lambda network: {
-                        "org_id": network.get("orgId"),
-                        "network_id": network.get("id"),
-                        "network_name": network.get("name"),
-                    },
-                )
-
-                # Count successful sensor alert collections
-                sensor_successes = sum(
-                    1 for _, result in sensor_results if not isinstance(result, Exception)
-                )
-                api_calls_made += sensor_successes
-
-            # One answer is enough to advance the clock, and so is having no sensor
-            # network to ask. When every network failed the attempt stays open, and
-            # the scheduler counts it as a failure when the run ends.
-            if not sensor_networks or sensor_successes > 0:
-                self._mark_group_ran(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
-
-        # Log collection summary
-        duration = time.time() - start_time
-        log_metric_collection_summary(
-            "AlertsCollector",
-            metrics_collected=metrics_collected,  # This would need to be tracked
-            duration_seconds=duration,
-            organizations_processed=len(org_ids),
-            api_calls_made=api_calls_made,
-        )
+        # One answer is enough to advance the clock, and so is having no sensor
+        # network to ask. When every network failed the attempt stays open, and
+        # the scheduler counts it as a failure when the run ends.
+        if not sensor_networks or any(not isinstance(result, Exception) for _, result in results):
+            self._mark_group_ran(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
 
     @log_api_call("getOrganizationAssuranceAlerts")
     @with_error_handling(
@@ -316,10 +166,6 @@ class AlertsCollector(MetricCollector):
     )
     async def _collect_org_alerts(self, org_id: str, org_name: str) -> None:
         """Collect alerts for a specific organization.
-
-        Note: the org-health-backoff gate has moved to ``_collect_impl`` (#509)
-        so an all-orgs-in-backoff cycle is visible to the coordinator's failure
-        accounting; this method no longer re-checks it.
 
         Parameters
         ----------
@@ -344,11 +190,8 @@ class AlertsCollector(MetricCollector):
                 alerts, expected_type=list, operation="getOrganizationAssuranceAlerts"
             )
 
-            # NB: do NOT clear the gauges here. Organizations are processed
-            # concurrently (process_in_batches_with_errors in _collect_impl), sharing
-            # one gauge instance per metric, so a blanket clear would wipe every other
-            # org's series mid-cycle (same reasoning as mx_ha.py/mg.py). Label
-            # combinations that resolved since the last successful pass are instead
+            # Do not clear the gauges here: a scrape could land before they are written
+            # again. Label combinations that resolved since the last successful pass are
             # written once as 0 in _process_alerts (#992); a failed fetch raised above
             # and never reaches that step, so it writes nothing (F-015).
 
@@ -597,7 +440,7 @@ class AlertsCollector(MetricCollector):
     @log_api_call("getNetworkSensorAlertsOverviewByMetric")
     @with_error_handling(
         operation="Collect network sensor alerts",
-        # Raise, so that the batch in _collect_impl sees which networks failed.
+        # Raise, so that the batch in _collect_sensor_alerts sees which networks failed.
         continue_on_error=False,
         error_category=ErrorCategory.API_NOT_AVAILABLE,
     )

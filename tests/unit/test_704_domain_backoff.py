@@ -121,7 +121,7 @@ async def test_organization_coordinator_applies_auth_suppression_globally() -> N
         return_value=(["api_metrics"], 1, [ErrorCategory.API_AUTH_ERROR])
     )
 
-    await collector._collect_org_metrics({"id": "org-1", "name": "Org"})
+    await collector._collect_org({"id": "org-1", "name": "Org"})
 
     assert collector.org_health_tracker.should_collect("org-1", source=SOURCE_DEVICE) is False
     assert (
@@ -140,7 +140,7 @@ async def test_organization_coordinator_does_not_streak_entitlement_outcomes() -
         return_value=([], 0, [])
     )
 
-    await collector._collect_org_metrics({"id": "org-1", "name": "Org"})
+    await collector._collect_org({"id": "org-1", "name": "Org"})
 
     health = collector.org_health_tracker.get_health("org-1")
     assert health is not None
