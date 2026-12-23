@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 from ...core.api_facade import facade_for
 from ...core.error_handling import (
     ErrorCategory,
-    categorize_error,
     validate_response_format,
     with_error_handling,
 )
@@ -248,4 +247,4 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                 "Failed to collect memory metrics",
                 org_id=org_id,
             )
-            self._track_error(categorize_error(exc))
+            self.parent._track_logged_failure(exc)
