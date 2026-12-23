@@ -124,6 +124,8 @@ def prepare(work: Path, code: list[str], tests: list[str]) -> None:
         "process_isolation": "forkserver",
         "only_mutate": code,
         "pytest_add_cli_args_test_selection": tests,
+        # Allow for a busy host: a break that only ran slowly must not count as caught.
+        "timeout_constant": 20.0,
         # The recorded run is slower than a plain one, so the 30 s limit would fail sound tests.
         "pytest_add_cli_args": ["-o", "timeout=300"],
         "also_copy": [
