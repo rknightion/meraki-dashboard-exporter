@@ -306,7 +306,7 @@ and now keeps its last value until it expires.
 `meraki_mx_uplink_info`, `meraki_mx_ha_mode`, `meraki_mx_vpn_site_to_site_mode`, `meraki_mx_ids_mode`,
 `meraki_mx_ids_ruleset`, `meraki_mv_zone_info`, `meraki_mv_quality_retention_info` and
 `meraki_mv_onboarding_status` used to show the old and the new state together until the old series
-expired. The old series now goes in the same pass.
+expired. The old series now goes in the same pass, and so does the name of a removed camera zone.
 
 ### Appliance and camera series without a reading are absent
 
