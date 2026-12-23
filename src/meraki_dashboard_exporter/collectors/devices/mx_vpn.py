@@ -286,6 +286,7 @@ class MXVpnCollector(SubCollectorMixin):
             n for n in networks if ProductType.APPLIANCE in n.get("productTypes", [])
         ]
 
+        requests = []
         async with ManagedTaskGroup(
             name="mx_vpn_site_to_site_networks",
             max_concurrency=self.settings.api.concurrency_limit,
@@ -294,14 +295,20 @@ class MXVpnCollector(SubCollectorMixin):
                 network_id = network.get("id", "")
                 if not network_id:
                     continue
-                await group.create_task(
-                    self._collect_site_to_site_for_network(org_id, network_id),
-                    name=f"vpn_site_to_site_{network_id}",
+                requests.append(
+                    await group.create_task(
+                        self._collect_site_to_site_for_network(org_id, network_id),
+                        name=f"vpn_site_to_site_{network_id}",
+                    )
                 )
 
-        # Mark ran after the per-network fan-out completes (#617), mirroring
-        # MRFirewallCollector.collect_ssid_firewall's gate-once/mark-once pattern.
-        self.parent._mark_group_ran(EndpointGroupName.MX_VPN_CONFIG)
+        # Mark ran after the per-network fan-out (#617) when at least one network
+        # answered. A 402 or 404 is an answer, and so is an organisation without
+        # appliance networks: there is nothing to ask for.
+        if not requests or any(
+            request.result() in {None, ErrorCategory.API_NOT_AVAILABLE} for request in requests
+        ):
+            self.parent._mark_group_ran(EndpointGroupName.MX_VPN_CONFIG)
 
         logger.debug(
             "Collected VPN site-to-site topology",
@@ -313,9 +320,12 @@ class MXVpnCollector(SubCollectorMixin):
     @with_error_handling(
         operation="Collect MX site-to-site VPN topology for network",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def _collect_site_to_site_for_network(self, org_id: str, network_id: str) -> None:
+    async def _collect_site_to_site_for_network(
+        self, org_id: str, network_id: str
+    ) -> ErrorCategory | None:
         """Collect site-to-site VPN topology for a single appliance network.
 
         Parameters
@@ -324,6 +334,11 @@ class MXVpnCollector(SubCollectorMixin):
             Organization ID.
         network_id : str
             Network ID for the appliance network.
+
+        Returns
+        -------
+        ErrorCategory | None
+            The category of a failed request, None after a successful one.
 
         """
         response = await facade_for(self).call(
