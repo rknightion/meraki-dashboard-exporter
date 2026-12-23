@@ -1302,7 +1302,23 @@ class ExporterApp:
             )
 
         # Setup cardinality monitoring endpoint
-        setup_cardinality_endpoint(app, self.cardinality_monitor)
+        setup_cardinality_endpoint(
+            app,
+            self.cardinality_monitor,
+            partial(self._run_registry_work, wait_for_slot=False),
+        )
+
+        @app.exception_handler(RegistryWorkSaturatedError)
+        async def registry_work_saturated(
+            _request: Request, _exc: RegistryWorkSaturatedError
+        ) -> Response:
+            """Answer a cardinality page that found both registry workers busy."""
+            return Response(
+                content="Registry work is temporarily saturated",
+                status_code=503,
+                media_type="text/plain",
+                headers={"Retry-After": REGISTRY_RETRY_AFTER_SECONDS},
+            )
 
         @app.get("/clients", response_class=HTMLResponse)
         async def clients(
