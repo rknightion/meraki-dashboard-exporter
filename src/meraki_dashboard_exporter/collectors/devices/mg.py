@@ -756,16 +756,13 @@ class MGCollector(BaseDeviceCollector):
         if not self.parent._should_run_group(EndpointGroupName.MG_CELLULAR_CONFIG):
             return
 
-        await self._fetch_and_emit_cellular_bands(org_id, org_name, device_lookup)
-        await self._fetch_and_emit_serving_cells(org_id, org_name, device_lookup)
+        bands_ok = await self._fetch_and_emit_cellular_bands(org_id, org_name, device_lookup)
+        towers_ok = await self._fetch_and_emit_serving_cells(org_id, org_name, device_lookup)
 
-        # Both underlying calls are attempted whenever this group is due
-        # (cost_fn=2.0 in device.py accounts for both together); mark the
-        # group ran regardless of either sub-fetch's individual outcome -
-        # each already absorbs its own errors via @with_error_handling so a
-        # single failed call doesn't block the other or leave the group
-        # perpetually "not yet run".
-        self.parent._mark_group_ran(EndpointGroupName.MG_CELLULAR_CONFIG)
+        # A failed call leaves the group unmarked, so the scheduler counts the
+        # failure and retries it (docs/upgrading.md).
+        if bands_ok and towers_ok:
+            self.parent._mark_group_ran(EndpointGroupName.MG_CELLULAR_CONFIG)
 
     @log_api_call("getOrganizationDevicesCellularUplinksBandsByDevice")
     @with_error_handling(
@@ -775,7 +772,7 @@ class MGCollector(BaseDeviceCollector):
     )
     async def _fetch_and_emit_cellular_bands(
         self, org_id: str, org_name: str, device_lookup: dict[str, dict[str, Any]]
-    ) -> None:
+    ) -> bool:
         """Fetch + emit per-(slot, connection_type, status) band counts (#304).
 
         Parameters
@@ -786,6 +783,12 @@ class MGCollector(BaseDeviceCollector):
             Organization name.
         device_lookup : dict[str, dict[str, Any]]
             Device lookup table keyed by serial.
+
+        Returns
+        -------
+        bool
+            True when the request was answered. The error decorator returns None
+            when it was not.
 
         """
         raw = await facade_for(self).call(
@@ -802,7 +805,7 @@ class MGCollector(BaseDeviceCollector):
         )
 
         if not rows:
-            return
+            return True
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
         allowed_network_ids = (
@@ -857,6 +860,7 @@ class MGCollector(BaseDeviceCollector):
             series_emitted=emitted,
             skipped_count=skipped,
         )
+        return True
 
     @log_api_call("getOrganizationDevicesCellularUplinksTowersByDevice")
     @with_error_handling(
@@ -866,7 +870,7 @@ class MGCollector(BaseDeviceCollector):
     )
     async def _fetch_and_emit_serving_cells(
         self, org_id: str, org_name: str, device_lookup: dict[str, dict[str, Any]]
-    ) -> None:
+    ) -> bool:
         """Fetch + emit the current serving cell tower per MG device (#304).
 
         Parameters
@@ -877,6 +881,12 @@ class MGCollector(BaseDeviceCollector):
             Organization name.
         device_lookup : dict[str, dict[str, Any]]
             Device lookup table keyed by serial.
+
+        Returns
+        -------
+        bool
+            True when the request was answered. The error decorator returns None
+            when it was not.
 
         """
         raw = await facade_for(self).call(
@@ -893,7 +903,7 @@ class MGCollector(BaseDeviceCollector):
         )
 
         if not rows:
-            return
+            return True
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
         allowed_network_ids = (
@@ -951,6 +961,7 @@ class MGCollector(BaseDeviceCollector):
             series_emitted=emitted,
             skipped_count=skipped,
         )
+        return True
 
     @log_api_call("getOrganizationCellularGatewayEsimsInventory")
     @with_error_handling(
