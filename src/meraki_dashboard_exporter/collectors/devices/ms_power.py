@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ...core.api_facade import facade_for
 from ...core.constants.metrics_constants import MSMetricName
 from ...core.domain_models import DevicePowerModuleStatus
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -95,18 +95,12 @@ class MSPowerCollector(SubCollectorMixin):
             return
         power_ttl = self.parent._group_ttl_seconds(EndpointGroupName.MS_POWER)
 
-        resp = await facade_for(self).call(
-            "getOrganizationDevicesPowerModulesStatusesByDevice",
+        rows = await facade_for(self).call(
             self.api.organizations.getOrganizationDevicesPowerModulesStatusesByDevice,
             org_id,
+            expect=list,
             productTypes=["switch"],
             total_pages="all",
-        )
-
-        rows = validate_response_format(
-            resp,
-            expected_type=list,
-            operation="getOrganizationDevicesPowerModulesStatusesByDevice",
         )
 
         # Fetch succeeded (empty is a valid result): mark the group ran so the

@@ -65,6 +65,18 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationDevices",
             "getOrganizationDevicesAvailabilities",
             "getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
+            "getOrganizationSwitchPortsStatusesBySwitch",
+            "getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
+            "getOrganizationSwitchPortsClientsOverviewByDevice",
+            "getOrganizationSwitchPortsOverview",
+            "getOrganizationSummarySwitchPowerHistory",
+            "getOrganizationDevicesPowerModulesStatusesByDevice",
+            "getDeviceSwitchPortsStatusesPackets",
+            "getNetworkSwitchStp",
+            "getNetworkSwitchDhcpV4ServersSeen",
+            "getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice",
+            "getNetworkSwitchLinkAggregations",
+            "getNetworkSwitchStacks",
             "getNetworkApplianceFirewallL3FirewallRules",
             "getNetworkApplianceFirewallL7FirewallRules",
             "getNetworkApplianceSecurityIntrusion",
@@ -80,6 +92,7 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationUplinksStatuses",
         },
     ),
+    (DeviceCollector, {"getDeviceSwitchPortsStatuses"}),
     (
         ClientsCollector,
         {
@@ -160,6 +173,19 @@ def serve(dashboard: FakeDashboard) -> None:
             for item in devices
         ],
     )
+    dashboard.reply("getOrganizationSwitchPortsStatusesBySwitch", {"items": []})
+    dashboard.reply("getOrganizationSwitchPortsUsageHistoryByDeviceByInterval", {"items": []})
+    dashboard.reply("getOrganizationSwitchPortsClientsOverviewByDevice", {"items": []})
+    dashboard.reply("getOrganizationSwitchPortsOverview", {"counts": {}})
+    dashboard.reply("getOrganizationSummarySwitchPowerHistory", [])
+    dashboard.reply("getOrganizationDevicesPowerModulesStatusesByDevice", {"items": []})
+    dashboard.reply("getDeviceSwitchPortsStatuses", [])
+    dashboard.reply("getDeviceSwitchPortsStatusesPackets", [])
+    dashboard.reply("getNetworkSwitchStp", {"rstpEnabled": True})
+    dashboard.reply("getNetworkSwitchDhcpV4ServersSeen", [])
+    dashboard.reply("getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice", [])
+    dashboard.reply("getNetworkSwitchLinkAggregations", [])
+    dashboard.reply("getNetworkSwitchStacks", [])
     dashboard.reply("getNetworkApplianceFirewallL3FirewallRules", {"rules": []})
     dashboard.reply("getNetworkApplianceFirewallL7FirewallRules", {"rules": []})
     dashboard.reply("getOrganizationCameraOnboardingStatuses", [])
@@ -311,8 +337,10 @@ class TestRequestCounts(CollectorBehaviourTest):
     """Every collector, run against the same small organisation."""
 
     @pytest.fixture(autouse=True)
-    def options(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def options(self, monkeypatch: pytest.MonkeyPatch, expected: set[str]) -> None:
         """Turn on the collectors and fetches that are off by default."""
+        if "getDeviceSwitchPortsStatuses" in expected:
+            monkeypatch.setenv("MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT", "false")
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__ENABLED", "true")
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED", "true")
         monkeypatch.setenv("MERAKI_EXPORTER_API__CLIENT_SIGNAL_QUALITY_MAX_CLIENTS", "2")

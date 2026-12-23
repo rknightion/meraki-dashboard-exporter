@@ -10,12 +10,7 @@ from ...core.async_utils import ManagedTaskGroup
 from ...core.constants import MSMetricName
 from ...core.constants.api_constants import MERAKI_KB_BYTES
 from ...core.domain_models import STPConfiguration
-from ...core.error_handling import (
-    ErrorCategory,
-    categorize_error,
-    validate_response_format,
-    with_error_handling,
-)
+from ...core.error_handling import ErrorCategory, categorize_error, with_error_handling
 from ...core.fanout_cursor import PacedKeys
 from ...core.label_helpers import create_device_labels, create_port_labels
 from ...core.logging import get_logger
@@ -964,18 +959,13 @@ class MSCollector(BaseDeviceCollector):
             return True
 
         with LogContext(org_id=org_id):
-            response = await facade_for(self).call(
-                "getOrganizationSwitchPortsStatusesBySwitch",
+            switches = await facade_for(self).call(
                 self.api.switch.getOrganizationSwitchPortsStatusesBySwitch,
                 org_id,
+                expect=list,
                 **filter_kwargs,
                 perPage=20,
                 total_pages="all",
-            )
-            switches = validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationSwitchPortsStatusesBySwitch",
             )
 
         for switch in switches:
@@ -1077,13 +1067,10 @@ class MSCollector(BaseDeviceCollector):
             # Get port statuses with 1-hour timespan
             with LogContext(serial=device_labels["serial"], name=device.get("name", "")):
                 port_statuses = await facade_for(self).call(
-                    "getDeviceSwitchPortsStatuses",
                     self.api.switch.getDeviceSwitchPortsStatuses,
                     device_labels["serial"],
+                    expect=list,
                     timespan=3600,  # 1 hour timespan for better accuracy
-                )
-                port_statuses = validate_response_format(
-                    port_statuses, expected_type=list, operation="getDeviceSwitchPortsStatuses"
                 )
 
             for port in port_statuses:
@@ -1270,34 +1257,24 @@ class MSCollector(BaseDeviceCollector):
             return True
 
         with LogContext(org_id=org_id):
-            usage_response = await facade_for(self).call(
-                "getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
+            usage_switches = await facade_for(self).call(
                 self.api.switch.getOrganizationSwitchPortsUsageHistoryByDeviceByInterval,
                 org_id,
+                expect=list,
                 **filter_kwargs,
                 timespan=3600,
                 perPage=50,
                 total_pages="all",
             )
-            usage_switches = validate_response_format(
-                usage_response,
-                expected_type=list,
-                operation="getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
-            )
 
-            clients_response = await facade_for(self).call(
-                "getOrganizationSwitchPortsClientsOverviewByDevice",
+            clients_switches = await facade_for(self).call(
                 self.api.switch.getOrganizationSwitchPortsClientsOverviewByDevice,
                 org_id,
+                expect=list,
                 **filter_kwargs,
                 timespan=3600,
                 perPage=20,
                 total_pages="all",
-            )
-            clients_switches = validate_response_format(
-                clients_response,
-                expected_type=list,
-                operation="getOrganizationSwitchPortsClientsOverviewByDevice",
             )
 
         # Build a (serial, port_id) -> online client count lookup. The
@@ -1601,14 +1578,7 @@ class MSCollector(BaseDeviceCollector):
                     # Fetch STP configuration for the network
                     with LogContext(org_id=org_id, network_id=network_id):
                         stp_data = await facade_for(self).call(
-                            "getNetworkSwitchStp",
-                            self.api.switch.getNetworkSwitchStp,
-                            network_id,
-                        )
-                        stp_data = validate_response_format(
-                            stp_data,
-                            expected_type=dict,
-                            operation="getNetworkSwitchStp",
+                            self.api.switch.getNetworkSwitchStp, network_id, expect=dict
                         )
                     answered += 1
 
@@ -1729,15 +1699,10 @@ class MSCollector(BaseDeviceCollector):
             # Get packet statistics with 5-minute timespan
             with LogContext(serial=device_labels["serial"], name=device.get("name", "")):
                 packet_stats = await facade_for(self).call(
-                    "getDeviceSwitchPortsStatusesPackets",
                     self.api.switch.getDeviceSwitchPortsStatusesPackets,
                     device_labels["serial"],
+                    expect=list,
                     timespan=300,  # 5-minute window
-                )
-                packet_stats = validate_response_format(
-                    packet_stats,
-                    expected_type=list,
-                    operation="getDeviceSwitchPortsStatusesPackets",
                 )
 
             # Mapping of API descriptions to metric types (gauge + metric-name pairs
@@ -1866,15 +1831,10 @@ class MSCollector(BaseDeviceCollector):
 
         # Call the API with required timespan
         overview = await facade_for(self).call(
-            "getOrganizationSwitchPortsOverview",
             self.api.switch.getOrganizationSwitchPortsOverview,
             org_id,
+            expect=dict,
             timespan=43200,  # 12 hours as required
-        )
-        overview = validate_response_format(
-            overview,
-            expected_type=dict,
-            operation="getOrganizationSwitchPortsOverview",
         )
 
         # Parse the counts structure
@@ -1988,15 +1948,8 @@ class MSCollector(BaseDeviceCollector):
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.MS_POWER_SUMMARY)
 
         with LogContext(org_id=org_id):
-            response = await facade_for(self).call(
-                "getOrganizationSummarySwitchPowerHistory",
-                self.api.switch.getOrganizationSummarySwitchPowerHistory,
-                org_id,
-            )
-            history = validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationSummarySwitchPowerHistory",
+            history = await facade_for(self).call(
+                self.api.switch.getOrganizationSummarySwitchPowerHistory, org_id, expect=list
             )
 
         if not history:
@@ -2078,17 +2031,12 @@ class MSCollector(BaseDeviceCollector):
                 # Rogue/unauthorized DHCP servers seen (#292).
                 try:
                     with LogContext(org_id=org_id, network_id=network_id):
-                        servers_response = await facade_for(self).call(
-                            "getNetworkSwitchDhcpV4ServersSeen",
+                        servers_seen = await facade_for(self).call(
                             self.api.switch.getNetworkSwitchDhcpV4ServersSeen,
                             network_id,
+                            expect=list,
                             org_id=org_id,
                             total_pages="all",
-                        )
-                        servers_seen = validate_response_format(
-                            servers_response,
-                            expected_type=list,
-                            operation="getNetworkSwitchDhcpV4ServersSeen",
                         )
                     answered += 1
 
@@ -2134,19 +2082,12 @@ class MSCollector(BaseDeviceCollector):
                 # Dynamic ARP Inspection coverage (#293).
                 try:
                     with LogContext(org_id=org_id, network_id=network_id):
-                        dai_response = await facade_for(self).call(
-                            "getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice",
+                        dai_rows = await facade_for(self).call(
                             self.api.switch.getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice,
                             network_id,
+                            expect=list,
                             org_id=org_id,
                             total_pages="all",
-                        )
-                        dai_rows = validate_response_format(
-                            dai_response,
-                            expected_type=list,
-                            operation=(
-                                "getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice"
-                            ),
                         )
                     answered += 1
 
@@ -2250,16 +2191,11 @@ class MSCollector(BaseDeviceCollector):
                 network_id = network["id"]
                 try:
                     with LogContext(org_id=org_id, network_id=network_id):
-                        response = await facade_for(self).call(
-                            "getNetworkSwitchLinkAggregations",
+                        lags = await facade_for(self).call(
                             self.api.switch.getNetworkSwitchLinkAggregations,
                             network_id,
+                            expect=list,
                             org_id=org_id,
-                        )
-                        lags = validate_response_format(
-                            response,
-                            expected_type=list,
-                            operation="getNetworkSwitchLinkAggregations",
                         )
                     answered += 1
 

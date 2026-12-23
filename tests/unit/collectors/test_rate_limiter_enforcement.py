@@ -146,7 +146,7 @@ async def test_ms_stp_fetch_acquires_per_network() -> None:
     parent._group_ttl_seconds = MagicMock(return_value=None)
 
     parent.api.switch.getNetworkSwitchStp = MagicMock(
-        return_value={"rstpEnabled": True, "stpBridgePriority": []}
+        __name__="getNetworkSwitchStp", return_value={"rstpEnabled": True, "stpBridgePriority": []}
     )
 
     collector = MSCollector(parent)
