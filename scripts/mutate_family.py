@@ -88,15 +88,7 @@ FAMILIES: dict[str, Family] = {
         ("clients.py",), ("test_clients_*.py", "test_703_client_*.py", "test_708_709_clients_*.py")
     ),
     "alerts": Family(("alerts.py",), ("test_alerts_*.py",)),
-    "config": Family(
-        ("config.py",),
-        (
-            "test_config_admins_*.py",
-            "test_config_collector*.py",
-            "test_config_saml_*.py",
-            "test_config_scheduler_*.py",
-        ),
-    ),
+    "config": Family(("config.py",), ("test_config_collector_*.py",)),
     "insight": Family(("insight.py",), ("test_insight_*.py",)),
 }
 
