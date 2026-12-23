@@ -271,6 +271,10 @@ class TestUplinks(MGBehaviour):
         [
             ({"status": "roaming"}, 1),
             ({"status": "home"}, 0),
+            ({"status": "unknown"}, None),
+            ({"status": None}, None),
+            ({}, None),
+            (None, None),
         ],
     )
     async def test_roaming(self, collector, dashboard, published, roaming, value) -> None:
