@@ -1528,6 +1528,17 @@ class TestSignalQuality(WirelessBehaviour):
 class TestNetworkFilter(ExcludesNetwork):
     """docs/config.md: an excluded network is not collected."""
 
+    async def test_unattributed_ap_rows_are_dropped(self, collector, dashboard, published) -> None:
+        """A per-AP inventory row without a network does not become org-wide data."""
+        serve(dashboard, device(model="CW9166I"), device(AP2, "CW9166I", "N_2"))
+        dashboard.reply(CONTROLLERS, items(controller_row(), controller_row(AP2, network=None)))
+        dashboard.reply(PROFILES, items(profile_row(), {**profile_row(AP2), "network": None}))
+
+        await collector.collect()
+
+        for metric in (TestControllers.INFO, TestControllers.JOINED, TestRfProfiles.METRIC):
+            assert serials(published, metric) == {AP}, metric
+
     async def test_excluded_network_publishes_nothing(
         self, collector, dashboard, published
     ) -> None:

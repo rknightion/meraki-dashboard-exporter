@@ -14,6 +14,8 @@ def empty_inventory() -> MagicMock:
     """
     inventory = MagicMock(spec=OrganizationInventory)
     inventory.get_allowed_network_ids.return_value = None
+    inventory.network_id_query.return_value = {}
+    inventory.allowed_rows.side_effect = lambda org_id, rows, network_id_of, **kwargs: rows
     for read in (
         inventory.get_organizations,
         inventory.get_networks,

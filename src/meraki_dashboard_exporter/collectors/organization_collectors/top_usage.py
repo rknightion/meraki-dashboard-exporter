@@ -168,11 +168,11 @@ class TopUsageCollector(BaseOrganizationCollector):
             self.parent._mark_group_ran(EndpointGroupName.ORG_TOP_USAGE)
 
         if isinstance(clients, list):
-            allowed = await self.inventory.get_allowed_network_ids(org_id)
-            if allowed is not None:
-                clients = [
-                    row for row in clients if (row.get("network") or {}).get("id") in allowed
-                ]
+            clients = list(
+                await self.inventory.allowed_rows(
+                    org_id, clients, lambda row: (row.get("network") or {}).get("id")
+                )
+            )
             # ID-only per #533; name joins via meraki_client_info.
             self._publish_board(
                 org_id,

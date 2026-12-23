@@ -144,12 +144,10 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                     device_count=len(memory_data),
                 )
 
-            # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-            skipped = 0
-
-            # Process each device's memory data
-            for device_data in memory_data:
+            rows = await self.parent.inventory.allowed_rows(
+                org_id, memory_data, lambda row: (row.get("network") or {}).get("id")
+            )
+            for device_data in rows:
                 # Add org info to device data for label creation
                 device_data["orgId"] = org_id
                 device_data["orgName"] = org_name
@@ -158,13 +156,6 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                 network_info = device_data.get("network") or {}
                 device_data["networkId"] = network_info.get("id", "")
                 device_data["networkName"] = network_info.get("name", device_data["networkId"])
-
-                if (
-                    allowed_network_ids is not None
-                    and device_data["networkId"] not in allowed_network_ids
-                ):
-                    skipped += 1
-                    continue
 
                 # Create standard device labels
                 labels = create_device_labels(device_data, org_id=org_id, org_name=org_name)
@@ -230,13 +221,6 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                                 free_minimum * 1024,  # Convert KB to bytes
                                 ttl_seconds=ttl_seconds,
                             )
-
-            if skipped:
-                logger.debug(
-                    "Memory metrics: skipped rows outside network filter",
-                    org_id=org_id,
-                    skipped_count=skipped,
-                )
 
         except Exception as exc:
             logger.exception(

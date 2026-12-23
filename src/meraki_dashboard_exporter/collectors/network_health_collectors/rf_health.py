@@ -34,6 +34,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ...services.inventory import filter_network_rows
 from .base import BaseNetworkHealthCollector
 
 if TYPE_CHECKING:
@@ -218,8 +219,12 @@ class RFHealthCollector(BaseNetworkHealthCollector):
             logger.warning("No organization ID for channel utilization collection")
             return False
 
-        allowed_ids = {n.get("id") for n in networks if n.get("id")}
-        network_by_id = {n.get("id"): n for n in networks if n.get("id")}
+        network_by_id = {n["id"]: n for n in networks if n.get("id")}
+        allowed_ids = network_by_id.keys()
+
+        def network_id_of(row: dict[str, Any]) -> str:
+            return (row.get("network") or {}).get("id") or ""
+
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.NH_CHANNEL_UTILIZATION)
 
         try:
@@ -229,10 +234,8 @@ class RFHealthCollector(BaseNetworkHealthCollector):
                 by_network = await self._fetch_channel_utilization_by_network(org_id)
 
             # Per-AP utilization (byDevice).
-            for row in by_device:
-                network_id = (row.get("network") or {}).get("id", "")
-                if network_id not in allowed_ids:
-                    continue
+            for row in filter_network_rows(by_device, network_id_of, allowed_ids):
+                network_id = network_id_of(row)
                 serial = row.get("serial", "")
                 device_data = {
                     "serial": serial,
@@ -250,11 +253,8 @@ class RFHealthCollector(BaseNetworkHealthCollector):
                 )
 
             # Per-network average utilization (byNetwork).
-            for row in by_network:
-                network_id = (row.get("network") or {}).get("id", "")
-                if network_id not in allowed_ids:
-                    continue
-                network = network_by_id.get(network_id) or {"id": network_id}
+            for row in filter_network_rows(by_network, network_id_of, allowed_ids):
+                network = network_by_id[network_id_of(row)]
                 base_labels = create_network_labels(network, org_id=org_id, org_name=org_name)
                 self._emit_bands(
                     row.get("byBand"),

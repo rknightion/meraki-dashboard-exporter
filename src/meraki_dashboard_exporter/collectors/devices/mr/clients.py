@@ -243,22 +243,18 @@ class MRClientsCollector(MRSubCollector):
             # Fetch succeeded — record the run so the gate can stretch (#617).
             self.parent._mark_group_ran(EndpointGroupName.MR_WIRELESS_CLIENTS)
 
-            # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-            skipped = 0
+            rows = await self.parent.inventory.allowed_rows(
+                org_id, client_data, lambda row: (row.get("network") or {}).get("id")
+            )
 
             # Process each device's client data
-            for device_data in client_data:
+            for device_data in rows:
                 serial = device_data.get("serial")
                 if not serial:
                     continue
                 network = device_data.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
-
-                if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                    skipped += 1
-                    continue
 
                 # Get online client count
                 counts = device_data.get("counts") or {}
@@ -282,13 +278,6 @@ class MRClientsCollector(MRSubCollector):
                     labels,
                     online_clients,
                     ttl_seconds=ttl,
-                )
-
-            if skipped:
-                logger.debug(
-                    "MR clients: skipped rows outside network filter",
-                    org_id=org_id,
-                    skipped_count=skipped,
                 )
 
         except Exception as exc:

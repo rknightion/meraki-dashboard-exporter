@@ -25,6 +25,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from ....services.inventory import filter_network_rows
 from .base import MRSubCollector
 
 if TYPE_CHECKING:
@@ -455,12 +456,10 @@ class MRPerformanceCollector(MRSubCollector):
                 device_count=len(ethernet_data) if ethernet_data else 0,
             )
 
-            # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-            skipped = 0
-
-            # Process each device's ethernet status
-            for device_status in ethernet_data:
+            rows = await self.parent.inventory.allowed_rows(
+                org_id, ethernet_data, lambda row: (row.get("network") or {}).get("id")
+            )
+            for device_status in rows:
                 serial = device_status.get("serial", "")
                 device_info = device_lookup.get(serial, {"serial": serial})
 
@@ -471,12 +470,6 @@ class MRPerformanceCollector(MRSubCollector):
                     "name", device_info.get("networkId", "")
                 )
 
-                if (
-                    allowed_network_ids is not None
-                    and device_info["networkId"] not in allowed_network_ids
-                ):
-                    skipped += 1
-                    continue
                 device_info["name"] = device_info.get("name") or device_status.get("name", serial)
                 device_info["orgId"] = org_id
                 device_info["orgName"] = org_name
@@ -585,13 +578,6 @@ class MRPerformanceCollector(MRSubCollector):
                         ttl_seconds=ttl,
                     )
 
-            if skipped:
-                logger.debug(
-                    "MR ethernet status: skipped rows outside network filter",
-                    org_id=org_id,
-                    skipped_count=skipped,
-                )
-
         except Exception as exc:
             self.parent._track_logged_failure(exc)
             logger.exception(
@@ -648,21 +634,17 @@ class MRPerformanceCollector(MRSubCollector):
         # Fetch succeeded — record the run so the gate can stretch (#617).
         self.parent._mark_group_ran(EndpointGroupName.MR_POWER_MODE)
 
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
-
-        for raw_row in history:
-            row = _PowerModeRow.model_validate(raw_row)
-
+        rows = await self.parent.inventory.allowed_rows(
+            org_id,
+            map(_PowerModeRow.model_validate, history),
+            lambda row: (row.network or {}).get("id"),
+        )
+        for row in rows:
             serial = row.serial
             if not serial:
                 continue
 
-            network = row.network or {}
-            network_id = network.get("id", "")
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+            network_id = (row.network or {}).get("id", "")
 
             # Newest event's power mode (devices with no events are skipped).
             events = [e for e in row.events or [] if e.powerMode]
@@ -682,13 +664,6 @@ class MRPerformanceCollector(MRSubCollector):
                 device_info, org_id=org_id, org_name=org_name, mode=power_mode
             )
             self._set_state(self._mr_power_mode, (serial,), mode_labels, ttl)
-
-        if skipped:
-            logger.debug(
-                "MR power mode: skipped rows outside network filter",
-                org_id=org_id,
-                skipped_count=skipped,
-            )
 
     @log_api_call("getOrganizationWirelessDevicesPacketLossByNetwork")
     @with_error_handling(
@@ -723,9 +698,7 @@ class MRPerformanceCollector(MRSubCollector):
             network_packet_loss = await self._fetch_network_packet_loss(org_id)
             network_ok = network_packet_loss is not None
 
-            # Resolve allowed network IDs for filter enforcement on org-wide responses.
             allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-            skipped_networks = 0
 
             if not network_packet_loss:
                 # Empty (successful-empty) or failed fetch: nothing to process
@@ -742,14 +715,14 @@ class MRPerformanceCollector(MRSubCollector):
             # under a "network" object ({"id": ..., "name": ...}); there is no
             # top-level networkId/networkName and no per-device "devices" array
             # (device rows come from the separate ...PacketLossByDevice op).
-            for network_data in network_packet_loss or []:
+            for network_data in filter_network_rows(
+                network_packet_loss or [],
+                lambda row: (row.get("network") or {}).get("id"),
+                allowed_network_ids,
+            ):
                 network = network_data.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
-
-                if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                    skipped_networks += 1
-                    continue
 
                 # Create network labels
                 network_labels = create_network_labels(
@@ -813,13 +786,6 @@ class MRPerformanceCollector(MRSubCollector):
                             network_labels,
                             total_loss_percent,
                         )
-
-            if skipped_networks:
-                logger.debug(
-                    "MR packet loss: skipped networks outside filter",
-                    org_id=org_id,
-                    skipped_count=skipped_networks,
-                )
 
             # Device-level packet loss comes from a distinct endpoint
             # (...PacketLossByDevice); the ByNetwork response carries no per-device
@@ -891,15 +857,14 @@ class MRPerformanceCollector(MRSubCollector):
             # Successful-empty response: nothing to emit, but the fetch worked.
             return True
 
-        skipped_devices = 0
-        for device_data in device_packet_loss:
+        for device_data in filter_network_rows(
+            device_packet_loss,
+            lambda row: (row.get("network") or {}).get("id"),
+            allowed_network_ids,
+        ):
             network = device_data.get("network") or {}
             network_id = network.get("id", "")
             network_name = network.get("name", network_id)
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped_devices += 1
-                continue
 
             device_obj = device_data.get("device") or {}
             serial = device_obj.get("serial", "")
@@ -964,13 +929,6 @@ class MRPerformanceCollector(MRSubCollector):
                         device_labels,
                         dev_total_loss_percent,
                     )
-
-        if skipped_devices:
-            logger.debug(
-                "MR device packet loss: skipped devices outside filter",
-                org_id=org_id,
-                skipped_count=skipped_devices,
-            )
 
         return True
 

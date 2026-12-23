@@ -132,7 +132,8 @@ class ConfigCollector(MetricCollector):
         # Admin accounts & 2FA/SSO posture (aggregated, no per-admin PII)
         self._org_admins_total = self._create_gauge(
             OrgMetricName.ORG_ADMINS,
-            "Number of org dashboard admins by authentication method and account status",
+            "Number of org dashboard admins by authentication method and account status "
+            "(ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.AUTHENTICATION_METHOD,
@@ -142,7 +143,7 @@ class ConfigCollector(MetricCollector):
 
         self._org_admins_two_factor_enabled_total = self._create_gauge(
             OrgMetricName.ORG_ADMINS_TWO_FACTOR_ENABLED,
-            "Number of org dashboard admins with two-factor auth enabled",
+            "Number of org dashboard admins with two-factor auth enabled (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
@@ -156,7 +157,7 @@ class ConfigCollector(MetricCollector):
 
         self._org_saml_idps = self._create_gauge(
             OrgMetricName.ORG_SAML_IDPS,
-            "Number of SAML IdPs configured for the organization",
+            "Number of SAML IdPs configured for the organization (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
@@ -597,32 +598,18 @@ class ConfigCollector(MetricCollector):
                     operation="getOrganizationConfigurationChanges",
                 )
 
-            # Rows scoped to a network outside the configured NetworkFilter must
-            # not be counted (#513); org-level rows (networkId is None) are
-            # always retained. None => no filter active, accept every row.
-            allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
-
-            # Parse changes using domain model for validation
             parsed_changes = []
-            if config_changes:
-                for change in config_changes:
-                    try:
-                        parsed_change = ConfigurationChange(**change)
-                    except Exception:
-                        logger.debug("Failed to parse configuration change", change=change)
-                        continue
+            for change in config_changes:
+                try:
+                    parsed_changes.append(ConfigurationChange(**change))
+                except Exception:
+                    logger.debug("Failed to parse configuration change", change=change)
 
-                    if (
-                        allowed_network_ids is not None
-                        and parsed_change.networkId is not None
-                        and parsed_change.networkId not in allowed_network_ids
-                    ):
-                        continue
-
-                    parsed_changes.append(parsed_change)
-
-            # Count the total number of valid changes
-            change_count = len(parsed_changes)
+            # Changes without a network are organisation-level changes (#513).
+            changes = await self.inventory.allowed_rows(
+                org_id, parsed_changes, lambda change: change.networkId, keep_unscoped=True
+            )
+            change_count = sum(1 for _ in changes)
 
             self._set_org_metric(self._configuration_changes_total, org_id, change_count)
             logger.debug(

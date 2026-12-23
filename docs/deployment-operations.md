@@ -279,6 +279,17 @@ proves the filtered result is empty; a transient verification failure is logged 
 starts normally so the exporter can recover when Meraki does. See `.env.example` and the
 [Configuration](config.md) guide for details.
 
+An active filter still applies if an organisation loses its last matching network after startup.
+The exporter skips the device-model and packet-capture totals for that organisation rather than
+requesting unfiltered counts. Network-scoped response rows without a network ID are dropped unless
+there is another way to identify their network. Configuration changes and webhook deliveries that
+belong to the organisation itself still count.
+
+Some totals cover the whole organisation, such as the switch port and appliance uplink overviews.
+The exporter publishes them without applying the filter. Look for `ignores the network filter` in the
+[metrics reference](metrics/metrics.md) or the metric's Prometheus help text. Do not use these totals
+as counts for your selected networks.
+
 ## Log Aggregation
 
 The exporter outputs structured logs via `structlog`, rendered by

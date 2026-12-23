@@ -232,29 +232,14 @@ class MRClientLogsCollector(MRSubCollector):
             logger.debug("No per-client packet-loss data available", org_id=org_id)
             return
 
-        # Enforce NetworkFilter on the org-wide response (rows carry network.id).
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-
-        parsed: list[_PacketLossByClientRow] = []
-        skipped = 0
-        for raw in rows:
-            row = _PacketLossByClientRow.model_validate(raw)
-            network_id = row.network.id if row.network else None
-            if not network_id:
-                continue
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
-            parsed.append(row)
-
-        if skipped:
-            logger.debug(
-                "MR client logs: skipped rows outside network filter",
-                org_id=org_id,
-                skipped_count=skipped,
-            )
-
-        self._emit_packet_loss(emitter, org_id, org_name, parsed)
+        parsed = await self.parent.inventory.allowed_rows(
+            org_id,
+            map(_PacketLossByClientRow.model_validate, rows),
+            lambda row: row.network.id if row.network else None,
+        )
+        self._emit_packet_loss(
+            emitter, org_id, org_name, [row for row in parsed if row.network and row.network.id]
+        )
 
     @log_api_call("getOrganizationWirelessDevicesPacketLossByClient")
     async def _fetch_packet_loss_by_client(self, org_id: str) -> list[dict[str, Any]] | None:

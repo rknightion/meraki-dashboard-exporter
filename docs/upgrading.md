@@ -49,6 +49,17 @@ honoured. Earlier releases ignored both and used 5 and 30. The default of
 `max_consecutive_failures` is now 5, matching that behaviour, where the reference used to say 10.
 If you set either value, it now takes effect.
 
+## Network filter scope
+
+If the last matching network in an organisation disappears during collection, the device-model
+and packet-capture totals now go absent instead of reporting whole-organisation values. Under an
+active filter, wireless controller and RF profile rows that do not identify their network are no
+longer published. Check alerts that use these series for how they handle missing data.
+
+The help text for totals that ignore the network filter now says so. Their values, names and labels
+are unchanged. See [Network Filter](deployment-operations.md#network-filter) for the scope of these
+totals.
+
 ## Changes after 4.1.2
 
 ### The exporter's own metrics use the shared exporter names

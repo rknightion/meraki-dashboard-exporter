@@ -233,8 +233,9 @@ Ordered by leverage. These are the only levers that actually reduce the calls a 
 ## Network Filter
 
 For large or multi-tenant orgs where you only care about a subset of networks, the Network Filter
-is the most effective single cut. It applies at the inventory layer, so excluded networks (and
-their devices) are skipped by **every** collector and endpoint group.
+is the most effective single cut. Collectors skip excluded networks and their devices when
+collecting network-scoped data. See [Network Filter in deployment operations](deployment-operations.md#network-filter)
+for the whole-organisation totals that still include excluded networks.
 
 ```bash
 MERAKI_EXPORTER_NETWORK_FILTER__INCLUDE_NAMES=prod-*,staging-*

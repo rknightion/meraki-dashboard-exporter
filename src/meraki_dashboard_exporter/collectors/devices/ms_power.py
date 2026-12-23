@@ -118,24 +118,20 @@ class MSPowerCollector(SubCollectorMixin):
         # global _metrics.clear() would wipe every other org's series mid-cycle. Stale
         # label series (status transitions) are dropped below, for this org only.
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        def network_id_of(device: DevicePowerModuleStatus) -> str:
+            if device.network is not None and device.network.id is not None:
+                return device.network.id
+            return device_lookup.get(device.serial or "", {}).get("network_id", "")
+
+        devices = await self.parent.inventory.allowed_rows(
+            org_id, map(DevicePowerModuleStatus.model_validate, rows), network_id_of
+        )
         emitted: list[dict[str, str]] = []
 
-        for row in rows:
-            device = DevicePowerModuleStatus.model_validate(row)
+        for device in devices:
             serial = device.serial or ""
             device_info = device_lookup.get(serial, {})
-            network_id = (
-                device.network.id
-                if device.network is not None and device.network.id is not None
-                else device_info.get("network_id", "")
-            )
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+            network_id = network_id_of(device)
 
             name = device.name if device.name is not None else device_info.get("name", serial)
             model = device.model if device.model is not None else device_info.get("model", "")
@@ -180,5 +176,4 @@ class MSPowerCollector(SubCollectorMixin):
             org_id=org_id,
             device_count=len(rows),
             emitted_count=len(emitted),
-            skipped_count=skipped,
         )

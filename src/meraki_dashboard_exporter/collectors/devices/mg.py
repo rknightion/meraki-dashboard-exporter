@@ -535,7 +535,8 @@ class MGCollector(BaseDeviceCollector):
         # Phase 4B (#327): eSIM inventory.
         self._mg_esims = self.parent._create_gauge(
             MGMetricName.MG_ESIMS,
-            "Number of eSIMs in the organization's cellular gateway eSIM inventory",
+            "Number of eSIMs in the organization's cellular gateway eSIM inventory "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
@@ -717,24 +718,19 @@ class MGCollector(BaseDeviceCollector):
         # label series (status/provider transitions) are removed by the metric
         # expiration manager via parent._set_metric tracking instead.
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
-        uplink_count = 0
+        def network_id_of(gateway: CellularGatewayUplinkStatus) -> str:
+            if gateway.networkId is not None:
+                return gateway.networkId
+            return device_lookup.get(gateway.serial, {}).get("network_id", "")
 
-        for row in uplink_statuses:
-            gateway = CellularGatewayUplinkStatus.model_validate(row)
+        gateways = await self.parent.inventory.allowed_rows(
+            org_id, map(CellularGatewayUplinkStatus.model_validate, uplink_statuses), network_id_of
+        )
+        uplink_count = 0
+        for gateway in gateways:
             serial = gateway.serial
             device_info = device_lookup.get(serial, {})
-            network_id = (
-                gateway.networkId
-                if gateway.networkId is not None
-                else device_info.get("network_id", "")
-            )
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+            network_id = network_id_of(gateway)
 
             gateway_model = (
                 gateway.model if gateway.model is not None else device_info.get("model", "")
@@ -817,7 +813,6 @@ class MGCollector(BaseDeviceCollector):
             org_id=org_id,
             gateway_count=len(uplink_statuses),
             uplink_count=uplink_count,
-            skipped_count=skipped,
         )
 
     async def _collect_cellular_config(
@@ -905,22 +900,17 @@ class MGCollector(BaseDeviceCollector):
             return True
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-
-        skipped = 0
+        devices = await self.parent.inventory.allowed_rows(
+            org_id,
+            (
+                (row, data)
+                for row in map(MGCellularBandsDevice.model_validate, rows)
+                if (data := _cellular_device(row, device_lookup)) is not None
+            ),
+            lambda item: item[1]["networkId"],
+        )
         emitted = 0
-
-        for row in rows:
-            band_row = MGCellularBandsDevice.model_validate(row)
-            device_data = _cellular_device(band_row, device_lookup)
-            if device_data is None:
-                continue
-            network_id = device_data["networkId"]
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
-
+        for band_row, device_data in devices:
             for (slot, connection_type, status), count in _count_bands(band_row).items():
                 labels = create_device_labels(
                     device_data,
@@ -944,7 +934,6 @@ class MGCollector(BaseDeviceCollector):
             org_id=org_id,
             device_count=len(rows),
             series_emitted=emitted,
-            skipped_count=skipped,
         )
         return True
 
@@ -992,22 +981,17 @@ class MGCollector(BaseDeviceCollector):
             return True
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-
-        skipped = 0
+        devices = await self.parent.inventory.allowed_rows(
+            org_id,
+            (
+                (row, data)
+                for row in map(MGCellularTowersDevice.model_validate, rows)
+                if (data := _cellular_device(row, device_lookup)) is not None
+            ),
+            lambda item: item[1]["networkId"],
+        )
         emitted = 0
-
-        for row in rows:
-            tower_row = MGCellularTowersDevice.model_validate(row)
-            device_data = _cellular_device(tower_row, device_lookup)
-            if device_data is None:
-                continue
-            network_id = device_data["networkId"]
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
-
+        for tower_row, device_data in devices:
             serving_cell = _serving_cell(tower_row)
             if serving_cell is None:
                 continue
@@ -1036,7 +1020,6 @@ class MGCollector(BaseDeviceCollector):
             org_id=org_id,
             device_count=len(rows),
             series_emitted=emitted,
-            skipped_count=skipped,
         )
         return True
 
@@ -1087,9 +1070,7 @@ class MGCollector(BaseDeviceCollector):
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_ESIMS)
 
-        # Snapshot count reflects the org-wide inventory total - deliberately
-        # NOT filtered by NetworkFilter, matching other org-wide snapshot
-        # gauges (e.g. ORG_DEVICES_BY_MODEL).
+        # The snapshot count covers the full organisation; only the detail is filtered.
         self.parent._set_metric(
             self._mg_esims,
             create_labels(org_id=org_id),
@@ -1101,20 +1082,18 @@ class MGCollector(BaseDeviceCollector):
         if not rows:
             return
 
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
+        def network_id_of(esim: MGEsimInventoryRow) -> str:
+            return esim.resolved_network_id() or device_lookup.get(esim.resolved_serial(), {}).get(
+                "network_id", ""
+            )
 
-        skipped = 0
+        esims = await self.parent.inventory.allowed_rows(
+            org_id, map(MGEsimInventoryRow.model_validate, rows), network_id_of
+        )
         emitted = 0
-
-        for row in rows:
-            esim = MGEsimInventoryRow.model_validate(row)
+        for esim in esims:
             serial = esim.resolved_serial()
-            device_info = device_lookup.get(serial, {})
-            network_id = esim.resolved_network_id() or device_info.get("network_id", "")
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+            network_id = network_id_of(esim)
 
             info_labels = create_labels(
                 org_id=org_id,
@@ -1153,7 +1132,6 @@ class MGCollector(BaseDeviceCollector):
             org_id=org_id,
             row_count=len(rows),
             series_emitted=emitted,
-            skipped_count=skipped,
         )
 
     @log_api_call("getOrganizationUplinksStatuses")
@@ -1213,25 +1191,19 @@ class MGCollector(BaseDeviceCollector):
             return
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_HA)
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
-        skipped = 0
+        def network_id_of(row: MGUplinkStatusRow) -> str:
+            return row.networkId or device_lookup.get(row.serial, {}).get("network_id", "")
+
+        statuses = await self.parent.inventory.allowed_rows(
+            org_id, map(MGUplinkStatusRow.model_validate, rows), network_id_of
+        )
         emitted = 0
-
-        for row in rows:
-            status_row = MGUplinkStatusRow.model_validate(row)
+        for status_row in statuses:
             serial = status_row.serial
-            model = status_row.model or ""
-
-            if not _is_mg_row(model, serial, device_lookup):
+            if not _is_mg_row(status_row.model or "", serial, device_lookup):
                 continue
-
-            device_info = device_lookup.get(serial, {})
-            network_id = status_row.networkId or device_info.get("network_id", "")
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
+            network_id = network_id_of(status_row)
 
             ha = status_row.highAvailability
             if ha is None:
@@ -1274,5 +1246,4 @@ class MGCollector(BaseDeviceCollector):
             org_id=org_id,
             row_count=len(rows),
             series_emitted=emitted,
-            skipped_count=skipped,
         )

@@ -131,18 +131,16 @@ class MXHACollector(SubCollectorMixin):
         # A changed mode drops the network's old series (_expire_absent_series), and a
         # serial that leaves the pair is reclaimed by the metric expiration manager.
 
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        devices = await self.parent.inventory.allowed_rows(
+            org_id,
+            map(ApplianceDeviceRedundancy.model_validate, rows),
+            lambda row: row.networkId,
+        )
         emitted = 0
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_HA)
 
-        for raw_row in rows:
-            row = ApplianceDeviceRedundancy.model_validate(raw_row)
+        for row in devices:
             network_id = row.networkId
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
 
             network_name = row.name if row.name is not None else network_id
             network_labels = create_network_labels(
@@ -199,6 +197,5 @@ class MXHACollector(SubCollectorMixin):
             "Collected MX HA redundancy",
             org_id=org_id,
             row_count=len(rows),
-            skipped_count=skipped,
             emitted_count=emitted,
         )

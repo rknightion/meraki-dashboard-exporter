@@ -253,19 +253,20 @@ class OrganizationCollector(MetricCollector):
             OrgMetricName.ORG_API_REQUESTS_COUNT,
             "Meraki-reported total API requests made by ALL clients of this organization's "
             "Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour "
-            "window; a snapshot count, not a monotonic counter",
+            "window; a snapshot count, not a monotonic counter (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
         self._api_requests_by_status = self._create_gauge(
             OrgMetricName.ORG_API_REQUESTS_BY_STATUS,
-            "API requests by HTTP status code in the last hour",
+            "API requests by HTTP status code in the last hour (ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.STATUS_CODE],
         )
 
         self._api_requests_by_operation = self._create_gauge(
             OrgMetricName.ORG_API_REQUESTS_BY_OPERATION,
-            "API requests by Meraki operation and HTTP status code in the last hour",
+            "API requests by Meraki operation and HTTP status code in the last hour "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.ENDPOINT, LabelName.STATUS_CODE],
         )
 
@@ -335,7 +336,7 @@ class OrganizationCollector(MetricCollector):
         # License metrics
         self._licenses_total = self._create_gauge(
             OrgMetricName.ORG_LICENSES,
-            "Number of licenses",
+            "Number of licenses (ignores the network filter)",
             labelnames=[
                 LabelName.ORG_ID,
                 LabelName.LICENSE_TYPE,
@@ -345,33 +346,34 @@ class OrganizationCollector(MetricCollector):
 
         self._licenses_expiring = self._create_gauge(
             OrgMetricName.ORG_LICENSES_EXPIRING,
-            "Number of licenses expiring within the configured warning window (default 30 days)",
+            "Number of licenses expiring within the configured warning window "
+            "(default 30 days; ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.LICENSE_TYPE],
         )
 
         # Client metrics
         self._clients_total = self._create_gauge(
             OrgMetricName.ORG_CLIENTS_COUNT,
-            "Number of active clients in the organization in the last hour",
+            "Number of active clients in the organization in the last hour (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
         # Usage metrics (in bytes for the 1-hour window)
         self._usage_total_kb = self._create_gauge(
             OrgMetricName.ORG_USAGE_TOTAL_BYTES,
-            "Total data usage in bytes for the 1-hour window",
+            "Total data usage in bytes for the 1-hour window (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
         self._usage_downstream_kb = self._create_gauge(
             OrgMetricName.ORG_USAGE_DOWNSTREAM_BYTES,
-            "Downstream data usage in bytes for the 1-hour window",
+            "Downstream data usage in bytes for the 1-hour window (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
         self._usage_upstream_kb = self._create_gauge(
             OrgMetricName.ORG_USAGE_UPSTREAM_BYTES,
-            "Upstream data usage in bytes for the 1-hour window",
+            "Upstream data usage in bytes for the 1-hour window (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
@@ -391,25 +393,29 @@ class OrganizationCollector(MetricCollector):
         # Application usage metrics (API default rolling window is 1 day)
         self._application_usage_total_mb = self._create_gauge(
             OrgMetricName.ORG_APPLICATION_USAGE_TOTAL_BYTES,
-            "Total application usage in bytes by category over the trailing 1-day window",
+            "Total application usage in bytes by category over the trailing 1-day window "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.CATEGORY],
         )
 
         self._application_usage_downstream_mb = self._create_gauge(
             OrgMetricName.ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES,
-            "Downstream application usage in bytes by category over the trailing 1-day window",
+            "Downstream application usage in bytes by category over the trailing 1-day window "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.CATEGORY],
         )
 
         self._application_usage_upstream_mb = self._create_gauge(
             OrgMetricName.ORG_APPLICATION_USAGE_UPSTREAM_BYTES,
-            "Upstream application usage in bytes by category over the trailing 1-day window",
+            "Upstream application usage in bytes by category over the trailing 1-day window "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.CATEGORY],
         )
 
         self._application_usage_percentage = self._create_gauge(
             OrgMetricName.ORG_APPLICATION_USAGE_PERCENT,
-            "Application usage percent by category over the trailing 1-day window",
+            "Application usage percent by category over the trailing 1-day window "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.CATEGORY],
         )
 
@@ -418,7 +424,7 @@ class OrganizationCollector(MetricCollector):
         # #297 — Config templates + template binding.
         self._org_config_templates = self._create_gauge(
             OrgMetricName.ORG_CONFIG_TEMPLATES,
-            "Number of configuration templates defined in the organization",
+            "Number of configuration templates defined in the organization (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
         self._org_networks_bound_to_template = self._create_gauge(
@@ -432,17 +438,17 @@ class OrganizationCollector(MetricCollector):
         # adaptive policy; the endpoint 404s otherwise and the metrics stay unset).
         self._org_adaptive_policy_groups = self._create_gauge(
             OrgMetricName.ORG_ADAPTIVE_POLICY_GROUPS,
-            "Number of adaptive policy groups in the organization",
+            "Number of adaptive policy groups in the organization (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
         self._org_adaptive_policy_acls = self._create_gauge(
             OrgMetricName.ORG_ADAPTIVE_POLICY_ACLS,
-            "Number of adaptive policy custom ACLs in the organization",
+            "Number of adaptive policy custom ACLs in the organization (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
         self._org_adaptive_policy_policies = self._create_gauge(
             OrgMetricName.ORG_ADAPTIVE_POLICY_POLICIES,
-            "Number of adaptive policies in the organization",
+            "Number of adaptive policies in the organization (ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
 
@@ -457,13 +463,14 @@ class OrganizationCollector(MetricCollector):
         )
         self._org_top_ssid_usage_total_bytes = self._create_gauge(
             OrgMetricName.ORG_TOP_SSID_USAGE_TOTAL_BYTES,
-            "Total bytes used by each top-N SSID over the trailing 1-day window",
+            "Total bytes used by each top-N SSID over the trailing 1-day window "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.SSID],
         )
         self._org_top_manufacturer_usage_total_bytes = self._create_gauge(
             OrgMetricName.ORG_TOP_MANUFACTURER_USAGE_TOTAL_BYTES,
             "Total bytes used by each top-N client-device manufacturer over the "
-            "trailing 1-day window",
+            "trailing 1-day window (ignores the network filter)",
             labelnames=[LabelName.ORG_ID, LabelName.MANUFACTURER],
         )
 
@@ -1102,21 +1109,19 @@ class OrganizationCollector(MetricCollector):
         if not self._should_run_group(EndpointGroupName.ORG_DEVICE_MODEL_OVERVIEW):
             return
 
-        network_ids: list[str] | None = None
-        allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
-        if allowed_network_ids is not None:
-            network_ids = sorted(allowed_network_ids)
+        scope = await self.inventory.network_id_query(org_id)
+        if scope is None:
+            if self._devices_by_model_total is not None:
+                self._expire_absent_series(self._devices_by_model_total, (org_id,), [])
+            self._mark_group_not_applicable(EndpointGroupName.ORG_DEVICE_MODEL_OVERVIEW)
+            return
 
         with LogContext(org_id=org_id, org_name=org_name):
-            kwargs: dict[str, Any] = {}
-            if network_ids is not None:
-                kwargs["networkIds"] = network_ids
-
             overview = await facade_for(self).call(
                 "getOrganizationDevicesOverviewByModel",
                 self.api.organizations.getOrganizationDevicesOverviewByModel,
                 org_id,
-                **kwargs,
+                **scope,
             )
             overview = validate_response_format(
                 overview,
@@ -1295,21 +1300,22 @@ class OrganizationCollector(MetricCollector):
         if not self._should_run_group(EndpointGroupName.ORG_PACKET_CAPTURES):
             return
 
-        network_ids: list[str] | None = None
-        allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
-        if allowed_network_ids is not None:
-            network_ids = sorted(allowed_network_ids)
+        scope = await self.inventory.network_id_query(org_id)
+        if scope is None:
+            for gauge in (self._packetcaptures_total, self._packetcaptures_remaining):
+                if gauge is not None:
+                    self._expire_absent_series(gauge, (org_id,), [])
+            self._mark_group_not_applicable(EndpointGroupName.ORG_PACKET_CAPTURES)
+            return
 
         with LogContext(org_id=org_id, org_name=org_name):
-            # Use perPage=3 to minimize data transfer while still getting the meta counts.
-            kwargs: dict[str, Any] = {"perPage": 3}
-            if network_ids is not None:
-                kwargs["networkIds"] = network_ids
             response = await facade_for(self).call(
                 "getOrganizationDevicesPacketCaptureCaptures",
                 self.api.organizations.getOrganizationDevicesPacketCaptureCaptures,
                 org_id,
-                **kwargs,
+                # Minimise data transfer while still getting the meta counts.
+                perPage=3,
+                **scope,
             )
             response = validate_response_format(
                 response,

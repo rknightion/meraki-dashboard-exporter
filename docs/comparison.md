@@ -46,14 +46,10 @@ over-running the rate limit or dropping data outright. A `fixed` mode (floors/pi
 stretching, no AIMD) exists as a debugging/transition fallback, not the recommended default.
 See [Scheduler Architecture](observability/scheduler.md) for the full mechanism.
 
-**Network filtering enforced at a single choke point.** Every collector that needs a list of
-networks goes through `OrganizationInventory.get_networks(org_id)`, which is the sole place
-the configured include/exclude `NetworkFilter` (by name glob, ID, or tag) is applied. This is
-a structural rule in this codebase, not just a convention — collectors are not permitted to
-call `getOrganizationNetworks` directly. For an operator, the practical effect is that
-scoping the exporter to a subset of networks (by tag, or by explicit include/exclude lists)
-is guaranteed to apply consistently everywhere metrics are produced, rather than needing to
-be re-implemented per collector.
+**Network filtering has one owner.** Collectors use the shared inventory to apply the same
+include and exclude rules to network-scoped requests and bulk response rows. See
+[Network Filter](deployment-operations.md#network-filter) for the organisation-wide totals
+that are not affected.
 
 **Metric lifecycle / expiration.** Devices and networks that disappear from the Meraki
 inventory (decommissioned, removed, renamed) have their previously-emitted series expired

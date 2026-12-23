@@ -192,17 +192,13 @@ class MXVpnCollector(SubCollectorMixin):
             operation="getOrganizationApplianceVpnStatuses",
         )
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        statuses = await self.parent.inventory.allowed_rows(
+            org_id, vpn_statuses, lambda row: row.get("networkId")
+        )
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VPN)
 
-        for status in vpn_statuses:
+        for status in statuses:
             network_id = status.get("networkId", "")
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
 
             # Combine Meraki and third-party VPN peers
             meraki_peers: list[dict[str, Any]] = status.get("merakiVpnPeers", [])
@@ -252,7 +248,6 @@ class MXVpnCollector(SubCollectorMixin):
             "Collected VPN statuses",
             org_id=org_id,
             network_count=len(vpn_statuses),
-            skipped_count=skipped,
         )
 
     @log_api_call("getNetworkApplianceVpnSiteToSiteVpn")
@@ -431,19 +426,14 @@ class MXVpnCollector(SubCollectorMixin):
             operation="getOrganizationApplianceVpnStats",
         )
 
-        # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-        skipped = 0
+        stats = await self.parent.inventory.allowed_rows(
+            org_id, map(ApplianceVpnStats.model_validate, rows), lambda row: row.networkId
+        )
         emitted = 0
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VPN)
 
-        for raw_row in rows:
-            row = ApplianceVpnStats.model_validate(raw_row)
+        for row in stats:
             network_id = row.networkId
-
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                skipped += 1
-                continue
 
             for peer in row.merakiVpnPeers:
                 peer_id = peer.networkId
@@ -527,6 +517,5 @@ class MXVpnCollector(SubCollectorMixin):
             "Collected MX VPN usage/latency stats",
             org_id=org_id,
             network_count=len(rows),
-            skipped_count=skipped,
             emitted_count=emitted,
         )

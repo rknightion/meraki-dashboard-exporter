@@ -1242,6 +1242,40 @@ class TestWebhookLog(OrganizationBehaviour):
         assert {item["url.host"] for item in records} == {"example.com"}
         assert "secret" not in str(records)
 
+    async def test_delivery_logs_respect_network_scope(
+        self, dashboard, settings, isolated_registry, inventory, rate_limiter, published
+    ) -> None:
+        """The metric and OTLP records both omit excluded network deliveries."""
+        settings.network_filter.exclude_names = ["Dropped"]
+        exported = InMemoryLogRecordExporter()
+        collector = OrganizationCollector(
+            api=dashboard.api,
+            settings=settings,
+            registry=isolated_registry,
+            inventory=inventory,
+            rate_limiter=rate_limiter,
+            data_log_emitter=DataLogEmitter(
+                settings, registry=CollectorRegistry(), exporter=exported
+            ),
+        )
+        dashboard.reply(NETWORKS, [network(), network("N_2", "Dropped")])
+        dashboard.reply(
+            WEBHOOKS,
+            [delivery(200), delivery(500, "N_2"), {**delivery(404), "networkId": None}],
+        )
+
+        await collector.collect()
+
+        records = [dict(item.log_record.attributes or {}) for item in exported.get_finished_logs()]
+        assert [(record.get("network.id"), record["status_code"]) for record in records] == [
+            ("N_1", "200"),
+            (None, "404"),
+        ]
+        assert by(published, "meraki_org_webhook_deliveries_count", "status_code") == {
+            "200": 1,
+            "404": 1,
+        }
+
 
 class TestMissingFigures(OrganizationBehaviour):
     """docs/upgrading.md: a series without a reading is absent and does not read 0."""

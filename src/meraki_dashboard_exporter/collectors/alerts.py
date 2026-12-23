@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..core.api_facade import facade_for
@@ -21,6 +22,7 @@ from ..core.logging_helpers import LogContext, log_metric_collection_summary
 from ..core.metrics import LabelName
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
+from ..services.inventory import filter_network_rows
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
@@ -366,7 +368,7 @@ class AlertsCollector(MetricCollector):
         alerts: list[dict[str, Any]],
         org_id: str,
         org_name: str,
-        allowed_network_ids: set[str] | None = None,
+        allowed_network_ids: set[str] | None,
     ) -> None:
         """Process alert data and update metrics.
 
@@ -407,25 +409,20 @@ class AlertsCollector(MetricCollector):
         network_counts: dict[str, int] = {}
         health_alert_counts: dict[tuple[str, str, str], int] = {}
 
-        for alert in alerts:
-            # Skip dismissed or resolved alerts
-            if alert.get("dismissedAt") or alert.get("resolvedAt"):
-                continue
-
+        active = (
+            alert for alert in alerts if not (alert.get("dismissedAt") or alert.get("resolvedAt"))
+        )
+        for alert in filter_network_rows(
+            active, lambda row: (row.get("network") or {}).get("id"), allowed_network_ids
+        ):
             # Extract alert details
             alert_type = alert.get("type", "unknown")
             category_type = alert.get("categoryType", "unknown")
             severity = alert.get("severity", "unknown")
             device_type = alert.get("deviceType", "none")  # Can be null for org-wide alerts
 
-            network = alert.get("network", {})
+            network = alert.get("network") or {}
             network_id = network.get("id", "unknown")
-
-            # Skip alert rows whose network is outside the configured
-            # NetworkFilter so no meraki_*_alert* series is emitted for an
-            # excluded network (F-173). None => no filter active, accept all.
-            if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                continue
 
             # Create composite key for aggregation
             key = (
@@ -458,9 +455,9 @@ class AlertsCollector(MetricCollector):
         # raw .labels().set()) so the metric expiration manager tracks every label
         # combination and reaps series for alerts that have since resolved (F-059).
         seen_alert_keys = self._seen_alert_keys.setdefault(org_id, set())
-        for stale_key in seen_alert_keys - alert_counts.keys():
-            if allowed_network_ids is not None and stale_key[0] not in allowed_network_ids:
-                continue  # F-173: no series for a network the filter now excludes
+        for stale_key in filter_network_rows(
+            seen_alert_keys - alert_counts.keys(), itemgetter(0), allowed_network_ids
+        ):
             self._set_metric(
                 self._alerts_active,
                 {
@@ -517,9 +514,11 @@ class AlertsCollector(MetricCollector):
 
         # Set network summary metrics
         seen_network_ids = self._seen_alert_network_ids.setdefault(org_id, set())
-        for stale_network_id in seen_network_ids - network_counts.keys():
-            if allowed_network_ids is not None and stale_network_id not in allowed_network_ids:
-                continue
+        for stale_network_id in filter_network_rows(
+            seen_network_ids - network_counts.keys(),
+            lambda network_id: network_id,
+            allowed_network_ids,
+        ):
             self._set_metric(
                 self._alerts_by_network,
                 {
@@ -548,11 +547,9 @@ class AlertsCollector(MetricCollector):
         # Set derived network health alert metrics (replaces the deprecated
         # per-network getNetworkHealthAlerts loop, see F-064 / issue #273).
         seen_health_keys = self._seen_health_alert_keys.setdefault(org_id, set())
-        for stale_network_id, stale_category, stale_severity in (
-            seen_health_keys - health_alert_counts.keys()
+        for stale_network_id, stale_category, stale_severity in filter_network_rows(
+            seen_health_keys - health_alert_counts.keys(), itemgetter(0), allowed_network_ids
         ):
-            if allowed_network_ids is not None and stale_network_id not in allowed_network_ids:
-                continue
             self._set_metric(
                 self._network_health_alerts_total,
                 {

@@ -11,8 +11,8 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from collections.abc import Callable, Iterable, Set
+from typing import TYPE_CHECKING, Any, TypedDict, TypeVar, cast
 
 import structlog
 from meraki.exceptions import APIError
@@ -33,6 +33,30 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 logger = structlog.get_logger(__name__)
+
+
+class NetworkIdQuery(TypedDict, total=False):
+    """The optional Meraki SDK keyword for an included network list."""
+
+    networkIds: list[str]
+
+
+def filter_network_rows[T](
+    rows: Iterable[T],
+    network_id_of: Callable[[T], str | None],
+    allowed_ids: Set[str] | None,
+    *,
+    keep_unscoped: bool = False,
+) -> Iterable[T]:
+    """Filter rows lazily using one resolved scope. Only None disables filtering."""
+    if allowed_ids is None:
+        return rows
+
+    def includes(row: T) -> bool:
+        network_id = network_id_of(row)
+        return keep_unscoped if network_id is None else network_id in allowed_ids
+
+    return filter(includes, rows)
 
 
 class OrganizationInventory:
@@ -188,10 +212,8 @@ class OrganizationInventory:
     ) -> set[str] | None:
         """Return network IDs that pass the configured filter, or None.
 
-        This awaits the network cache populate path so callers
-        always receive a usable answer when a filter is active. Collectors
-        that iterate org-wide SDK responses should use this as an allow-list
-        to skip rows whose ``networkId`` falls outside the filter.
+        Resolve against the current network inventory. Prefer :meth:`allowed_rows`
+        for org-wide responses and :meth:`network_id_query` for SDK requests.
 
         Parameters
         ----------
@@ -210,8 +232,35 @@ class OrganizationInventory:
         """
         if self._network_filter is None or not self._network_filter.is_active:
             return None
-        networks = await self.get_networks(org_id, force_refresh=force_refresh, unfiltered=True)
-        return self._network_filter.resolved_ids(networks)
+        networks = await self.get_networks(org_id, force_refresh=force_refresh)
+        return {network["id"] for network in networks if network.get("id")}
+
+    async def allowed_rows[Row](
+        self,
+        org_id: str,
+        rows: Iterable[Row],
+        network_id_of: Callable[[Row], str | None],
+        *,
+        keep_unscoped: bool = False,
+    ) -> Iterable[Row]:
+        """Select org-wide response rows before publishing network-scoped data.
+
+        Pass ``keep_unscoped=True`` only for rows where a missing ID means the
+        row belongs to the organisation itself.
+        """
+        allowed_ids = await self.get_allowed_network_ids(org_id)
+        return filter_network_rows(rows, network_id_of, allowed_ids, keep_unscoped=keep_unscoped)
+
+    async def network_id_query(self, org_id: str) -> NetworkIdQuery | None:
+        """Build SDK filter kwargs, or return None when the request must not run.
+
+        Omit networkIds when filtering is disabled. Never send an empty list:
+        the SDK omits it on the wire, which would request the whole organisation.
+        """
+        allowed_ids = await self.get_allowed_network_ids(org_id)
+        if allowed_ids is None:
+            return {}
+        return {"networkIds": sorted(allowed_ids)} if allowed_ids else None
 
     def _is_expired(self, timestamp: float, ttl: float) -> bool:
         """Check if a cached entry has expired with jitter.
@@ -606,16 +655,11 @@ class OrganizationInventory:
         if network_id:
             devices = [d for d in devices if d.get("networkId") == network_id]
 
-        # Apply NetworkFilter — drops devices whose networkId is excluded.
-        if not unfiltered and self._network_filter and self._network_filter.is_active:
-            networks = self._networks.get(org_id)
-            if networks is None:
-                # Cache miss for networks — fetch unfiltered so the resolved
-                # set is correct. This is rare in practice because warm_cache
-                # populates networks first, but be defensive.
-                networks = await self.get_networks(org_id, unfiltered=True)
-            allowed_ids = self._network_filter.resolved_ids(networks)
-            devices = [d for d in devices if d.get("networkId") in allowed_ids]
+        selected = (
+            devices
+            if unfiltered
+            else await self.allowed_rows(org_id, devices, lambda device: device.get("networkId"))
+        )
 
         # Return defensive shallow copies so consumers (e.g. collectors/device.py
         # enrichment adding availability_status/networkName/orgId/orgName) can
@@ -623,7 +667,7 @@ class OrganizationInventory:
         # for the rest of its TTL (F-078). Enrichment only sets top-level scalar
         # keys, so a shallow copy per device is sufficient and far cheaper than
         # a deep copy.
-        return [dict(d) for d in devices]
+        return [dict(d) for d in selected]
 
     async def get_device_availabilities(
         self,
@@ -733,21 +777,16 @@ class OrganizationInventory:
         Availability records expose ``networkId`` either directly or via a
         nested ``network.id`` key, depending on the SDK response shape.
         """
-        if unfiltered or self._network_filter is None or not self._network_filter.is_active:
+        if unfiltered:
             return availabilities
-
-        networks = self._networks.get(org_id)
-        if networks is None:
-            networks = await self.get_networks(org_id, unfiltered=True)
-        allowed_ids = self._network_filter.resolved_ids(networks)
 
         def _net_id(record: dict[str, Any]) -> str | None:
             if "networkId" in record:
                 return record.get("networkId")
-            net = record.get("network") or {}
-            return net.get("id")
+            return (record.get("network") or {}).get("id")
 
-        return [a for a in availabilities if _net_id(a) in allowed_ids]
+        selected = await self.allowed_rows(org_id, availabilities, _net_id)
+        return selected if isinstance(selected, list) else list(selected)
 
     async def invalidate(self, org_id: str | None = None) -> None:
         """Invalidate cache for an organization or all organizations.

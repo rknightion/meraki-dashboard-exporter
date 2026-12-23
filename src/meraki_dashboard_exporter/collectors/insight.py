@@ -225,7 +225,8 @@ class InsightCollector(MetricCollector):
         """Initialize Prometheus metrics for Insight application health."""
         self._applications = self._create_gauge(
             InsightMetricName.INSIGHT_APPLICATIONS,
-            "Number of applications in the organization's Meraki Insight monitored set",
+            "Number of applications in the organization's Meraki Insight monitored set "
+            "(ignores the network filter)",
             labelnames=[LabelName.ORG_ID],
         )
         # id -> name join carrier (#534 Option B): the ONLY Insight series
