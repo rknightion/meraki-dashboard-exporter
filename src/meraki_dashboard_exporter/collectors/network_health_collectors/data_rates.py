@@ -134,26 +134,20 @@ class DataRatesCollector(BaseNetworkHealthCollector):
         except Exception as e:
             # Log at debug level if it's just not available (400/404 errors)
             # or if the API exhausted retries on a rate limit.
-            error_str = str(e)
-            if (
-                "400" in error_str
-                or "404" in error_str
-                or "Bad Request" in error_str
-                or "rate limit" in error_str.lower()
-            ):
+            # The HTTP status decides: str(APIError) carries the response body (#1282).
+            if getattr(e, "status", None) in {400, 404}:
                 logger.debug(
                     "Network data rates not available",
                     network_id=network_id,
                     network_name=network_name,
-                    error=error_str,
+                    error=str(e),
                 )
-                if not any(token in error_str for token in ("400", "404", "Bad Request")):
-                    raise
                 return
-            else:
+            # A rate limit is expected under load, so it gets no traceback.
+            if "rate limit" not in str(e).lower():
                 logger.exception(
                     "Failed to collect network data rates",
                     network_id=network_id,
                     network_name=network_name,
                 )
-                raise
+            raise
