@@ -119,6 +119,16 @@ class TestApplications(InsightBehaviourTest):
         assert published.series(INFO) == {}
         assert dashboard.sent(HEALTH) == []
 
+    async def test_a_renamed_application_has_one_name(
+        self, collector, dashboard, published
+    ) -> None:
+        """The metrics page maps an id to its name, and two names would break the join."""
+        await collector.collect()
+        dashboard.reply(APPLICATIONS, [application(name="Renamed")])
+        await collector.collect()
+
+        assert [dict(key)["name"] for key in published.series(INFO)] == ["Renamed"]
+
 
 class TestLimits(InsightBehaviourTest):
     """Which pairs of network and application are asked for."""
