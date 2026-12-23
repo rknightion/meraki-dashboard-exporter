@@ -555,6 +555,166 @@ class TestBandsAndCells(MGBehaviour):
         for metric in (BANDS, CELL):
             assert {dict(key)["serial"] for key in published.series(metric)} == {GATEWAY}
 
+    @pytest.mark.parametrize(
+        ("shape", "expected"),
+        [
+            ({"sim1": {"lte": {"enabled": ["B2", "B4"]}}}, {("lte", "enabled"): 2}),
+            ({"sim1": {"enabled": ["B2"]}}, {("other", "enabled"): 1}),
+            (
+                {
+                    "sim1": [
+                        {"connectionType": "5G-NSA", "status": "enabled"},
+                        {"type": "4G", "status": "masked"},
+                        {"rat": "LTE", "status": "masked"},
+                    ]
+                },
+                {("5gNsa", "enabled"): 1, ("lte", "masked"): 2},
+            ),
+            (
+                {
+                    "sim9": {"lte": {"enabled": ["B2"]}},
+                    "sim1": {"lte": {"enabled": 2, "masked": ["B4"], "new": ["B5"]}, "5G": "x"},
+                },
+                {("lte", "masked"): 1},
+            ),
+            ({"sim1": [{"type": "LTE", "status": ["enabled"]}, "x"]}, {}),
+            (["x"], {}),
+        ],
+        ids=["by-technology", "by-state", "entries", "odd-values", "odd-entries", "odd-bands"],
+    )
+    async def test_undocumented_bands_shape(
+        self, collector, dashboard, published, shape: Any, expected: dict
+    ) -> None:
+        """devices/AGENTS.md: no response has been seen, so the shapes read since #304 still count."""
+        serve(dashboard)
+        dashboard.reply(BANDS_OP, items({"serial": GATEWAY, "networkId": "N_1", "bands": shape}))
+
+        await collector.collect()
+
+        found = {
+            (dict(key)["connection_type"], dict(key)["status"]): value
+            for key, value in published.series(BANDS).items()
+        }
+        assert found == expected
+        assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize(
+        ("towers", "expected"),
+        [
+            ([{"cellId": "11", "tac": "1"}], ("11", "1")),
+            ([{"id": 11, "trackingAreaCode": 7}], ("11", "7")),
+            ([{"cellId": "11"}, {"servingCellId": "22", "isServing": True}], ("22", "")),
+            ([{"cid": "11", "tac": {"hex": "1"}}, "x"], ("11", "")),
+            ([{"other": "11"}], None),
+            ({"cellId": "11"}, None),
+        ],
+        ids=["first", "numbers", "serving", "odd-area", "no-cell", "odd-towers"],
+    )
+    async def test_undocumented_towers_shape(
+        self, collector, dashboard, published, towers: Any, expected: tuple[str, str] | None
+    ) -> None:
+        """The same for the serving cell."""
+        serve(dashboard)
+        row = {"serial": GATEWAY, "network": {"id": "N_1"}, "towers": towers}
+        dashboard.reply(TOWERS_OP, items(row))
+
+        await collector.collect()
+
+        found = [(dict(key)["cell_id"], dict(key)["tac"]) for key in published.series(CELL)]
+        assert found == ([] if expected is None else [expected])
+        assert published.series(ERRORS) == {}
+
+    async def test_undocumented_row_names_its_own_gateway(
+        self, collector, dashboard, published
+    ) -> None:
+        """A row with its own model and network needs no device list entry."""
+        serve(dashboard)
+        place = {"serial": OTHER, "model": "MG21", "networkId": "N_1"}
+        dashboard.reply(BANDS_OP, items({**place, "bands": {"sim1": {"lte": {"enabled": ["B2"]}}}}))
+        dashboard.reply(TOWERS_OP, items({**place, "towers": [{"cellId": "11"}]}))
+
+        await collector.collect()
+
+        for metric in (BANDS, CELL):
+            assert published.value(metric, serial=OTHER, model="MG21", network_id="N_1") == 1
+
+    @pytest.mark.parametrize(
+        ("changes", "enabled", "masked"),
+        [
+            ({"enabled": "8"}, None, 1),
+            ({"enabled": [8, 10]}, 2, 1),
+            ({"enabled": {"8": True}}, None, 1),
+            ({"type": 5}, 2, 1),
+            ({"masked": "all"}, 2, 3),
+        ],
+        ids=["text", "numbers", "object", "type", "all"],
+    )
+    async def test_oddly_typed_band_field_costs_only_itself(
+        self, collector, dashboard, published, changes, enabled, masked
+    ) -> None:
+        """The lists beside it and the next gateway are still read."""
+        serve(dashboard, [device(), device(OTHER)])
+        dashboard.reply(BANDS_OP, items(bands(**changes), bands(OTHER)))
+
+        await collector.collect()
+
+        assert published.value(BANDS, serial=GATEWAY, status="enabled") == enabled
+        assert published.value(BANDS, serial=GATEWAY, status="masked") == masked
+        assert published.value(BANDS, serial=OTHER, status="enabled") == 2
+        assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize(
+        "slots",
+        [
+            "sim1",
+            {"slot": "sim1"},
+            ["sim1"],
+            [{"slot": ["sim1"]}],
+            [{"slot": "sim1", "bySignalType": 1}],
+        ],
+        ids=["text", "object", "list-of-text", "slot-name", "signal-types"],
+    )
+    async def test_oddly_typed_slots_cost_only_that_gateway(
+        self, collector, dashboard, published, slots: Any
+    ) -> None:
+        """The next gateway is still read."""
+        serve(dashboard, [device(), device(OTHER)])
+        dashboard.reply(BANDS_OP, items({"serial": GATEWAY, "bySlot": slots}, bands(OTHER)))
+
+        await collector.collect()
+
+        assert {dict(key)["serial"] for key in published.series(BANDS)} == {OTHER}
+        assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize(
+        ("connection", "expected"),
+        [
+            ({"cell": {"id": 123}, "tac": "0x1"}, ("123", "0x1")),
+            ({"cell": {"id": "123"}, "tac": ["0x1"]}, ("123", "")),
+            ({"cell": {"id": ["123"]}, "tac": "0x1"}, None),
+            ({"cell": "123", "tac": "0x1"}, None),
+            ("123", None),
+        ],
+        ids=["number", "area", "cell-id", "cell", "connection"],
+    )
+    async def test_oddly_typed_tower_field_costs_only_itself(
+        self, collector, dashboard, published, connection: Any, expected: tuple[str, str] | None
+    ) -> None:
+        """The next gateway is still read."""
+        serve(dashboard, [device(), device(OTHER)])
+        row = {"serial": GATEWAY, "connection": connection}
+        dashboard.reply(TOWERS_OP, items(row, tower(OTHER)))
+
+        await collector.collect()
+
+        found = {
+            dict(key)["serial"]: (dict(key)["cell_id"], dict(key)["tac"])
+            for key in published.series(CELL)
+        }
+        assert found.pop(OTHER) == ("1234567890", "0x3F2A")
+        assert found == ({} if expected is None else {GATEWAY: expected})
+        assert published.series(ERRORS) == {}
+
 
 class TestEsims(MGBehaviour):
     """getOrganizationCellularGatewayEsimsInventory."""
