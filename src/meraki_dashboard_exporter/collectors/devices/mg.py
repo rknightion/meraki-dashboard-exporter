@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,67 +29,31 @@ logger = get_logger(__name__)
 # #304 — Cellular band config + serving cell (Phase 4, spec-only)
 #
 # ⚠ No MG hardware is available to confirm the live response of either endpoint
-# below. The models follow the OpenAPI spec; every field is optional, so a
-# different shape degrades to "no metric emitted" rather than raising.
+# below, and the OpenAPI spec is known to be wrong for some Meraki endpoints
+# (see evidence/live-api-verification.md). The documented shape is read first,
+# then the shapes accepted before it was read. Nested values stay untyped and
+# are checked where they are used, so an unexpected value costs only its own
+# field and never the response. Verify against a live response before
+# tightening either model.
 # ---------------------------------------------------------------------------
-
-
-class MGCellularSignalType(BaseModel):
-    """Band lists of one radio access technology on one SIM slot."""
-
-    __meraki_derived__ = True
-
-    type: str | None = None
-    masked: list[str] | None = None
-    enabled: list[str] | None = None
-    supported: list[str] | None = None
-
-    model_config = ConfigDict(extra="allow")
-
-
-class MGCellularSlot(BaseModel):
-    """One SIM slot of a bands row."""
-
-    __meraki_derived__ = True
-
-    slot: str | None = None
-    bySignalType: list[MGCellularSignalType] | None = None
-
-    model_config = ConfigDict(extra="allow")
 
 
 class MGCellularBandsDevice(BaseModel):
     """Per-device cellular band-configuration row.
 
     Source: ``getOrganizationDevicesCellularUplinksBandsByDevice``, which lists
-    every cellular device, not only MG.
+    every cellular device, not only MG. The document gives ``serial`` and
+    ``bySlot``; the other fields are unverified.
     """
 
     __meraki_op__ = "getOrganizationDevicesCellularUplinksBandsByDevice"
 
-    serial: str = ""
-    bySlot: list[MGCellularSlot] | None = None
-
-    model_config = ConfigDict(extra="allow")
-
-
-class MGCellularCell(BaseModel):
-    """The serving cell tower."""
-
-    __meraki_derived__ = True
-
-    id: str | None = None
-
-    model_config = ConfigDict(extra="allow")
-
-
-class MGCellularConnection(BaseModel):
-    """Details about the cellular connection."""
-
-    __meraki_derived__ = True
-
-    cell: MGCellularCell | None = None
-    tac: str | None = None
+    serial: Any = None
+    bySlot: Any = None
+    model: Any = None
+    network: Any = None
+    networkId: Any = None
+    bands: Any = None
 
     model_config = ConfigDict(extra="allow")
 
@@ -97,21 +62,59 @@ class MGCellularTowersDevice(BaseModel):
     """Per-device serving-cell-tower row.
 
     Source: ``getOrganizationDevicesCellularUplinksTowersByDevice``, which lists
-    every cellular device, not only MG.
+    every cellular device, not only MG. The document gives ``serial`` and
+    ``connection``; the other fields are unverified.
     """
 
     __meraki_op__ = "getOrganizationDevicesCellularUplinksTowersByDevice"
 
-    serial: str = ""
-    connection: MGCellularConnection | None = None
+    serial: Any = None
+    connection: Any = None
+    model: Any = None
+    network: Any = None
+    networkId: Any = None
+    towers: Any = None
 
     model_config = ConfigDict(extra="allow")
+
+
+def _text(value: Any) -> str:
+    """Return a string or whole number as text, and "" for anything else."""
+    if isinstance(value, str):
+        return value
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else ""
+
+
+def _objects(value: Any) -> list[dict[str, Any]]:
+    """Return the objects of a list, and [] when the value is not a list."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _cellular_device(
+    row: MGCellularBandsDevice | MGCellularTowersDevice, device_lookup: dict[str, dict[str, Any]]
+) -> dict[str, str] | None:
+    """Return the serial, model and network ID of an MG row, or None for another device.
+
+    The document names only the serial, so the device list fills in what the row leaves out.
+    """
+    serial = _text(row.serial)
+    model = _text(row.model)
+    if not _is_mg_row(model, serial, device_lookup):
+        return None
+    info = device_lookup.get(serial, {})
+    nested = row.network.get("id") if isinstance(row.network, dict) else None
+    return {
+        "serial": serial,
+        "model": model or info.get("model", ""),
+        "networkId": _text(row.networkId) or _text(nested) or info.get("network_id", ""),
+    }
 
 
 # Bounded label vocabularies (frozen spec, #618 Phase 4 seam) - anything
 # outside these sets is dropped/normalized rather than emitted verbatim, so a
 # malformed or attacker-influenced API response can never grow cardinality.
-_KNOWN_SLOTS = frozenset({"sim1", "sim2", "sim3"})
+_KNOWN_SLOTS = ("sim1", "sim2", "sim3")
+_KNOWN_STATUSES = ("masked", "enabled", "supported")
 
 # #328: bounded HA role vocabulary per the OpenAPI spec ("for devices that do
 # not support HA, this will be 'primary'"). Anything else is dropped rather
@@ -121,17 +124,19 @@ _KNOWN_HA_ROLES = frozenset({"primary", "spare"})
 # Radio access technologies, normalized to the CONNECTION_TYPE label vocabulary.
 _RAT_ALIASES: dict[str, str] = {
     "lte": "lte",
+    "4g": "lte",
     "5gnsa": "5gNsa",
     "5gsa": "5gSa",
+    "5g": "5gNsa",  # ambiguous bare "5G" - most common early NSA deployment
 }
 
 
-def _normalize_connection_type(value: str | None) -> str:
+def _normalize_connection_type(value: Any) -> str:
     """Map a signal type to the bounded CONNECTION_TYPE label vocabulary.
 
     Parameters
     ----------
-    value : str | None
+    value : Any
         The documented values are "LTE", "5GNSA" and "5GSA".
 
     Returns
@@ -141,7 +146,8 @@ def _normalize_connection_type(value: str | None) -> str:
         input, so an unexpected string can't grow label cardinality.
 
     """
-    return _RAT_ALIASES.get((value or "").lower(), "other")
+    normalized = _text(value).strip().lower().replace("-", "").replace("_", "").replace(" ", "")
+    return _RAT_ALIASES.get(normalized, "other")
 
 
 def _count_bands(row: MGCellularBandsDevice) -> dict[tuple[str, str, str], int]:
@@ -155,27 +161,84 @@ def _count_bands(row: MGCellularBandsDevice) -> dict[tuple[str, str, str], int]:
     Returns
     -------
     dict[tuple[str, str, str], int]
-        Band counts. A list the API did not send has no entry. A masked list of
-        ``["all"]`` counts every supported band.
+        Band counts from the documented ``bySlot``, or from ``bands`` when that
+        has none. A list the API did not send has no entry.
 
     """
-    counts: dict[tuple[str, str, str], int] = {}
-    for slot in row.bySlot or []:
-        if slot.slot not in _KNOWN_SLOTS:
+    counts: Counter[tuple[str, str, str]] = Counter()
+    for slot in _objects(row.bySlot):
+        if slot.get("slot") in _KNOWN_SLOTS:
+            for signal in _objects(slot.get("bySignalType")):
+                _add_band_lists(counts, slot["slot"], signal.get("type"), signal)
+    if not counts and isinstance(row.bands, dict):
+        _count_undocumented_bands(counts, row.bands)
+    return dict(counts)
+
+
+def _add_band_lists(
+    counts: Counter[tuple[str, str, str]], slot: str, technology: Any, lists: dict[str, Any]
+) -> None:
+    """Add the length of each band list of one slot and technology.
+
+    A masked value of "all" stands for every supported band.
+    """
+    for status in _KNOWN_STATUSES:
+        bands = lists.get(status)
+        if status == "masked" and bands in ("all", ["all"]):
+            bands = lists.get("supported")
+        if isinstance(bands, list):
+            counts[slot, _normalize_connection_type(technology), status] += len(bands)
+
+
+def _count_undocumented_bands(counts: Counter[tuple[str, str, str]], bands: dict[str, Any]) -> None:
+    """Count ``bands`` keyed by slot, in the three unverified shapes accepted since #304.
+
+    A slot holds lists by technology and state (``{"lte": {"enabled": [...]}}``), lists by
+    state only, counted as "other", or one entry for each band
+    (``[{"connectionType": ..., "status": ...}]``).
+    """
+    for slot in _KNOWN_SLOTS:
+        value = bands.get(slot)
+        if isinstance(value, dict):
+            if any(status in value for status in _KNOWN_STATUSES):
+                _add_band_lists(counts, slot, None, value)
+                continue
+            for technology, lists in value.items():
+                if isinstance(lists, dict):
+                    _add_band_lists(counts, slot, technology, lists)
+        for entry in _objects(value):
+            if entry.get("status") in _KNOWN_STATUSES:
+                technology = entry.get("connectionType") or entry.get("type") or entry.get("rat")
+                counts[slot, _normalize_connection_type(technology), entry["status"]] += 1
+
+
+def _serving_cell(row: MGCellularTowersDevice) -> tuple[str, str] | None:
+    """Return the serving cell and its tracking area code.
+
+    Parameters
+    ----------
+    row : MGCellularTowersDevice
+        One device's row.
+
+    Returns
+    -------
+    tuple[str, str] | None
+        ``(cell_id, tac)`` from the documented ``connection``, or from ``towers``,
+        where an entry flagged as serving wins. None when no cell is reported.
+
+    """
+    connection = row.connection if isinstance(row.connection, dict) else {}
+    towers = _objects(row.towers)
+    towers.sort(
+        key=lambda entry: entry.get("serving") is not True and entry.get("isServing") is not True
+    )
+    for cell, area in ((connection.get("cell"), connection), *((entry, entry) for entry in towers)):
+        if not isinstance(cell, dict):
             continue
-        for signal in slot.bySignalType or []:
-            connection_type = _normalize_connection_type(signal.type)
-            masked = signal.supported if signal.masked == ["all"] else signal.masked
-            for status, bands in (
-                ("masked", masked),
-                ("enabled", signal.enabled),
-                ("supported", signal.supported),
-            ):
-                if bands is None:
-                    continue
-                key = (slot.slot, connection_type, status)
-                counts[key] = counts.get(key, 0) + len(bands)
-    return counts
+        for key in ("cellId", "id", "servingCellId", "cid"):
+            if cell_id := _text(cell.get(key)):
+                return cell_id, _text(area.get("tac")) or _text(area.get("trackingAreaCode"))
+    return None
 
 
 def _parse_float(value: Any) -> float | None:
@@ -849,21 +912,14 @@ class MGCollector(BaseDeviceCollector):
 
         for row in rows:
             band_row = MGCellularBandsDevice.model_validate(row)
-            serial = band_row.serial
-            if not _is_mg_row("", serial, device_lookup):
+            device_data = _cellular_device(band_row, device_lookup)
+            if device_data is None:
                 continue
-            device_info = device_lookup.get(serial, {})
-            network_id = device_info.get("network_id", "")
+            network_id = device_data["networkId"]
 
             if allowed_network_ids is not None and network_id not in allowed_network_ids:
                 skipped += 1
                 continue
-
-            device_data = {
-                "serial": serial,
-                "model": device_info.get("model", ""),
-                "networkId": network_id,
-            }
 
             for (slot, connection_type, status), count in _count_bands(band_row).items():
                 labels = create_device_labels(
@@ -943,26 +999,20 @@ class MGCollector(BaseDeviceCollector):
 
         for row in rows:
             tower_row = MGCellularTowersDevice.model_validate(row)
-            serial = tower_row.serial
-            if not _is_mg_row("", serial, device_lookup):
+            device_data = _cellular_device(tower_row, device_lookup)
+            if device_data is None:
                 continue
-            device_info = device_lookup.get(serial, {})
-            network_id = device_info.get("network_id", "")
+            network_id = device_data["networkId"]
 
             if allowed_network_ids is not None and network_id not in allowed_network_ids:
                 skipped += 1
                 continue
 
-            connection = tower_row.connection
-            if connection is None or connection.cell is None or not connection.cell.id:
+            serving_cell = _serving_cell(tower_row)
+            if serving_cell is None:
                 continue
 
-            cell_id, tac = connection.cell.id, connection.tac or ""
-            device_data = {
-                "serial": serial,
-                "model": device_info.get("model", ""),
-                "networkId": network_id,
-            }
+            cell_id, tac = serving_cell
 
             labels = create_device_labels(
                 device_data,
@@ -974,7 +1024,7 @@ class MGCollector(BaseDeviceCollector):
             self._set_current(
                 self._mg_serving_cell_info,
                 MGMetricName.MG_SERVING_CELL_INFO,
-                (org_id, serial),
+                (org_id, device_data["serial"]),
                 labels,
                 1,
                 ttl_seconds,

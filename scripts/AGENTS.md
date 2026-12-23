@@ -1,7 +1,7 @@
 # scripts/
 
 The `generate_*.py` scripts read the source tree statically and overwrite committed documentation
-and configuration artefacts. `just gen` runs them all; `docs/AGENTS.md` maps each artefact to its
+and configuration artefacts. `just gen` runs `just semconv` and then all of them; `docs/AGENTS.md` maps each artefact to its
 generator. CI regenerates and diffs, so a stale artefact fails the build.
 
 ## What is derived and what is hand-maintained
