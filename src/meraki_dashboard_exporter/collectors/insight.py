@@ -42,6 +42,7 @@ from ..core.collector import MetricCollector
 from ..core.constants import InsightMetricName, ProductType
 from ..core.error_handling import (
     ErrorCategory,
+    NothingCollectedError,
     validate_response_format,
     with_error_handling,
 )
@@ -304,6 +305,7 @@ class InsightCollector(MetricCollector):
             return
 
         health_complete = True
+        apps_answered: list[str] = []
         health_asked: list[str] = []
         health_answered: list[str] = []
         for org in organizations:
@@ -315,6 +317,7 @@ class InsightCollector(MetricCollector):
                     org_name,
                     apps_due=apps_due,
                     health_due=health_due,
+                    apps_answered=apps_answered,
                     health_asked=health_asked,
                     health_answered=health_answered,
                 )
@@ -327,10 +330,20 @@ class InsightCollector(MetricCollector):
         # health group is marked only when every organization's fan-out finished,
         # so a cut-short run is recorded as a failure and retried (#980). The same
         # holds for a fan-out in which every request failed.
-        if apps_due:
+        if apps_due and apps_answered:
             self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
         if health_due and health_complete and (health_answered or not health_asked):
             self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
+
+        # A failed request is logged and counted where it happens. A run in which
+        # none succeeded must not move the success time (#509).
+        failed = bool(health_asked) or not health_complete
+        if failed and not apps_answered and not health_answered:
+            raise NothingCollectedError(
+                self.__class__.__name__,
+                attempted=len(organizations),
+                failed=len(organizations),
+            )
 
     @with_error_handling(
         operation="Collect Insight applications",
@@ -345,6 +358,7 @@ class InsightCollector(MetricCollector):
         *,
         apps_due: bool,
         health_due: bool,
+        apps_answered: list[str],
         health_asked: list[str],
         health_answered: list[str],
     ) -> bool:
@@ -361,6 +375,8 @@ class InsightCollector(MetricCollector):
         health_due : bool
             Whether the per-network application-health group is due (and
             enabled) this heartbeat.
+        apps_answered : list[str]
+            Gains the organization id when Meraki answers the application request.
         health_asked : list[str]
             Gains the network id of each health request.
         health_answered : list[str]
@@ -380,6 +396,7 @@ class InsightCollector(MetricCollector):
         # group is due, or when the cache is cold (needed to fan out health).
         if apps_due or org_id not in self._app_cache:
             raw_apps = await self._fetch_applications(org_id)
+            apps_answered.append(org_id)
             if raw_apps is None:
                 logger.debug(
                     "Insight applications unavailable for organization; skipping",
