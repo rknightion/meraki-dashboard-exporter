@@ -156,3 +156,11 @@ def test_name_check(catalogue: set[str]) -> None:
         "meraki:device_up:ratio + 'meraki_fake' + `meraki_fake`",
         catalogue | {"meraki:device_up:ratio"},
     )
+
+
+def test_dashboard_info_joins_survive_an_upgrade() -> None:
+    """Two exporter versions report side by side after an upgrade, so an info join must pick one."""
+    raw_join = re.compile(r"group_left\s*\([^)]*\)\s*meraki_\w+_info")
+    joins = {path.name: raw_join.findall(path.read_text()) for path in DASHBOARDS.glob("*.json")}
+    assert joins
+    assert {name: found for name, found in joins.items() if found} == {}
