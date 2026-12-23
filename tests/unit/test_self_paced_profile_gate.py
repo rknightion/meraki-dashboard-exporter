@@ -193,7 +193,8 @@ class TestClientsSelfPacedProfileGate(BaseCollectorTest):
     def mock_api(self, mock_api_builder) -> MagicMock:
         """Give the client fan-outs named synchronous SDK methods."""
         return (
-            mock_api_builder.with_custom_response("getNetworkClientsApplicationUsage", [])
+            mock_api_builder
+            .with_custom_response("getNetworkClientsApplicationUsage", [])
             .with_custom_response("getNetworkWirelessSignalQualityHistory", [])
             .build()
         )
