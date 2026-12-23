@@ -17,7 +17,6 @@ from ..core.constants import (
 from ..core.error_handling import (
     CollectorError,
     ErrorCategory,
-    NothingCollectedError,
     categorize_error,
     with_error_handling,
 )
@@ -45,12 +44,6 @@ from .devices.mx_uplink_usage import MXUplinkUsageCollector
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
-
-    from ..core.config import Settings
-    from ..core.metric_expiration import MetricExpirationManager
-    from ..core.org_health import OrgHealthTracker
-    from ..services.inventory import OrganizationInventory
 
 from ..core.org_health import SOURCE_DEVICE
 
@@ -60,6 +53,8 @@ logger = get_logger(__name__)
 @register_collector
 class DeviceCollector(MetricCollector):
     """Collector for device-level metrics."""
+
+    org_health_source = SOURCE_DEVICE
 
     # #617 §2 — every MEDIUM endpoint group owned by DeviceCollector (including
     # those whose fetch sites live in the per-device-type sub-collectors, which
@@ -453,37 +448,8 @@ class DeviceCollector(MetricCollector):
         if getattr(self, "_subcollectors_ready", False):
             self._sync_subcollector_api()
 
-    def __init__(
-        self,
-        api: DashboardAPI,
-        settings: Settings,
-        inventory: OrganizationInventory,
-        registry: CollectorRegistry | None = None,
-        expiration_manager: MetricExpirationManager | None = None,
-        rate_limiter: Any | None = None,
-        scheduler: Any | None = None,
-        data_log_emitter: Any | None = None,
-        org_health_tracker: OrgHealthTracker | None = None,
-    ) -> None:
-        """Initialize device collector with sub-collectors."""
-        self._subcollectors_ready = False
-        super().__init__(
-            api,
-            settings,
-            inventory,
-            registry,
-            expiration_manager,
-            rate_limiter,
-            scheduler=scheduler,
-            data_log_emitter=data_log_emitter,
-        )
-
-        # Shared per-org health tracker (F-169 / #547): when present, per-org
-        # collection is skipped for organizations currently in backoff, AND this
-        # collector reports its own per-org verdict into the tracker under the
-        # SOURCE_DEVICE failure domain so device-endpoint failures engage backoff
-        # even when the organization collector is healthy or disabled.
-        self.org_health_tracker = org_health_tracker
+    def _initialize_collector(self) -> None:
+        """Initialize device sub-collectors and their state."""
         self._ssid_firewall_cutoff: ContextVar[float | None] = ContextVar(
             "ssid_firewall_cutoff", default=None
         )
@@ -626,78 +592,21 @@ class DeviceCollector(MetricCollector):
         return self._ssid_firewall_cutoff.get()
 
     async def _collect_impl(self) -> None:
-        """Collect device metrics with parallel organization processing.
-
-        Organizations are processed in parallel with bounded concurrency
-        to significantly improve performance for multi-org deployments.
-        """
+        """Collect device metrics within the firewall cutoff."""
         start_time = asyncio.get_running_loop().time()
         timeout = self.settings.collectors.collector_timeout
         # The manager starts its clock before admission. Reserve headroom for
         # admission and later groups, scaled down for short configured cycles.
         # This is a firewall-only cutoff, not a deadline for the other groups.
         firewall_cutoff = start_time + timeout - min(10.0, timeout / 5)
-        metrics_collected = 0
-        organizations_processed = 0
-        api_calls_made = 0
 
-        # Get organizations with error handling
-        organizations = await self._fetch_organizations()
-        if not organizations:
-            logger.warning("No organizations found for device collection")
-            return
-        api_calls_made += 1
+        async def collect_org(org: dict[str, Any]) -> None:
+            await self._collect_org_devices(org["id"], org.get("name", org["id"]))
 
-        logger.info(
-            "Starting parallel organization processing",
-            org_count=len(organizations),
-            concurrency_limit=self.settings.api.concurrency_limit,
-        )
-
-        # Process organizations in parallel with bounded concurrency. Backoff
-        # gating happens here (before task creation) rather than inside the
-        # worker so an all-in-backoff cycle can be distinguished from a
-        # genuine success (#509 frozen coordinator rule).
-        skipped_backoff = 0
         with self._ssid_firewall_cutoff.set(firewall_cutoff):
-            async with ManagedTaskGroup(
-                name="device_collector_orgs",
-                max_concurrency=self.settings.api.concurrency_limit,
-            ) as group:
-                for org in organizations:
-                    org_id = org["id"]
-                    if (
-                        self.org_health_tracker is not None
-                        and not self.org_health_tracker.should_collect(org_id, source=SOURCE_DEVICE)
-                    ):
-                        skipped_backoff += 1
-                        logger.debug(
-                            "Skipping device collection for organization in backoff",
-                            org_id=org_id,
-                            org_name=org.get("name", org_id),
-                        )
-                        continue
-                    await group.create_task(
-                        self._collect_org_devices(org_id, org.get("name", org_id)),
-                        name=f"org_{org_id}",
-                    )
-                    organizations_processed += 1
-
-        attempted = len(organizations) - skipped_backoff
-        if (
-            organizations
-            and group.succeeded_count == 0
-            and (group.failed_count > 0 or attempted == 0)
-        ):
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=attempted,
-                failed=group.failed_count,
-                skipped_backoff=skipped_backoff,
-            )
-
-        # Approximate API calls (actual count may vary)
-        api_calls_made += organizations_processed * 10
+            organizations_processed = await self._collect_organizations(collect_org)
+        if not organizations_processed:
+            return
 
         # Evict MS collector timestamp caches for serials no longer seen this cycle
         self.ms_collector._evict_stale_serials(self.ms_collector._active_serials)
@@ -707,27 +616,11 @@ class DeviceCollector(MetricCollector):
         # Log collection summary
         log_metric_collection_summary(
             "DeviceCollector",
-            metrics_collected=metrics_collected,
-            duration_seconds=asyncio.get_event_loop().time() - start_time,
+            metrics_collected=0,
+            duration_seconds=asyncio.get_running_loop().time() - start_time,
             organizations_processed=organizations_processed,
-            api_calls_made=api_calls_made,
+            api_calls_made=1 + organizations_processed * 10,
         )
-
-    @with_error_handling(
-        operation="Fetch organizations",
-        continue_on_error=False,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_organizations(self) -> list[dict[str, Any]]:
-        """Fetch organizations for device collection using inventory cache.
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            List of organizations.
-
-        """
-        return await self.inventory.get_organizations()
 
     @trace_method("process.organization")
     @log_batch_operation("collect devices", batch_size=None)

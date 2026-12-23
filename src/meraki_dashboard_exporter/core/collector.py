@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from opentelemetry import trace
@@ -12,9 +12,10 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info
 from prometheus_client.core import REGISTRY
 
 from ..core.api_facade import run_call_counter
+from ..core.batch_processing import process_in_batches_with_errors
 from ..core.cardinality import CardinalityConfig, normalize_metric_name
 from ..core.constants.metrics_constants import CollectorMetricName
-from ..core.error_handling import ErrorCategory, categorize_error
+from ..core.error_handling import ErrorCategory, NothingCollectedError, categorize_error
 from ..core.exemplars import add_exemplar
 from ..core.logging import get_logger
 from ..core.metrics import LabelName
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from ..services.inventory import OrganizationInventory
     from .config import Settings
     from .metric_expiration import MetricExpirationManager
+    from .org_health import OrgHealthTracker
     from .otel_data_logs import DataLogEmitter
     from .scheduler import EndpointGroup, EndpointGroupName, EndpointScheduler
 
@@ -51,6 +53,9 @@ class MetricCollector(ABC):
     # Coordinators override this in Wave 2 (sub-collector groups are declared on
     # their coordinator — one file = one owner); the base declares none.
     endpoint_groups: ClassVar[tuple[EndpointGroup, ...]] = ()
+
+    # None uses aggregate backoff; a named domain uses its own and global backoff.
+    org_health_source: ClassVar[str | None] = None
 
     # Set True for the duration of a forced run (manual trigger) so every group's
     # gate opens regardless of its schedule (#631); the manager toggles it.
@@ -101,6 +106,7 @@ class MetricCollector(ABC):
         rate_limiter: Any | None = None,
         scheduler: EndpointScheduler | None = None,
         data_log_emitter: DataLogEmitter | None = None,
+        org_health_tracker: OrgHealthTracker | None = None,
     ) -> None:
         """Initialize the metric collector with API client and settings.
 
@@ -129,6 +135,8 @@ class MetricCollector(ABC):
             product data. Sub-collectors reach it via
             ``self.parent.data_log_emitter``; ``None`` (tests / logs disabled)
             means producers gate on ``is_event_enabled`` and no-op.
+        org_health_tracker : OrgHealthTracker | None
+            Shared backoff state for organization collection.
 
         """
         self.api = api
@@ -139,6 +147,7 @@ class MetricCollector(ABC):
         self.rate_limiter = rate_limiter
         self.scheduler = scheduler
         self.data_log_emitter = data_log_emitter
+        self.org_health_tracker = org_health_tracker
         self._metrics: dict[str, Any] = {}
         # Series last seen per gauge and scope, for _expire_absent_series.
         self._scoped_series: dict[tuple[Gauge, tuple[str, ...]], set[frozenset[tuple[str, str]]]]
@@ -160,6 +169,11 @@ class MetricCollector(ABC):
             MetricCollector._metrics_initialized = True
 
         self._initialize_metrics()
+        self._initialize_collector()
+
+    def _initialize_collector(self) -> None:
+        """Initialize collector-specific state after metric registration."""
+        return None
 
     @abstractmethod
     def _initialize_metrics(self) -> None:
@@ -173,6 +187,68 @@ class MetricCollector(ABC):
         Subclasses should implement this method instead of collect().
         """
         ...
+
+    async def _collect_organizations(
+        self,
+        worker: Callable[[dict[str, Any]], Coroutine[Any, Any, bool | None]],
+        *,
+        organizations: list[dict[str, Any]] | None = None,
+        batch_size: int | None = None,
+        batch_delay: float = 0.0,
+    ) -> int:
+        """Run organization work under the shared backoff and failure rule.
+
+        Startup pins inventory to one organization. Direct collectors without
+        startup still share this path. A worker's explicit False, or an
+        exception, means it collected nothing; a normal empty answer is success.
+        """
+        if organizations is None:
+            organizations = await self.inventory.get_organizations()
+        if not organizations:
+            return 0
+
+        eligible = []
+        for org in organizations:
+            if self.org_health_tracker is not None and not self.org_health_tracker.should_collect(
+                org["id"], source=self.org_health_source
+            ):
+                self._on_org_backoff(org)
+            else:
+                eligible.append(org)
+
+        async def run_org(org: dict[str, Any]) -> bool:
+            try:
+                return await worker(org) is not False
+            except Exception as exc:
+                logger.error(
+                    "Organization collection failed",
+                    org_id=org["id"],
+                    error_type=type(exc).__name__,
+                )
+                return False
+
+        concurrency = self.settings.api.concurrency_limit
+        results = await process_in_batches_with_errors(
+            eligible,
+            run_org,
+            batch_size=batch_size or concurrency,
+            delay_between_batches=batch_delay,
+            max_concurrency=concurrency,
+            item_description="organization",
+        )
+        successes = sum(result is True for _, result in results)
+        if not successes:
+            raise NothingCollectedError(
+                type(self).__name__,
+                attempted=len(eligible),
+                failed=len(results),
+                skipped_backoff=len(organizations) - len(eligible),
+            )
+        return successes
+
+    def _on_org_backoff(self, org: dict[str, Any]) -> None:
+        """Report a skipped organization before recording the run as failed."""
+        logger.debug("Skipping organization in backoff", org_id=org["id"])
 
     async def collect(self) -> None:
         """Collect metrics from the Meraki API with performance tracking and tracing.

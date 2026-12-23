@@ -14,7 +14,6 @@ from ...core.constants import (
 from ...core.domain_models import SensorGatewayConnection, SensorMeasurement
 from ...core.error_handling import (
     ErrorCategory,
-    NothingCollectedError,
     categorize_error,
     validate_response_format,
 )
@@ -51,87 +50,16 @@ class MTCollector(BaseDeviceCollector):
         # Their main metrics come from sensor readings
         pass
 
-    async def collect_sensor_metrics(
-        self, org_id: str | None = None, org_name: str | None = None
-    ) -> None:
-        """Collect sensor metrics for all MT devices.
-
-        This method handles the full sensor collection process including
-        fetching devices and their readings.
-
-        Parameters
-        ----------
-        org_id : str | None
-            Organization ID. If None, collects for all orgs.
-        org_name : str | None
-            Organization name. If None, will be determined based on org_id.
-
-        Raises
-        ------
-        NothingCollectedError
-            If organizations were present but every org's sensor collection
-            failed (#509) — a total-failure cycle must surface as a failure,
-            not a silently-swallowed success.
-
-        """
-        # Get organizations
-        if org_id:
-            org_ids = [org_id]
-        elif self.settings.meraki.org_id:
-            org_ids = [self.settings.meraki.org_id]
-        else:
-            orgs = await self.parent.inventory.get_organizations()
-            org_ids = [org["id"] for org in orgs]
-
-        # #617: gate both org-wide fetches (readings + gateway connections) as a
-        # single endpoint group. Compute due-ness once; the fetch sites re-check
-        # (fail-open) and this heartbeat marks the group ran only on success so
-        # the scheduler's last-ran clock advances exactly once per real cycle.
-        group = EndpointGroupName.MT_SENSOR_READINGS
-        due = self.parent._should_run_group(group)
-
-        # Collect sensors for each organization
-        succeeded = 0
-        failed = 0
-        for organization_id in org_ids:
-            try:
-                # Reuse a caller-provided org_name for the requested org;
-                # otherwise resolve it from the inventory cache.
-                if org_name is not None and organization_id == org_id:
-                    current_org_name = org_name
-                else:
-                    current_org_name = await self._get_org_name(organization_id)
-
-                readings_ok = True
-                try:
-                    await self._collect_org_sensors(organization_id, current_org_name, due=due)
-                except Exception as exc:
-                    self._record_org_failure(organization_id, exc)
-                    readings_ok = False
-                # The gateway connections are a separate operation: a failure of one
-                # request must not cost the other its series.
-                gateways_ok = await self._collect_org_gateway_connections(
-                    organization_id, current_org_name, due=due
-                )
-                if readings_ok or gateways_ok:
-                    succeeded += 1
-                else:
-                    failed += 1
-            except Exception as exc:
-                self._record_org_failure(organization_id, exc)
-                failed += 1
-                # Continue with next organization
-
-        if org_ids and succeeded == 0 and failed > 0:
-            raise NothingCollectedError(
-                self.__class__.__name__,
-                attempted=len(org_ids),
-                failed=failed,
-            )
-
-        # Mark the group ran only when it was due and at least one org succeeded.
-        if due and succeeded > 0:
-            self.parent._mark_group_ran(group)
+    async def collect_sensor_metrics(self, org_id: str, org_name: str, *, due: bool) -> bool:
+        """Collect both sensor operations independently under the parent's cycle gate."""
+        readings_ok = True
+        try:
+            await self._collect_org_sensors(org_id, org_name, due=due)
+        except Exception as exc:
+            self._record_org_failure(org_id, exc)
+            readings_ok = False
+        gateways_ok = await self._collect_org_gateway_connections(org_id, org_name, due=due)
+        return readings_ok or gateways_ok
 
     def _record_org_failure(self, org_id: str, exc: Exception) -> None:
         """Log and count a failed sensor collection for one organisation."""
@@ -141,28 +69,6 @@ class MTCollector(BaseDeviceCollector):
             exc_info=exc,
         )
         self.parent._track_error(categorize_error(exc))
-
-    async def _get_org_name(self, org_id: str) -> str:
-        """Get organization name.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        str
-            Organization name or org_id if not found.
-
-        """
-        try:
-            for org in await self.parent.inventory.get_organizations():
-                if org.get("id") == org_id:
-                    return str(org.get("name", org_id))
-        except Exception:
-            logger.debug("Failed to get org name", org_id=org_id)
-        return org_id
 
     @log_api_call("getOrganizationSensorReadingsLatest")
     async def _fetch_sensor_readings(self, org_id: str) -> list[dict[str, Any]]:
@@ -219,11 +125,9 @@ class MTCollector(BaseDeviceCollector):
         org_name : str | None
             Organization name.
         due : bool
-            Whether the ``MT_SENSOR_READINGS`` group is due this cycle. Computed
-            once by the caller (``collect_sensor_metrics``) and threaded in — the
-            gate must not be re-evaluated here because ``_should_run_group``
-            mutates the scheduler's attempt clock, so a second call would look
-            like a failed retry and suppress the fetch on cold start.
+            Whether the parent admitted this cycle for the ``MT_SENSOR_READINGS``
+            group. Do not check again: that would mutate the attempt clock and
+            suppress later fetches in the same cycle.
 
         """
         try:

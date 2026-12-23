@@ -170,6 +170,13 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
 
     collector_class = MTSensorCollector
 
+    @pytest.fixture
+    def inventory(self) -> MagicMock:
+        """Let the coordinator admit one organisation before checking the gate."""
+        inventory = empty_inventory()
+        inventory.get_organizations.return_value = [{"id": "O1", "name": "Org1"}]
+        return inventory
+
     def test_declares_mt_sensor_readings_group(self) -> None:
         """The collector declares one group matching the §2 row."""
         groups = MTSensorCollector.endpoint_groups
@@ -185,9 +192,9 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
     async def test_sensor_readings_gate_skips_when_not_due(self, collector) -> None:
         """A not-due heartbeat skips the sensor-readings fetch entirely.
 
-        The group gate is now evaluated once in ``collect_sensor_metrics`` and
-        threaded down as ``due`` (#631) — ``_should_run_group`` mutates the
-        scheduler attempt clock, so it must not be re-called at each fetch site.
+        The coordinator evaluates the group gate once and threads down ``due``
+        (#631). ``_should_run_group`` mutates the scheduler attempt clock, so it
+        must not be re-called at each fetch site.
         """
         mt = collector.mt_collector
         mt._fetch_sensor_readings = AsyncMock(return_value=[])
@@ -202,7 +209,7 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
     async def test_gateway_connections_gate_skips_when_not_due(self, collector) -> None:
         """A not-due heartbeat skips the gateway-connections fetch.
 
-        ``due`` is threaded from ``collect_sensor_metrics`` (#631) rather than
+        ``due`` is threaded down from the coordinator (#631) rather than
         re-evaluated here.
         """
         mt = collector.mt_collector
@@ -241,7 +248,7 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
         mt._collect_org_sensors = AsyncMock()
         mt._collect_org_gateway_connections = AsyncMock()
 
-        await mt.collect_sensor_metrics(org_id="O1", org_name="Org1")
+        await collector._collect_impl()
 
         assert fake.marked == [EndpointGroupName.MT_SENSOR_READINGS]
 
@@ -249,20 +256,19 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
         """The readings gate is evaluated ONCE per cycle and threaded down (#631).
 
         Regression guard for the cold-start double-gate bug: ``should_run`` mutates
-        the scheduler attempt clock, so ``collect_sensor_metrics`` must call
-        ``_should_run_group`` a single time and pass the resulting ``due`` flag into
-        the two fetch helpers rather than each re-evaluating the gate.
+        the scheduler attempt clock, so the coordinator must call ``_should_run_group``
+        a single time and pass the resulting ``due`` flag into the two fetch helpers.
         """
         collector.scheduler = _FakeScheduler(due=True)
         mt = collector.mt_collector
-        spy = MagicMock(wraps=mt.parent._should_run_group)
-        mt.parent._should_run_group = spy
+        spy = MagicMock(wraps=collector._should_run_group)
+        collector._should_run_group = spy
         sensors = AsyncMock()
         gateway = AsyncMock()
         mt._collect_org_sensors = sensors
         mt._collect_org_gateway_connections = gateway
 
-        await mt.collect_sensor_metrics(org_id="O1", org_name="Org1")
+        await collector._collect_impl()
 
         assert spy.call_count == 1
         # The single computed ``due`` is threaded into both fetch helpers.
@@ -276,10 +282,8 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
         mt = collector.mt_collector
         mt._fetch_sensor_readings = AsyncMock(return_value=[])
         mt._fetch_gateway_connections = AsyncMock(return_value=[])
-        collector.inventory = empty_inventory()
-        collector.inventory.get_devices = AsyncMock(return_value=[])
 
-        await mt.collect_sensor_metrics(org_id="O1", org_name="Org1")
+        await collector._collect_impl()
 
         assert fake.marked == []
 

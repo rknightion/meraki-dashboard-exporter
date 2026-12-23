@@ -144,7 +144,7 @@ class CollectorVisitor(ast.NodeVisitor):
         self._extract_api_calls_from_method(node)
 
         # Look for sub-collector initialization
-        if node.name == "__init__":
+        if node.name in {"__init__", "_initialize_collector"}:
             self._extract_sub_collectors_from_init(node)
 
         self.generic_visit(node)
@@ -238,7 +238,7 @@ class CollectorVisitor(ast.NodeVisitor):
                             })
 
     def _extract_sub_collectors_from_init(self, node: ast.FunctionDef) -> None:
-        """Extract sub-collector initialization from __init__ method."""
+        """Extract sub-collector initialization from the constructor or its hook."""
         for stmt in ast.walk(node):
             if isinstance(stmt, ast.Assign):
                 # Look for self.something_collector = SomethingCollector(...)
