@@ -630,12 +630,13 @@ class MXFirewallCollector(SubCollectorMixin):
                 operation="getNetworkApplianceSecurityMalware",
             )
             malware = ApplianceSecurityMalwareSettings.model_validate(malware_data)
-            self.parent._set_metric(
-                self._malware_protection_enabled,
-                base_labels,
-                1.0 if malware.mode == "enabled" else 0.0,
-                ttl_seconds=ttl_seconds,
-            )
+            if malware.mode:
+                self.parent._set_metric(
+                    self._malware_protection_enabled,
+                    base_labels,
+                    1.0 if malware.mode == "enabled" else 0.0,
+                    ttl_seconds=ttl_seconds,
+                )
             self.parent._set_metric(
                 self._malware_allowed_urls,
                 base_labels,
