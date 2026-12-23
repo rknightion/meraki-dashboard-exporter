@@ -89,7 +89,7 @@ meraki_mx_uplink_signal_rsrq_db gauge
   help: MX cellular uplink RSRQ signal quality in dB
   labels: device_type,interface,model,network_id,org_id,serial
 meraki_mx_uplinks_by_status gauge
-  help: Number of MX appliance uplinks by status across the organization (point-in-time snapshot)
+  help: Number of MX appliance uplinks by status across the organization (point-in-time snapshot; ignores the network filter)
   labels: org_id,status
 meraki_mx_vlans gauge
   help: Number of VLANs configured for a network

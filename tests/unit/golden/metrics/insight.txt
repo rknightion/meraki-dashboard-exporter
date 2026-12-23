@@ -29,5 +29,5 @@ meraki_insight_application_wan_loss_percent gauge
   help: Meraki Insight application WAN loss percent (most recent complete 5-minute bucket over the trailing hour)
   labels: application_id,network_id,org_id
 meraki_insight_applications gauge
-  help: Number of applications in the organization's Meraki Insight monitored set
+  help: Number of applications in the organization's Meraki Insight monitored set (ignores the network filter)
   labels: org_id

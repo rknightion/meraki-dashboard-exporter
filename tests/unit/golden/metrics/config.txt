@@ -2,10 +2,10 @@
 # fields: NAME / TYPE / HELP / LABELS (label KEY sets, values normalized out)
 
 meraki_org_admins gauge
-  help: Number of org dashboard admins by authentication method and account status
+  help: Number of org dashboard admins by authentication method and account status (ignores the network filter)
   labels: account_status,authentication_method,org_id
 meraki_org_admins_two_factor_enabled gauge
-  help: Number of org dashboard admins with two-factor auth enabled
+  help: Number of org dashboard admins with two-factor auth enabled (ignores the network filter)
   labels: org_id
 meraki_org_configuration_changes_count gauge
   help: Number of configuration changes observed in the last 24 hours (fetch timespan=86400s)
@@ -50,5 +50,5 @@ meraki_org_saml_enabled gauge
   help: Whether SAML SSO is enabled for the organization (1=enabled, 0=disabled)
   labels: org_id
 meraki_org_saml_idps gauge
-  help: Number of SAML IdPs configured for the organization
+  help: Number of SAML IdPs configured for the organization (ignores the network filter)
   labels: org_id

@@ -398,7 +398,7 @@ metrics:
     instrument: gauge
     unit: "{uplink}"
     stability: development
-    brief: "Number of MX appliance uplinks by status across the organization (point-in-time snapshot)"
+    brief: "Number of MX appliance uplinks by status across the organization (point-in-time snapshot; ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required

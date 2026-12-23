@@ -56,7 +56,7 @@ metrics:
     instrument: gauge
     unit: "{esim}"
     stability: development
-    brief: "Number of eSIMs in the organization's cellular gateway eSIM inventory"
+    brief: "Number of eSIMs in the organization's cellular gateway eSIM inventory (ignores the network filter)"
     attributes:
       - ref: org_id
         requirement_level: required
