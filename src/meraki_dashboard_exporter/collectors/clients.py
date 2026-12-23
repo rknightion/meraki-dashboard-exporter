@@ -20,6 +20,7 @@ from ..core.constants.api_constants import MERAKI_KB_BYTES
 from ..core.constants.metrics_constants import CollectorMetricName
 from ..core.error_handling import (
     ErrorCategory,
+    categorize_error,
     validate_response_format,
     with_error_handling,
 )
@@ -1420,6 +1421,7 @@ class ClientsCollector(MetricCollector):
         # 1000 client IDs, but passing that many as a comma-separated query param risks
         # an HTTP 414 (URI Too Long) at scale -- cap well below that (#525).
         batch_size = 100
+        answered = 0
         for i in range(0, len(client_ids), batch_size):
             batch_ids = client_ids[i : i + batch_size]
 
@@ -1441,6 +1443,8 @@ class ClientsCollector(MetricCollector):
                         operation="getNetworkClientsApplicationUsage",
                     ),
                 )
+
+                answered += 1
 
                 # Process usage data for each client
                 for client_usage in usage_data:
@@ -1506,8 +1510,14 @@ class ClientsCollector(MetricCollector):
                     error_type=type(e).__name__,
                 )
                 self._track_logged_failure(e)
+                if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
+                    answered += 1
                 # Continue with next batch
                 continue
+
+        if not answered:
+            # Leave the interval open, so that the next client list tries again.
+            return
 
         self._last_app_usage_by_network[network_id] = time.time()
         # The app-usage group's cadence is enforced locally per network rather
@@ -1611,6 +1621,7 @@ class ClientsCollector(MetricCollector):
         )
 
         # Process each wireless client individually. One API call per client.
+        answered = 0
         for client in clients_to_query:
             try:
                 signal_response = await facade_for(self).call(
@@ -1629,6 +1640,8 @@ class ClientsCollector(MetricCollector):
                         operation="getNetworkWirelessSignalQualityHistory",
                     ),
                 )
+
+                answered += 1
 
                 if not signal_data:
                     logger.debug(
@@ -1699,8 +1712,14 @@ class ClientsCollector(MetricCollector):
                     error_type=type(e).__name__,
                 )
                 self._track_logged_failure(e)
+                if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
+                    answered += 1
                 # Continue with next client
                 continue
+
+        if not answered:
+            # Leave the interval open, so that the next client list tries again.
+            return
 
         # Record the run so the interval gate can throttle the next cycle (F-060).
         self._last_signal_quality_by_network[network_id] = time.time()
