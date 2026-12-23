@@ -409,7 +409,7 @@ debugging/transition fallback, not a recommended steady-state choice.
 | `meraki_exporter_collection_utilization_ratio{io_m7kni_exporter_collector_name}` | Collector body execution time divided by cadence; admission queue wait is excluded |
 | `meraki_exporter_task_queue_wait_seconds{phase="collector_admission"}` | Distribution of time collector runs wait for the bounded execution slots |
 | `meraki_exporter_task_expired_before_start_total{phase="collector_admission"}` | Exporter saturation: runs whose single wall-clock budget expired in the admission queue; these do not count as collector endpoint failures |
-| `meraki_exporter_api_rate_limiter_throttled_total` | Client-side rate-limit pressure (rising = over budget; also drives AIMD backoff) |
+| `meraki_exporter_api_rate_limiter_throttled_total` | Client-side rate-limit waits (rising indicates pressure on the client-side budget) |
 | `meraki_exporter_api_rate_limiter_tokens` | Remaining tokens in the per-org bucket |
 | `meraki_exporter_cardinality_limit_reached_total` | Per-family cardinality cap hit; rises in both `warn` and `drop` modes |
 | `meraki_exporter_org_collection_status` | Per-org collection health; see [partial collection failures](deployment-operations.md#alerting-on-partial-collection-failures) |
