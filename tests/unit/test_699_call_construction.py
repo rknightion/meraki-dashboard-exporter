@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
+from meraki_dashboard_exporter.collectors.steps import StepResult
 from meraki_dashboard_exporter.core.error_handling import ErrorCategory
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
 from tests.helpers.base import BaseCollectorTest
@@ -97,7 +98,7 @@ class TestApiUsageCompleteness(BaseCollectorTest):
         collector._mark_group_ran = MagicMock()  # type: ignore[method-assign]
         collector._track_error = MagicMock()  # type: ignore[method-assign]
 
-        assert await subcollector.collect("org-1", "Org") is True
+        assert await subcollector.collect("org-1", "Org") == StepResult()
 
         collector._mark_group_ran.assert_called_once_with(EndpointGroupName.ORG_API_USAGE)
         collector._track_error.assert_called_once_with(ErrorCategory.TIMEOUT)
