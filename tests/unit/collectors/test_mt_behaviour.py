@@ -417,6 +417,22 @@ class TestSensorFailures(SensorBehaviour):
     """A request that does not answer."""
 
     @pytest.mark.parametrize(("status", "body"), FAILURES, ids=FAILURE_IDS)
+    async def test_failed_readings_leave_the_gateways(
+        self, collector, dashboard, published, status, body
+    ) -> None:
+        """No reading is invented, and the other operation is still published."""
+        dashboard.reply(READINGS, body, status=status)
+        dashboard.reply(GATEWAYS, {"items": [connection()]})
+
+        await collector.collect()
+
+        assert published.series(TEMPERATURE) == {}
+        assert published.value(RSSI, serial=SENSOR) == -61
+        # Current behaviour, unconfirmed: whether a 404 counts is not asserted.
+        if status != 404:
+            assert errors(published) == 1
+
+    @pytest.mark.parametrize(("status", "body"), FAILURES, ids=FAILURE_IDS)
     async def test_failed_gateways_leave_the_readings(
         self, collector, dashboard, published, status, body
     ) -> None:
