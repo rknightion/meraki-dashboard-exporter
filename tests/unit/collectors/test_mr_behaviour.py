@@ -1791,6 +1791,21 @@ class TestSchedule(WirelessBehaviour):
 
         assert self.failed_groups() == set()
 
+    async def test_standard_profile_leaves_out_the_self_paced_groups(
+        self, collector, dashboard, settings, scheduler
+    ) -> None:
+        """MERAKI_EXPORTER_COLLECTORS__PROFILE: standard stops before the priority 4 groups."""
+        settings.collectors.profile = "standard"
+        scheduler.resolve(self.shape(catalyst=1))
+        serve(dashboard)
+        dashboard.reply(SSIDS, [ssid_row(0, "Lab")])
+
+        await collector.collect()
+
+        assert len(dashboard.sent(CONNECTIONS)) == 1
+        for operation in (SIGNAL, SSIDS, L3, L7):
+            assert dashboard.sent(operation) == [], operation
+
     async def test_controllers_need_a_catalyst_access_point(
         self, collector, dashboard, scheduler
     ) -> None:
