@@ -520,6 +520,18 @@ class TestMalformedRows(SensorBehaviour):
         assert published.value(PRESSED_AT, serial=SENSOR, press_type="short") == EPOCH
         assert "humidity" in {item["metric"] for item in labels(published, READ_AT)}
 
+    @pytest.mark.parametrize("value", [{"present": None}, {"unexpected": True}])
+    async def test_water_without_a_reading_is_not_dry(
+        self, collector, dashboard, published, value
+    ) -> None:
+        """water.present says whether water is detected: without it nothing is known."""
+        dashboard.reply(READINGS, [sensor(reading("water", value))])
+
+        await collector.collect()
+
+        assert published.series("meraki_mt_water_detected") == {}
+        assert published.series(READ_AT) == {}
+
     async def test_only_sensors_of_the_inventory_are_published(
         self, collector, dashboard, published
     ) -> None:
