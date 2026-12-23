@@ -9,4 +9,4 @@ dependencies:
     registry_path: https://github.com/open-telemetry/semantic-conventions@v1.45.0[model]
   # Names every exporter uses to report on itself. See shared.yaml.
   - schema_url: https://github.com/rknightion/.github/telemetry/0.1.0
-    registry_path: https://github.com/rknightion/.github.git@v1.64.0[telemetry/registry]
+    registry_path: https://github.com/rknightion/.github.git@v1.64.2[telemetry/registry]
