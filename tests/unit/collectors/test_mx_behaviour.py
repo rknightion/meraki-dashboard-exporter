@@ -1698,6 +1698,43 @@ class TestSchedule(MXBehaviour):
 
         assert PublishedMetrics(REGISTRY).value(self.SUCCEEDED, group="mx_vpn_config")
 
+    async def test_self_paced_groups_record_their_success(self, collector, dashboard) -> None:
+        """The metrics page: time of the last successful endpoint-group fetch, for every group."""
+        serve(dashboard)
+
+        await collector.collect()
+
+        for group in SELF_PACED:
+            assert PublishedMetrics(REGISTRY).value(self.SUCCEEDED, group=group), group
+
+    @pytest.mark.parametrize("group", SELF_PACED)
+    async def test_failed_self_paced_group_has_not_succeeded(
+        self, collector, dashboard, group: str
+    ) -> None:
+        """No request of the group was answered."""
+        serve(dashboard)
+        for operation in SELF_PACED[group]:
+            dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        exporter = PublishedMetrics(REGISTRY)
+        assert exporter.value(self.SUCCEEDED, group=group) is None
+        for other in {*SELF_PACED} - {group}:
+            assert exporter.value(self.SUCCEEDED, group=other), other
+
+    async def test_one_setting_is_enough_for_a_success(self, collector, dashboard) -> None:
+        """docs/observability/scheduler.md: at least one fetch succeeded."""
+        serve(dashboard)
+        for operations in SELF_PACED.values():
+            for operation in operations[1:]:
+                dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        for group in SELF_PACED:
+            assert PublishedMetrics(REGISTRY).value(self.SUCCEEDED, group=group), group
+
     async def test_empty_answers_are_a_success(self, collector, dashboard, published) -> None:
         """An organisation-wide answer without rows is not a failed group."""
         serve(dashboard)
