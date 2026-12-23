@@ -292,32 +292,46 @@ class InsightCollector(MetricCollector):
             logger.debug("No Insight groups due this heartbeat; skipping")
             return
 
+        any_apps_answered = any_health_asked = any_health_answered = False
+        health_complete = True
+
         async def collect_org(org: dict[str, Any]) -> bool:
+            nonlocal any_apps_answered, any_health_asked, any_health_answered, health_complete
             org_id = org["id"]
             org_name = org.get("name", org_id)
             apps_answered: list[str] = []
             health_asked: list[str] = []
             health_answered: list[str] = []
-            with LogContext(org_id=org_id, org_name=org_name):
-                completed = await self._collect_org(
-                    org_id,
-                    org_name,
-                    apps_due=apps_due,
-                    health_due=health_due,
-                    apps_answered=apps_answered,
-                    health_asked=health_asked,
-                    health_answered=health_answered,
-                )
-            # A cut-short fan-out or one with no answers must be retried (#980).
-            if apps_due and apps_answered:
-                self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
-            if health_due and completed is True and (health_answered or not health_asked):
-                self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
+            completed: bool | None = None
+            try:
+                with LogContext(org_id=org_id, org_name=org_name):
+                    completed = await self._collect_org(
+                        org_id,
+                        org_name,
+                        apps_due=apps_due,
+                        health_due=health_due,
+                        apps_answered=apps_answered,
+                        health_asked=health_asked,
+                        health_answered=health_answered,
+                    )
+            finally:
+                any_apps_answered |= bool(apps_answered)
+                any_health_asked |= bool(health_asked)
+                any_health_answered |= bool(health_answered)
+                health_complete &= completed is True
             return bool(
                 apps_answered or health_answered or (completed is True and not health_asked)
             )
 
-        await self._collect_organizations(collect_org, batch_size=1)
+        if not await self._collect_organizations(collect_org, batch_size=1):
+            return
+
+        if apps_due and any_apps_answered:
+            self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
+        # No work anywhere is success, but an empty organization must not hide
+        # an unanswered or cut-short fan-out elsewhere (#980).
+        if health_due and health_complete and (any_health_answered or not any_health_asked):
+            self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
 
     @with_error_handling(
         operation="Collect Insight applications",
