@@ -274,6 +274,17 @@ class TestAnalytics(MVBehaviour):
         assert published.series(PEOPLE) == {}
         assert published.series(ERRORS) == {}
 
+    async def test_missing_count_is_not_zero(self, collector, dashboard, published) -> None:
+        """A record without averageCount leaves the other zones alone."""
+        serve(dashboard)
+        dashboard.reply(ZONES_OP, [zone(), zone("1", "Door")])
+        dashboard.reply(RECENT_OP, [recent(average=None), recent(1, 3)])
+
+        await collector.collect()
+
+        assert published.value(PEOPLE, zone_id="0") is None
+        assert published.value(PEOPLE, zone_id="1") == 3
+
     async def test_removed_zone_leaves_the_count(
         self, collector, dashboard, published, collect_later
     ) -> None:
@@ -321,6 +332,29 @@ class TestQualityAndRetention(MVBehaviour):
 
         found = {name: published.value(name) for name in (MOTION, AUDIO, RESTRICTED)}
         assert found == {MOTION: 0, AUDIO: 0, RESTRICTED: 0} | {metric: 1}
+
+    @pytest.mark.parametrize(
+        ("field", "metric"),
+        [
+            ("motionBasedRetentionEnabled", MOTION),
+            ("audioRecordingEnabled", AUDIO),
+            ("restrictedBandwidthModeEnabled", RESTRICTED),
+        ],
+    )
+    async def test_missing_flag_is_not_off(
+        self, collector, dashboard, published, field: str, metric: str
+    ) -> None:
+        """A flag that the camera does not report has no series."""
+        serve(dashboard)
+        body = quality()
+        del body[field]
+        dashboard.reply(QUALITY_OP, body)
+
+        await collector.collect()
+
+        assert published.series(metric) == {}
+        for other in {MOTION, AUDIO, RESTRICTED} - {metric}:
+            assert published.value(other) == 0, other
 
     async def test_camera_without_a_profile(self, collector, dashboard, published) -> None:
         """ProfileId is null without a profile; the other settings still stand."""
@@ -370,6 +404,16 @@ class TestSense(MVBehaviour):
 
         assert published.value(SENSE, **LABELS) == enabled
         assert published.series(MQTT) == {frozenset(LABELS.items()): broker}
+
+    async def test_missing_flag_is_not_off(self, collector, dashboard, published) -> None:
+        """An unreported switch has no series, and the broker beside it is still read."""
+        serve(dashboard)
+        dashboard.reply(SENSE_OP, {"mqttBrokerId": "1234"})
+
+        await collector.collect()
+
+        assert published.series(SENSE) == {}
+        assert published.value(MQTT) == 1
 
 
 class TestOnboarding(MVBehaviour):
