@@ -31,6 +31,7 @@ field-verified pre-launch.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
@@ -52,6 +53,7 @@ from ..core.metrics import LabelName, create_labels
 from ..core.org_health import SOURCE_GLOBAL
 from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName
+from .steps import StepResult
 
 if TYPE_CHECKING:
     from prometheus_client import Gauge
@@ -134,6 +136,21 @@ class InsightHealthBucket(BaseModel):
                 self.numClients,
             )
         )
+
+
+@dataclass(slots=True)
+class _OrgProgress:
+    """An answer survives a later processing error or an interrupted fan-out."""
+
+    apps_answered: bool = False
+    health_asked: bool = False
+    health_answered: bool = False
+    completion: StepResult | None = None
+
+    @property
+    def complete(self) -> bool:
+        """Whether the organisation finished its fan-out, even if empty."""
+        return self.completion is not None and self.completion.ok
 
 
 @register_collector
@@ -292,105 +309,83 @@ class InsightCollector(MetricCollector):
             logger.debug("No Insight groups due this heartbeat; skipping")
             return
 
-        any_apps_answered = any_health_asked = any_health_answered = False
-        health_complete = True
+        cycle: list[_OrgProgress] = []
 
         async def collect_org(org: dict[str, Any]) -> bool:
-            nonlocal any_apps_answered, any_health_asked, any_health_answered, health_complete
             org_id = org["id"]
             org_name = org.get("name", org_id)
-            apps_answered: list[str] = []
-            health_asked: list[str] = []
-            health_answered: list[str] = []
-            completed: bool | None = None
-            try:
-                with LogContext(org_id=org_id, org_name=org_name):
-                    completed = await self._collect_org(
-                        org_id,
-                        org_name,
-                        apps_due=apps_due,
-                        health_due=health_due,
-                        apps_answered=apps_answered,
-                        health_asked=health_asked,
-                        health_answered=health_answered,
+            progress = _OrgProgress()
+            cycle.append(progress)
+            with LogContext(org_id=org_id, org_name=org_name):
+                progress.completion = StepResult(
+                    await self._collect_org(
+                        org_id, apps_due=apps_due, health_due=health_due, progress=progress
                     )
-            finally:
-                any_apps_answered |= bool(apps_answered)
-                any_health_asked |= bool(health_asked)
-                any_health_answered |= bool(health_answered)
-                health_complete &= completed is True
-            return bool(
-                apps_answered or health_answered or (completed is True and not health_asked)
+                )
+            return (
+                progress.apps_answered
+                or progress.health_answered
+                or (progress.complete and not progress.health_asked)
             )
 
         if not await self._collect_organizations(collect_org, batch_size=1):
             return
 
-        if apps_due and any_apps_answered:
+        if apps_due and any(org.apps_answered for org in cycle):
             self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
         # No work anywhere is success, but an empty organization must not hide
         # an unanswered or cut-short fan-out elsewhere (#980).
-        if health_due and health_complete and (any_health_answered or not any_health_asked):
+        if (
+            health_due
+            and all(org.complete for org in cycle)
+            and (
+                any(org.health_answered for org in cycle)
+                or not any(org.health_asked for org in cycle)
+            )
+        ):
             self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
 
     @with_error_handling(
         operation="Collect Insight applications",
         apply_deadline=False,
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
     async def _collect_org(
         self,
         org_id: str,
-        org_name: str,
         *,
         apps_due: bool,
         health_due: bool,
-        apps_answered: list[str],
-        health_asked: list[str],
-        health_answered: list[str],
-    ) -> bool:
+        progress: _OrgProgress,
+    ) -> ErrorCategory | None:
         """Collect Insight metrics for one organization.
 
         Parameters
         ----------
         org_id : str
             Organization ID.
-        org_name : str
-            Organization name.
         apps_due : bool
             Whether the applications group is due this heartbeat.
         health_due : bool
             Whether the per-network application-health group is due (and
             enabled) this heartbeat.
-        apps_answered : list[str]
-            Gains the organization id when Meraki answers the application request.
-        health_asked : list[str]
-            Gains the network id of each health request.
-        health_answered : list[str]
-            Gains the network id of each health request that Meraki answered.
-
-        Returns
-        -------
-        bool
-            ``True`` on every normal exit (applications unavailable for the
-            organization, health not due or no selected application, fan-out
-            finished). The error-handling decorator returns ``None`` instead when
-            it swallowed an exception or the deadline, which callers treat as
-            "did not complete".
+        progress : _OrgProgress
+            Records requests and answers independently of the completion category.
 
         """
         # (Re)fetch the monitored-application inventory when the applications
         # group is due, or when the cache is cold (needed to fan out health).
         if apps_due or org_id not in self._app_cache:
             raw_apps = await self._fetch_applications(org_id)
-            apps_answered.append(org_id)
+            progress.apps_answered = True
             if raw_apps is None:
                 logger.debug(
                     "Insight applications unavailable for organization; skipping",
                     org_id=org_id,
                 )
-                return True
+                return None
             applications = [InsightApplication.model_validate(a) for a in raw_apps]
             selected = self._select_applications(applications, org_id)
             self._app_cache[org_id] = selected
@@ -398,10 +393,8 @@ class InsightCollector(MetricCollector):
 
         selected = self._app_cache.get(org_id, [])
         if health_due and selected:
-            await self._collect_application_health(
-                org_id, org_name, selected, health_asked, health_answered
-            )
-        return True
+            await self._collect_application_health(org_id, selected, progress)
+        return None
 
     def _select_applications(
         self, applications: list[InsightApplication], org_id: str
@@ -484,10 +477,8 @@ class InsightCollector(MetricCollector):
     async def _collect_application_health(
         self,
         org_id: str,
-        org_name: str,
         selected: list[InsightApplication],
-        asked: list[str],
-        answered: list[str],
+        progress: _OrgProgress,
     ) -> None:
         """Fan out per-(network × application) health collection.
 
@@ -495,14 +486,10 @@ class InsightCollector(MetricCollector):
         ----------
         org_id : str
             Organization ID.
-        org_name : str
-            Organization name.
         selected : list[InsightApplication]
             The (post-cap) monitored applications to query per network.
-        asked : list[str]
-            Gains the network id of each request.
-        answered : list[str]
-            Gains the network id of each request that Meraki answered.
+        progress : _OrgProgress
+            Tracks whether any request was made or answered.
 
         """
         # Insight data exists only for appliance networks; use the same selector as
@@ -526,9 +513,9 @@ class InsightCollector(MetricCollector):
             for network in networks:
                 network_id = network["id"]
                 for app in selected:
-                    asked.append(network_id)
+                    progress.health_asked = True
                     await group.create_task(
-                        self._collect_app_health(org_id, network_id, app, ttl, answered),
+                        self._collect_app_health(org_id, network_id, app, ttl, progress),
                         name=f"{network_id}:{app.applicationId}",
                     )
 
@@ -543,7 +530,7 @@ class InsightCollector(MetricCollector):
         network_id: str,
         app: InsightApplication,
         ttl: float | None,
-        answered: list[str],
+        progress: _OrgProgress,
     ) -> None:
         """Fetch and emit health for one (network, application) pair.
 
@@ -557,13 +544,13 @@ class InsightCollector(MetricCollector):
             The monitored application.
         ttl : float | None
             Per-series TTL for the INSIGHT_APP_HEALTH group.
-        answered : list[str]
-            Gains the network id when Meraki answers, also when it has no Insight data.
+        progress : _OrgProgress
+            Records an answer even when Meraki has no Insight data.
 
         """
         application_id = cast(str, app.applicationId)
         raw = await self._fetch_application_health(network_id, application_id)
-        answered.append(network_id)
+        progress.health_answered = True
         if raw is None:
             return
         buckets = [InsightHealthBucket.model_validate(b) for b in raw]
