@@ -10,6 +10,8 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import threading
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,8 +26,11 @@ from prometheus_client import CollectorRegistry, generate_latest
 from prometheus_client.parser import text_string_to_metric_families
 
 from meraki_dashboard_exporter.api.client import AsyncMerakiClient
+from meraki_dashboard_exporter.core.api_facade import MerakiApiFacade
 from meraki_dashboard_exporter.core.config import Settings
+from meraki_dashboard_exporter.core.network_filter import NetworkFilter
 from meraki_dashboard_exporter.core.rate_limiter import OrgRateLimiter
+from meraki_dashboard_exporter.services.inventory import OrganizationInventory
 
 from .base import BaseCollectorTest
 
@@ -85,6 +90,7 @@ class _Reply:
     pages: list[Any]
     path: dict[str, str]
     headers: dict[str, str]
+    link: str
 
 
 @dataclass
@@ -94,13 +100,18 @@ class FakeDashboard:
     settings: Settings
     requests: list[Request] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # Set pause to hold each answer, and read most_at_once for the peak of requests in flight.
+    pause: float = 0.0
+    most_at_once: int = 0
+    _in_flight: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock)
     _replies: dict[str, list[_Reply]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Build the exporter's own client and replace only its network transport."""
         self.client = AsyncMerakiClient(self.settings)
         http = self.client.api._session._client
-        http._transport = httpx.MockTransport(self._answer)
+        http._transport = httpx.MockTransport(self._handle)
         http._mounts = {}
 
     @property
@@ -116,12 +127,15 @@ class FakeDashboard:
         status: int = 200,
         pages: Iterable[Any] | None = None,
         headers: dict[str, str] | None = None,
+        link: str = "next",
         **path: str,
     ) -> None:
         """Answer an operation, for every caller or only for the given path values.
 
         A later reply replaces an earlier one for the same path values, and a reply that names path
-        values wins over one that does not. Give ``pages`` to answer page by page with Link headers.
+        values wins over one that does not. Give ``pages`` to answer page by page with Link headers,
+        and ``link="prev"`` for the two logs whose first page is the newest: the SDK pages
+        getNetworkEvents and getOrganizationConfigurationChanges backwards.
         """
         documented = OPERATIONS.get(operation)
         assert documented, f"{operation} is not a documented GET operation"
@@ -130,7 +144,7 @@ class FakeDashboard:
         replies = self._replies.setdefault(operation, [])
         replies[:] = [item for item in replies if item.path != path]
         replies.append(
-            _Reply(status, [body] if pages is None else list(pages), path, headers or {})
+            _Reply(status, [body] if pages is None else list(pages), path, headers or {}, link)
         )
         replies.sort(key=lambda item: -len(item.path))
 
@@ -138,6 +152,17 @@ class FakeDashboard:
         """Return the requests sent for one operation, in order."""
         assert operation in OPERATIONS, f"{operation} is not a documented GET operation"
         return [item for item in self.requests if item.operation == operation]
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        with self._lock:
+            self._in_flight += 1
+            self.most_at_once = max(self.most_at_once, self._in_flight)
+        try:
+            time.sleep(self.pause)
+            return self._answer(request)
+        finally:
+            with self._lock:
+                self._in_flight -= 1
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api/v1")
@@ -170,12 +195,13 @@ class FakeDashboard:
 
     @staticmethod
     def _page(request: httpx.Request, reply: _Reply, query: dict[str, Any]) -> httpx.Response:
-        after = str(query.get("startingAfter", ""))
-        index = int(after.removeprefix("page-")) if after.startswith("page-") else 0
+        cursor = "startingAfter" if reply.link == "next" else "endingBefore"
+        at = str(query.get(cursor, ""))
+        index = int(at.removeprefix("page-")) if at.startswith("page-") else 0
         headers = dict(reply.headers)
         if index + 1 < len(reply.pages):
-            following = request.url.copy_set_param("startingAfter", f"page-{index + 1}")
-            headers["Link"] = f"<{following}>; rel=next"
+            following = request.url.copy_set_param(cursor, f"page-{index + 1}")
+            headers["Link"] = f"<{following}>; rel={reply.link}"
         return httpx.Response(reply.status, json=reply.pages[index], headers=headers)
 
 
@@ -217,8 +243,13 @@ class CollectorBehaviourTest(BaseCollectorTest):
     """Drives a collector through ``collect()``: fake HTTP in, published metrics out."""
 
     @pytest.fixture
-    def dashboard(self, settings: Settings) -> Iterable[FakeDashboard]:
+    def dashboard(
+        self, settings: Settings, monkeypatch: pytest.MonkeyPatch
+    ) -> Iterable[FakeDashboard]:
         """Provide the fake Dashboard, and fail the test on any undocumented request."""
+        # The request counters belong to the process, and other tests read them.
+        monkeypatch.setattr(MerakiApiFacade, "_attempts_total", None)
+        monkeypatch.setattr(MerakiApiFacade, "_requests_total", None)
         fake = FakeDashboard(settings)
         yield fake
         fake.client.executor.shutdown(wait=False)
@@ -236,6 +267,18 @@ class CollectorBehaviourTest(BaseCollectorTest):
         limiter = create_autospec(OrgRateLimiter, instance=True)
         limiter.acquire.return_value = 0.0
         return limiter
+
+    @pytest.fixture
+    def inventory(
+        self, mock_api: meraki.DashboardAPI, settings: Settings, rate_limiter: OrgRateLimiter
+    ) -> OrganizationInventory:
+        """Provide the inventory with the operator's network filter, as the manager builds it."""
+        return OrganizationInventory(
+            mock_api,
+            settings,
+            rate_limiter=rate_limiter,
+            network_filter=NetworkFilter(settings.network_filter),
+        )
 
     @pytest.fixture
     def published(self, isolated_registry: CollectorRegistry) -> PublishedMetrics:

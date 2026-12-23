@@ -30,6 +30,18 @@ def test_pages_are_followed_through_the_real_sdk(fake: FakeDashboard) -> None:
     assert fake.problems == []
 
 
+def test_a_log_is_paged_backwards(fake: FakeDashboard) -> None:
+    """The SDK follows rel=prev for the change log, whose first page is the newest."""
+    fake.reply(
+        "getOrganizationConfigurationChanges", pages=[[{"ts": "2"}], [{"ts": "1"}]], link="prev"
+    )
+
+    changes = fake.api.organizations.getOrganizationConfigurationChanges("1", total_pages="all")
+
+    assert changes == [{"ts": "2"}, {"ts": "1"}]
+    assert fake.problems == []
+
+
 def test_a_reply_for_one_path_value_wins(fake: FakeDashboard) -> None:
     """A named path value gets its own answer and the rest get the general one."""
     fake.reply("getDeviceCameraSense", {"senseEnabled": True}, serial="Q2XX-0000-0001")
