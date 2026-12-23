@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.core.config import Settings
@@ -949,6 +950,17 @@ class TestVpnStatus(MXBehaviour):
         assert published.value(VPN_PEERS, **NETWORK) == 0
         assert published.series(VPN_PEER_STATUS) == {}
 
+    async def test_third_party_without_an_address(self, collector, dashboard, published) -> None:
+        """A peer without its key field is still counted. Current behaviour, unconfirmed."""
+        serve(dashboard)
+        nameless = third_party()
+        del nameless["publicIp"]
+        dashboard.reply(VPN_STATUS_OP, [vpn_status([], [nameless])])
+
+        await collector.collect()
+
+        assert published.value(VPN_PEER_STATUS, peer_network_id="unknown") == 1
+
     async def test_unreported_reachability(self, collector, dashboard, published) -> None:
         """No reachability is not unreachable."""
         serve(dashboard)
@@ -1278,6 +1290,19 @@ class TestDeploymentMode(MXBehaviour):
         assert published.value(ROUTES) == 3
         assert len(dashboard.sent(SETTINGS_OP)) == 2
 
+    async def test_failure_text_is_not_logged(
+        self, collector, dashboard, force_debug_log_capture
+    ) -> None:
+        """An error can carry request detail, so the collector logs only its type."""
+        serve(dashboard)
+        dashboard.reply(SETTINGS_OP, {"errors": ["private detail"]}, status=400)
+
+        with capture_logs() as logs:
+            await collector.collect()
+
+        (line,) = [e for e in logs if e["event"].startswith("Appliance settings unavailable")]
+        assert "private detail" not in repr(line)
+
     async def test_failed_refresh_keeps_the_known_mode(
         self, collector, dashboard, collect_later
     ) -> None:
@@ -1368,14 +1393,45 @@ class TestSecurityEvents(MXBehaviour):
         assert set(published.series(EVENTS).values()) == {0}
         assert set(published.series(NETWORK_EVENTS).values()) == {0}
 
+    async def test_devices_cannot_be_read(
+        self, collector, dashboard, published, inventory, monkeypatch, clock
+    ) -> None:
+        """Without the device list the events still count, and no network reads 0 (#992)."""
+        serve(dashboard)
+        await collector.collect()
+        before = published.series(NETWORK_EVENTS)
+        events = collector.mx_collector.firewall_collector
+        get_devices = inventory.get_devices
+
+        async def fail(*args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("no devices")
+
+        monkeypatch.setattr(inventory, "get_devices", fail)
+        dashboard.reply(EVENTS_OP, [alert(eventType="New", deviceMac=MAC)])
+        clock.ahead = 1000
+        await events.collect_org_security_events("1", "Org")
+
+        assert published.series(NETWORK_EVENTS) == before
+        found = {dict(k)["event_type"]: v for k, v in published.series(EVENTS).items()}
+        assert found == {"IDS Alert": 1, "File Scanned": 1, "New": 1}
+
+        monkeypatch.setattr(inventory, "get_devices", get_devices)
+        dashboard.reply(EVENTS_OP, [])
+        clock.ahead = 2000
+        await events.collect_org_security_events("1", "Org")
+
+        assert set(published.series(EVENTS).values()) == {0}
+        assert set(published.series(NETWORK_EVENTS).values()) == {0}
+
 
 class TestNetworkFilter(MXBehaviour):
     """MERAKI_EXPORTER_NETWORK_FILTER__EXCLUDE_IDS, docs/config.md."""
 
     @pytest.fixture
     def settings(self, monkeypatch: pytest.MonkeyPatch) -> Settings:
-        """Exclude network N_2."""
+        """Exclude network N_2 and every network tagged retired."""
         monkeypatch.setenv("MERAKI_EXPORTER_NETWORK_FILTER__EXCLUDE_IDS", '["N_2"]')
+        monkeypatch.setenv("MERAKI_EXPORTER_NETWORK_FILTER__EXCLUDE_TAGS", '["retired"]')
         return Settings()
 
     async def test_excluded_network_publishes_nothing(
@@ -1411,6 +1467,27 @@ class TestNetworkFilter(MXBehaviour):
         for operation in set(MX_OPERATIONS) - set(rows) - {OVERVIEW_OP, SCORE_OP, DHCP_OP}:
             asked = {r.path["networkId"] for r in dashboard.sent(operation)}
             assert asked == {"N_1"}, operation
+
+    async def test_newly_excluded_network_reads_no_zero(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """A network that gets an excluded tag has no closing 0 for its events."""
+        other = device(OTHER, network="N_3", mac="02:00:00:00:00:03")
+        serve(dashboard, [device(), other], networks=("N_1", "N_3"))
+        await collector.collect()
+        before = published.series(NETWORK_EVENTS)
+        rows = [("N_1", ["retired"]), ("N_3", [])]
+        dashboard.reply(
+            "getOrganizationNetworks",
+            [{"id": n, "name": n, "productTypes": ["appliance"], "tags": t} for n, t in rows],
+        )
+        dashboard.reply(EVENTS_OP, [])
+
+        await collect_later()
+
+        assert len(dashboard.sent(EVENTS_OP)) == 2
+        assert before
+        assert published.series(NETWORK_EVENTS) == before
 
 
 class TestFailures(MXBehaviour):
