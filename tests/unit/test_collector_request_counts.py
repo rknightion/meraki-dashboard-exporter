@@ -64,6 +64,7 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationNetworks",
             "getOrganizationDevices",
             "getOrganizationDevicesAvailabilities",
+            "getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
             "getNetworkApplianceFirewallL3FirewallRules",
             "getNetworkApplianceFirewallL7FirewallRules",
             "getNetworkApplianceSecurityIntrusion",
@@ -139,6 +140,7 @@ def serve(dashboard: FakeDashboard) -> None:
         ],
     )
     dashboard.reply("getOrganizationDevices", devices)
+    dashboard.reply("getOrganizationDevicesSystemMemoryUsageHistoryByInterval", {"items": []})
     dashboard.reply(
         "getOrganizationDevicesAvailabilities",
         [
@@ -318,6 +320,9 @@ class TestRequestCounts(CollectorBehaviourTest):
 
         sent = Counter(request.operation for request in dashboard.requests)
         assert expected <= set(sent)
+        if isinstance(collector, DeviceCollector):
+            # Without a scheduler, memory history is due even on the cached inventory run.
+            assert sent["getOrganizationDevicesSystemMemoryUsageHistoryByInterval"] == 2
         if isinstance(collector, ClientsCollector):
             # Both runs refresh the list. The paced children run once, with two
             # signal requests for the three wireless clients in the fixture.

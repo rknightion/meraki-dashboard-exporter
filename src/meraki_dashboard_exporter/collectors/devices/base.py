@@ -6,11 +6,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import (
-    ErrorCategory,
-    validate_response_format,
-    with_error_handling,
-)
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -115,10 +111,10 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
             # Use a short timespan (300 seconds = 5 minutes) with 300 second interval
             # This gives us the most recent memory data block
             with LogContext(org_id=org_id):
-                memory_response = await facade_for(self).call(
-                    "getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
+                memory_data = await facade_for(self).call(
                     self.api.organizations.getOrganizationDevicesSystemMemoryUsageHistoryByInterval,
                     org_id,
+                    expect=list,
                     timespan=300,
                     interval=300,
                     total_pages="all",
@@ -126,12 +122,6 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                     # halves the page count per cycle at scale (#548).
                     perPage=20,
                 )
-
-            memory_data = validate_response_format(
-                memory_response,
-                expected_type=list,
-                operation="getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
-            )
 
             # Fetch succeeded (response normalized) — record the group run so
             # failures retry on the next heartbeat rather than being marked ran.
