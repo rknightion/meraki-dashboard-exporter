@@ -1153,6 +1153,28 @@ class TestScheduled(NetworkHealthBehaviour):
         all_groups = {str(item.name) for item in NetworkHealthCollector.endpoint_groups}
         assert self.succeeded(scheduler) == all_groups - {group}
 
+    @pytest.mark.parametrize(
+        ("operation", "group"),
+        [
+            (CONNECTIONS, "nh_connection_stats"),
+            (DATA_RATES, "nh_data_rates"),
+            (BLUETOOTH, "nh_bluetooth"),
+            (FAILED, "nh_failed_connections"),
+            (DEVICE_LATENCY, "nh_latency_stats"),
+            (AIR_MARSHAL, "nh_air_marshal"),
+            (MESH, "nh_mesh"),
+        ],
+    )
+    async def test_an_unavailable_endpoint_is_an_answer_and_not_retried_as_a_failure(
+        self, collector, dashboard, scheduler, operation, group
+    ) -> None:
+        """#629: a 404 means there is nothing to ask for, so the group counts as done."""
+        dashboard.reply(operation, SDK_ERROR, status=404)
+
+        await collector.collect()
+
+        assert group in self.succeeded(scheduler)
+
     async def test_one_answering_network_is_a_success_for_the_group(
         self, collector, dashboard, scheduler
     ) -> None:
