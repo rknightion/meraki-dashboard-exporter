@@ -121,6 +121,14 @@ class WebhookLogsCollector(BaseOrganizationCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 logs = await self._fetch_webhook_logs(org_id)
+                allowed = await self.inventory.get_allowed_network_ids(org_id)
+                if allowed is not None:
+                    # A delivery without a network belongs to the organization: keep it.
+                    logs = [
+                        row
+                        for row in logs
+                        if not row.get("networkId") or row["networkId"] in allowed
+                    ]
 
             self.parent._mark_group_ran(EndpointGroupName.ORG_WEBHOOK_LOGS)
 

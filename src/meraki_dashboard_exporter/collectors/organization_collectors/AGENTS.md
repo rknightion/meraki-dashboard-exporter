@@ -25,10 +25,10 @@ dropping transitions. The value in force is readable as
 
 ## Which sub-collectors filter response rows
 
-`firmware.py` and `device_availability_history.py` resolve
-`self.inventory.get_allowed_network_ids(org_id)` and skip rows whose network id falls outside it. The
-rest return org-scoped aggregates with no per-network breakdown, so the allow-list has nothing to
-apply to - `top_usage.py` says so explicitly in its module docstring. Adding a sub-collector whose
+`firmware.py`, `device_availability_history.py`, `webhooks.py` and the client leaderboard in
+`top_usage.py` resolve `self.inventory.get_allowed_network_ids(org_id)` and skip rows whose network id
+falls outside it. The rest return org-scoped aggregates with no per-network breakdown, so the
+allow-list has nothing to apply to. Adding a sub-collector whose
 response carries network-keyed rows means adding the filter.
 
 ## Inventory caching reaches licences too

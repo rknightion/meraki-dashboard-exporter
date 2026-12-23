@@ -2,10 +2,9 @@
 
 Collects the organization "summary top" usage leaderboards (top clients, top
 SSIDs, top client-device manufacturers) over the API's default trailing 1-day
-window. All three are pre-aggregated org-wide summaries (the analog of the
-application-usage summary), so — like ``_collect_application_usage_metrics`` on
-the coordinator — they are emitted unfiltered rather than row-filtered by
-NetworkFilter (there is no per-network breakdown to filter on).
+window. Each client row names its network, so NetworkFilter applies to it. The
+other two are org-wide summaries without a network, so they are emitted
+unfiltered, like ``_collect_application_usage_metrics`` on the coordinator.
 """
 
 from __future__ import annotations
@@ -168,6 +167,11 @@ class TopUsageCollector(BaseOrganizationCollector):
             self.parent._mark_group_ran(EndpointGroupName.ORG_TOP_USAGE)
 
         if isinstance(clients, list):
+            allowed = await self.inventory.get_allowed_network_ids(org_id)
+            if allowed is not None:
+                clients = [
+                    row for row in clients if (row.get("network") or {}).get("id") in allowed
+                ]
             # ID-only per #533; name joins via meraki_client_info.
             self._publish_board(
                 org_id,
