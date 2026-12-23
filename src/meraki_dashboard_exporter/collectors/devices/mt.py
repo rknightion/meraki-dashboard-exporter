@@ -50,10 +50,8 @@ class MTCollector(BaseDeviceCollector):
         # Their main metrics come from sensor readings
         pass
 
-    async def collect_sensor_metrics(self, org_id: str, org_name: str) -> bool:
-        """Collect readings and gateway connections independently for one organization."""
-        group = EndpointGroupName.MT_SENSOR_READINGS
-        due = self.parent._should_run_group(group)
+    async def collect_sensor_metrics(self, org_id: str, org_name: str, *, due: bool) -> bool:
+        """Collect both sensor operations independently under the parent's cycle gate."""
         readings_ok = True
         try:
             await self._collect_org_sensors(org_id, org_name, due=due)
@@ -61,10 +59,7 @@ class MTCollector(BaseDeviceCollector):
             self._record_org_failure(org_id, exc)
             readings_ok = False
         gateways_ok = await self._collect_org_gateway_connections(org_id, org_name, due=due)
-        succeeded = readings_ok or gateways_ok
-        if due and succeeded:
-            self.parent._mark_group_ran(group)
-        return succeeded
+        return readings_ok or gateways_ok
 
     def _record_org_failure(self, org_id: str, exc: Exception) -> None:
         """Log and count a failed sensor collection for one organisation."""
@@ -130,11 +125,9 @@ class MTCollector(BaseDeviceCollector):
         org_name : str | None
             Organization name.
         due : bool
-            Whether the ``MT_SENSOR_READINGS`` group is due this cycle. Computed
-            once by the caller (``collect_sensor_metrics``) and threaded in — the
-            gate must not be re-evaluated here because ``_should_run_group``
-            mutates the scheduler's attempt clock, so a second call would look
-            like a failed retry and suppress the fetch on cold start.
+            Whether the parent admitted this cycle for the ``MT_SENSOR_READINGS``
+            group. Do not check again: that would mutate the attempt clock and
+            suppress later fetches in the same cycle.
 
         """
         try:

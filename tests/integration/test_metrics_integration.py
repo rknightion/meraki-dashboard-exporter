@@ -266,10 +266,10 @@ class TestMetricsIntegration:
         #553: the serials param is dropped -- the org-wide endpoint returns readings
         for every sensor without it.
 
-        #631 guard: ``collect_sensor_metrics`` evaluates the MT_SENSOR_READINGS gate
-        exactly ONCE (``parent._should_run_group`` mutates the scheduler attempt
-        clock) and threads the resulting ``due`` flag into ``_collect_org_sensors`` /
-        ``_collect_org_gateway_connections`` instead of re-gating at each fetch site.
+        #631 guard: the coordinator evaluates the MT_SENSOR_READINGS gate once and
+        threads the resulting ``due`` flag into ``_collect_org_sensors`` and
+        ``_collect_org_gateway_connections``; ``_should_run_group`` must not mutate
+        the scheduler attempt clock at either fetch site.
         A regression to a second ``should_run`` call would find the attempt still open
         (no prior success) and suppress the fetch via ``failure_retry_seconds``, so the
         org-wide readings endpoint would never be called on a cold start.

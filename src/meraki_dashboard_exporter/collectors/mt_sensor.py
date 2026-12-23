@@ -361,13 +361,21 @@ class MTSensorCollector(MetricCollector):
     async def _collect_impl(self) -> None:
         """Collect sensor metrics by delegating to the MT collector."""
         start_time = asyncio.get_running_loop().time()
+        group = EndpointGroupName.MT_SENSOR_READINGS
+        due: bool | None = None
 
         async def collect_org(org: dict[str, Any]) -> bool:
+            nonlocal due
+            # Open one attempt, after the dispatcher admits the first organization.
+            if due is None:
+                due = self._should_run_group(group)
             return await self.mt_collector.collect_sensor_metrics(
-                org["id"], org.get("name", org["id"])
+                org["id"], org.get("name", org["id"]), due=due
             )
 
         await self._collect_organizations(collect_org, batch_size=1)
+        if due:
+            self._mark_group_ran(group)
 
         # Log collection summary
         # The actual metrics count and API calls will be tracked by MTCollector
