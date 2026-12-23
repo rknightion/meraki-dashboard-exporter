@@ -31,7 +31,8 @@ CONTRACT_CASES = {
     "network-health": "network_health",
     "organization": "org",
 }
-CAUGHT = frozenset({"killed", "timeout", "segfault"})
+# A timeout is not one: the run ended before any test could say anything, so it is counted apart.
+CAUGHT = frozenset({"killed", "segfault"})
 # mutmut brings in rich, and structlog then draws every logged traceback with it, which takes seconds
 # per test. Import structlog as the exporter does, without rich, before the tool starts.
 LAUNCH = (
@@ -270,6 +271,7 @@ def main() -> None:
     print(f"tests: {summary}")
     print(f"mutants: {len(chosen)} run of {len(names)}")
     print(f"caught: {caught} ({caught / len(chosen):.1%})")
+    print(f"timed out: {counts['timeout']}")
     print("results: " + ", ".join(f"{state} {count}" for state, count in counts.most_common()))
     print(f"not caught: {(work / 'survivors.txt').relative_to(ROOT)}")
 
