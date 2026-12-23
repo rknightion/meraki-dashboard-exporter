@@ -309,10 +309,10 @@ class TestAnalytics(MVBehaviour):
         assert published.value(ZONE_INFO, zone_id="0") == 1
         assert published.value(ZONE_INFO, zone_name="Entrance") == 1
 
-    async def test_removed_zone_leaves_the_count(
+    async def test_removed_zone_is_dropped(
         self, collector, dashboard, published, collect_later
     ) -> None:
-        """The count follows the camera; the old zone's name expires with its group."""
+        """A zone that the camera no longer has leaves with the next answer."""
         serve(dashboard)
         dashboard.reply(ZONES_OP, [zone(), zone("1", "Door")])
         await collector.collect()
@@ -321,6 +321,7 @@ class TestAnalytics(MVBehaviour):
         await collect_later()
 
         assert published.value(ZONES) == 1
+        assert {dict(key)["zone_id"] for key in published.series(ZONE_INFO)} == {"0"}
 
 
 class TestQualityAndRetention(MVBehaviour):
@@ -570,10 +571,7 @@ class TestFailures(MVBehaviour):
     async def test_unavailable_endpoint_is_not_a_failure(
         self, collector, dashboard, published, operation: str, status: int
     ) -> None:
-        """No answer publishes nothing, and counts at most as api_not_available.
-
-        Current behaviour: docs/upgrading.md says a 402 or 404 adds nothing to the counter.
-        """
+        """docs/upgrading.md: a 402 or 404 publishes nothing and adds nothing to the counter."""
         serve(dashboard)
         dashboard.reply(operation, {"errors": ["Not found"]}, status=status)
 
@@ -582,8 +580,7 @@ class TestFailures(MVBehaviour):
         for other, metrics in FAMILIES_OF.items():
             for metric in metrics:
                 assert bool(published.series(metric)) is (other != operation), metric
-        kinds = {dict(key)["error_type"] for key in published.series(ERRORS)}
-        assert kinds <= {"api_not_available"}
+        assert published.series(ERRORS) == {}
 
     @pytest.mark.parametrize("operation", MV_OPERATIONS)
     async def test_failure_after_success_writes_no_zero(

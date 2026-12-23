@@ -1055,6 +1055,16 @@ class TestVpnStats(MXBehaviour):
             assert peers == {"N_8"}, metric
         assert published.value(VPN_RECEIVED, peer_network_id="N_9") == 5 * 1024
 
+    async def test_peer_without_usage(self, collector, dashboard, published) -> None:
+        """A null usage summary costs neither the peer's averages nor the next peer."""
+        serve(dashboard)
+        dashboard.reply(VPN_STATS_OP, [vpn_stats(peer_stats(usageSummary=None), peer_stats("N_8"))])
+
+        await collector.collect()
+
+        assert {dict(k)["peer_network_id"] for k in published.series(VPN_SENT)} == {"N_8"}
+        assert {dict(k)["peer_network_id"] for k in published.series(VPN_MOS)} == {"N_8", "N_9"}
+
 
 class TestVpnConfig(MXBehaviour):
     """getNetworkApplianceVpnSiteToSiteVpn."""
@@ -1544,18 +1554,14 @@ class TestFailures(MXBehaviour):
     async def test_unavailable_endpoint_is_not_a_failure(
         self, collector, dashboard, published, operation: str
     ) -> None:
-        """No answer publishes nothing, and counts at most as api_not_available.
-
-        Current behaviour: docs/upgrading.md says a 402 or 404 adds nothing to the counter.
-        """
+        """docs/upgrading.md: a 402 or 404 publishes nothing and adds nothing to the counter."""
         serve(dashboard)
         dashboard.reply(operation, {"errors": ["Not found"]}, status=404)
 
         await collector.collect()
 
         assert present(published, operation) == {False}
-        kinds = {dict(key)["error_type"] for key in published.series(ERRORS)}
-        assert kinds <= {"api_not_available"}
+        assert published.series(ERRORS) == {}
 
     @pytest.mark.parametrize("operation", MX_OPERATIONS)
     async def test_failure_after_success_writes_no_zero(
