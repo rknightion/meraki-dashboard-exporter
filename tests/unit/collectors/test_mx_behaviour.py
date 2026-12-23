@@ -1105,6 +1105,16 @@ class TestFirewallRules(MXBehaviour):
 
         assert published.series(DEFAULT_POLICY) == {frozenset(NETWORK.items()): value}
 
+    async def test_list_without_the_default(self, collector, dashboard, published) -> None:
+        """The document says the list leaves the default out, and then its policy is unknown."""
+        serve(dashboard)
+        dashboard.reply(L3_OP, {"rules": [l3_rule(), l3_rule("Block", "deny")]})
+
+        await collector.collect()
+
+        assert published.value(RULES, rule_type="L3") == 2
+        assert published.series(DEFAULT_POLICY) == {}
+
     async def test_no_rules(self, collector, dashboard, published) -> None:
         """No user rules is 0."""
         serve(dashboard)
