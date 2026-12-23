@@ -200,7 +200,9 @@ last value until a restart.
 ### More failures reach the collector error counter
 
 `io_m7kni_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
-requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here. The
+requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here, so
+`error_type="api_not_available"` no longer appears. An alert answer the exporter cannot read counts
+as `unknown` and counts against the health of the organisation. The
 collector error alert can fire for failures it used to miss. The same now holds for the wireless
 power mode, RF profile, wireless controller, packet loss, signal quality and client log requests.
 

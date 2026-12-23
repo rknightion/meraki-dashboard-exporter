@@ -10,7 +10,6 @@ from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import AlertMetricName
 from ..core.error_handling import (
-    ErrorCategory,
     NothingCollectedError,
     validate_response_format,
     with_error_handling,
@@ -312,7 +311,6 @@ class AlertsCollector(MetricCollector):
     @with_error_handling(
         operation="Collect organization alerts",
         continue_on_error=False,
-        error_category=ErrorCategory.API_NOT_AVAILABLE,
     )
     async def _collect_org_alerts(self, org_id: str, org_name: str) -> None:
         """Collect alerts for a specific organization.
@@ -599,7 +597,6 @@ class AlertsCollector(MetricCollector):
         operation="Collect network sensor alerts",
         # Raise, so that the batch in _collect_impl sees which networks failed.
         continue_on_error=False,
-        error_category=ErrorCategory.API_NOT_AVAILABLE,
     )
     async def _collect_network_sensor_alerts(self, network: dict[str, Any]) -> None:
         """Collect sensor alerts for a specific network.

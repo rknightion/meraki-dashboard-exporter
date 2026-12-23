@@ -503,12 +503,17 @@ class MetricCollector(ABC):
     def _track_error(self, category: ErrorCategory) -> None:
         """Track an error for monitoring.
 
+        A 402 or 404 is not counted: the endpoint is not available to this organisation, and one
+        such answer per network would set off the collector error alert.
+
         Parameters
         ----------
         category : ErrorCategory
             The category of error that occurred.
 
         """
+        if category is ErrorCategory.API_NOT_AVAILABLE:
+            return
         if MetricCollector._collector_errors is not None:
             # Record once, attaching trace context as an exemplar when active.
             add_exemplar(
@@ -523,18 +528,13 @@ class MetricCollector(ABC):
     def _track_logged_failure(self, error: Exception) -> None:
         """Count a failure that a collector logs and then drops.
 
-        A 402 or 404 is not counted: the endpoint is not available to this organisation, and one
-        such answer per network would set off the collector error alert.
-
         Parameters
         ----------
         error : Exception
             The failure that was logged.
 
         """
-        category = categorize_error(error)
-        if category is not ErrorCategory.API_NOT_AVAILABLE:
-            self._track_error(category)
+        self._track_error(categorize_error(error))
 
     def _track_retry(self, operation: str, reason: str) -> None:
         """Track a retry attempt for metrics.

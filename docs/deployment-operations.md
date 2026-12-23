@@ -224,10 +224,11 @@ Tracked sub-phase failures increment **`io_m7kni_exporter_collector_errors_total
 failures. Alert on its rate rather than waiting for a full-cycle failure:
 
 The bounded coordinator-category values are `api_rate_limit`, `api_auth_error`,
-`api_client_error`, `api_server_error`, `api_not_available`, `connectivity`, `timeout`, `parsing`,
+`api_client_error`, `api_server_error`, `connectivity`, `timeout`, `parsing`,
 `validation`, and `unknown`; fatal top-level failures use their fixed exception class name (for
 example `NothingCollectedError`). `unknown` is reserved for exceptions that genuinely cannot be
-classified; alert on it separately because a rise means the classifier needs extending.
+classified; alert on it separately because a rise means the classifier needs extending. A 402 or 404
+is not counted, since the endpoint is not available to that organisation.
 
 ```promql
 # Any tolerated sub-phase failure in the last 15 minutes, broken out by
