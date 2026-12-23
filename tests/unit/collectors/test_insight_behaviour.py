@@ -8,6 +8,7 @@ recorded response confirms the shapes.
 from __future__ import annotations
 
 import contextlib
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -466,6 +467,67 @@ class TestSchedule(InsightBehaviourTest):
 
         assert 0 < scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APP_HEALTH]) <= 300
         assert scheduler.seconds_until_due([EndpointGroupName.INSIGHT_APPLICATIONS]) > 300
+
+    @pytest.mark.parametrize("reverse", [False, True], ids=["listed-order", "reverse-order"])
+    @pytest.mark.parametrize(
+        ("outcomes", "health_succeeded"),
+        [
+            pytest.param(("empty", "empty"), True, id="all-empty"),
+            pytest.param(("empty", "refused"), False, id="empty-and-refused"),
+            pytest.param(("refused", "answered"), True, id="one-answer"),
+            pytest.param(("answered", "cut-short"), False, id="answer-and-cut-short"),
+        ],
+    )
+    async def test_health_group_verdict_covers_the_whole_cycle(
+        self,
+        outcomes,
+        health_succeeded,
+        reverse,
+        collector,
+        scheduler,
+        dashboard,
+        settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The group retries incomplete or unanswered work, not an entirely empty cycle."""
+        retry_seconds = 30
+        settings.scheduler.failure_retry_seconds = retry_seconds
+        org_ids = ["1", "2"]
+        order = org_ids[::-1] if reverse else org_ids
+        dashboard.reply("getOrganizations", [{"id": org, "name": "Org"} for org in order])
+        health_networks = []
+        for org, outcome in zip(org_ids, outcomes, strict=True):
+            if outcome == "empty":
+                dashboard.reply(APPLICATIONS, [], organizationId=org)
+            elif outcome == "cut-short":
+                dashboard.reply("getOrganizationNetworks", REFUSED, status=403, organizationId=org)
+            else:
+                network = f"N_{org}"
+                health_networks.append(network)
+                dashboard.reply(
+                    "getOrganizationNetworks",
+                    [{"id": network, "name": network, "productTypes": ["appliance"]}],
+                    organizationId=org,
+                )
+                if outcome == "refused":
+                    dashboard.reply(HEALTH, REFUSED, status=403, networkId=network)
+
+        await collector.collect()
+
+        assert sorted(item.path["networkId"] for item in dashboard.sent(HEALTH)) == health_networks
+        groups = {item["name"]: item for item in scheduler.diagnostics()["groups"]}
+        assert groups["insight_applications"]["last_success_timestamp_seconds"] is not None
+        success = groups["insight_app_health"]["last_success_timestamp_seconds"]
+        assert (success is not None) is health_succeeded, (
+            "Insight health group success must describe the whole cycle"
+        )
+
+        before = time.monotonic
+        monkeypatch.setattr(time, "monotonic", lambda: before() + retry_seconds + 1)
+        await collector.collect()
+
+        assert len(dashboard.sent(APPLICATIONS)) == 2
+        assert len(dashboard.sent(HEALTH)) == len(health_networks) * (1 if health_succeeded else 2)
 
     async def test_a_failed_application_list_fails_the_run(
         self, collector, scheduler, dashboard, published
