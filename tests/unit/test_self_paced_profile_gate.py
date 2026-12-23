@@ -110,12 +110,14 @@ def _priority_4_device_throttles(
 def _priority_3_device_throttles(
     collector: DeviceCollector,
 ) -> dict[EndpointGroupName, Callable[[], bool]]:
-    """Per-key throttles for priority-3 DeviceCollector groups."""
+    """Per-key throttles for priority-3 DeviceCollector groups, and the port usage group gate."""
     mx = collector.mx_collector
     ms = collector.ms_collector
     return {
         EndpointGroupName.MX_PERFORMANCE: partial(mx._should_collect_performance, "Q_1"),
-        EndpointGroupName.MS_PORT_USAGE: partial(ms._should_collect_port_usage, "Q_3"),
+        EndpointGroupName.MS_PORT_USAGE: partial(
+            collector._should_run_group, EndpointGroupName.MS_PORT_USAGE
+        ),
         EndpointGroupName.MS_PACKET_STATS: partial(ms._should_collect_packet_stats, "Q_3"),
     }
 

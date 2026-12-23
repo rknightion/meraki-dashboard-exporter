@@ -94,7 +94,7 @@ class MXFirewallCollector(SubCollectorMixin):
     def _should_collect_firewall_rules(self, network_id: str) -> bool:
         """Return whether enough time has elapsed to (re)collect firewall rules.
 
-        Mirrors the ``_should_collect_port_usage``/``_mark_port_usage_collected``
+        Mirrors the ``_should_collect_packet_stats``/``_mark_packet_stats_collected``
         throttle pattern in ``ms.py``. The interval is read from the
         ``mx_firewall_config`` endpoint group's solved interval (#617, floor
         900s), so the adaptive scheduler can stretch it; this collector is

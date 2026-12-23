@@ -72,7 +72,6 @@ class MSCollector(BaseDeviceCollector):
 
         """
         super().__init__(parent)
-        self._last_port_usage: dict[str, float] = {}
         self._last_packet_stats: dict[str, float] = {}
         # Tracks which device serials were seen during the current collection cycle
         self._active_serials: set[str] = set()
@@ -543,37 +542,19 @@ class MSCollector(BaseDeviceCollector):
         ----------
         active_serials : set[str]
             Device serials that were processed during the current cycle.
-            Entries for serials absent from this set are evicted from both
-            ``_last_port_usage`` and ``_last_packet_stats``.
+            Entries for serials absent from this set are evicted from
+            ``_last_packet_stats``.
 
         """
-        stale = (set(self._last_port_usage) | set(self._last_packet_stats)) - active_serials
+        stale = set(self._last_packet_stats) - active_serials
         for serial in stale:
-            self._last_port_usage.pop(serial, None)
             self._last_packet_stats.pop(serial, None)
         if stale:
             logger.debug(
                 "Evicted stale MS collector serial cache entries",
                 evicted_count=len(stale),
-                remaining_port_usage=len(self._last_port_usage),
                 remaining_packet_stats=len(self._last_packet_stats),
             )
-
-    def _should_collect_port_usage(self, serial: str) -> bool:
-        if not self.settings.api.ms_port_metrics_enabled:
-            return False
-        if not self.parent._group_enabled(EndpointGroupName.MS_PORT_USAGE):
-            return False
-        # Interval sourced from the scheduler's solved MS_PORT_USAGE interval
-        # (#617): floor 600s, stretchable, pinnable via ms_port_usage_interval.
-        interval: float = self.parent._group_interval(EndpointGroupName.MS_PORT_USAGE)
-        if interval <= 0:
-            return True
-        last = self._last_port_usage.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_port_usage_collected(self, serial: str) -> None:
-        self._last_port_usage[serial] = time.time()
 
     def _should_collect_packet_stats(self, serial: str) -> bool:
         if not self.settings.api.ms_port_metrics_enabled:
@@ -1274,7 +1255,6 @@ class MSCollector(BaseDeviceCollector):
 
             # Collect packet statistics
             await self._collect_packet_statistics(device)
-            self._mark_port_usage_collected(device_labels["serial"])
             return True
 
         except Exception as exc:
@@ -1309,6 +1289,9 @@ class MSCollector(BaseDeviceCollector):
         ``meraki_ms_poe_port_energy_joules``,
         ``meraki_ms_poe_total_energy_joules`` and ``meraki_ms_power_usage_watts``.
 
+        The coordinator calls this only when MS_PORT_USAGE is due. The gate is not
+        repeated here, because each call counts as an API request.
+
         Parameters
         ----------
         org_id : str
@@ -1322,15 +1305,10 @@ class MSCollector(BaseDeviceCollector):
         Returns
         -------
         bool
-            ``True`` when the requests were answered or nothing was due. The error
-            decorator returns ``None`` after a failed request.
+            ``True`` when the requests were answered. The error decorator returns
+            ``None`` after a failed request.
 
         """
-        if not self.settings.api.ms_port_metrics_enabled:
-            return True
-        # #617 gate: skip when MS_PORT_USAGE is not due this cycle.
-        if not self.parent._should_run_group(EndpointGroupName.MS_PORT_USAGE):
-            return True
         usage_ttl = self.parent._group_ttl_seconds(EndpointGroupName.MS_PORT_USAGE)
 
         device_lookup = {device.get("serial"): device for device in devices}
@@ -1550,8 +1528,6 @@ class MSCollector(BaseDeviceCollector):
                 ttl_seconds=usage_ttl,
             )
 
-            self._mark_port_usage_collected(serial)
-
         self.parent._mark_group_ran(EndpointGroupName.MS_PORT_USAGE)
         return True
 
@@ -1561,7 +1537,7 @@ class MSCollector(BaseDeviceCollector):
         STP bridge priority is near-static configuration; this collector is
         invoked every MEDIUM-tier (300s) DeviceCollector cycle but is
         self-gated here to the SLOW cadence (see F-037), mirroring the
-        ``_should_collect_port_usage`` throttle pattern.
+        ``_should_collect_packet_stats`` throttle pattern.
 
         The interval is sourced from the scheduler's solved MS_STP interval
         (#617, floor 900s) rather than the raw SLOW setting, so solver

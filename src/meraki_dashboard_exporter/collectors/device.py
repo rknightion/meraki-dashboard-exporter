@@ -964,16 +964,13 @@ class DeviceCollector(MetricCollector):
                         ms_devices,
                     )
 
-                    usage_devices = [
-                        device
-                        for device in ms_devices
-                        if self.ms_collector._should_collect_port_usage(device.get("serial", ""))
-                    ]
-                    if usage_devices:
+                    if self.settings.api.ms_port_metrics_enabled and self._should_run_group(
+                        EndpointGroupName.MS_PORT_USAGE
+                    ):
                         await self.ms_collector.collect_port_usage_by_switch(
                             org_id,
                             org_name,
-                            usage_devices,
+                            ms_devices,
                         )
                 else:
                     # Per-switch collection is the only path here. Gate it on both
@@ -985,9 +982,9 @@ class DeviceCollector(MetricCollector):
                     #
                     # Register every switch whether or not the pass runs (same as
                     # collect_port_statuses_by_switch on the org path): the
-                    # end-of-cycle eviction drops the packet-stats and port-usage
-                    # throttle timestamps of any serial not registered, which would
-                    # make every switch due again on the next wake.
+                    # end-of-cycle eviction drops the packet-stats throttle
+                    # timestamp of any serial not registered, which would make
+                    # every switch due again on the next wake.
                     self.ms_collector._active_serials.update(
                         serial for device in ms_devices if (serial := device.get("serial"))
                     )
