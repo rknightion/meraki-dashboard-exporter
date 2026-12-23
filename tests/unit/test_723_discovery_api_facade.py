@@ -21,10 +21,13 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
 
 def _api_with_organizations(*organizations: dict[str, str]) -> MagicMock:
     api = MagicMock()
-    api.organizations.getOrganizations.return_value = list(organizations)
-    api.organizations.getOrganizationNetworks.return_value = [
-        NetworkFactory.create(network_id="N_unfiltered", name="excluded-network")
-    ]
+    api.organizations.getOrganizations = MagicMock(
+        __name__="getOrganizations", return_value=list(organizations)
+    )
+    api.organizations.getOrganizationNetworks = MagicMock(
+        __name__="getOrganizationNetworks",
+        return_value=[NetworkFactory.create(network_id="N_unfiltered", name="excluded-network")],
+    )
     return api
 
 
@@ -63,12 +66,16 @@ async def test_723_discovery_429_reaches_shared_limiter(
     settings.meraki.org_id = "123"
     settings.api.max_retries = 1
     api = MagicMock()
-    api.organizations.getOrganization.return_value = OrganizationFactory.create(org_id="123")
+    api.organizations.getOrganization = MagicMock(
+        __name__="getOrganization", return_value=OrganizationFactory.create(org_id="123")
+    )
 
     class RateLimitedError(Exception):
         status = 429
 
-    api.organizations.getOrganizationNetworks.side_effect = RateLimitedError()
+    api.organizations.getOrganizationNetworks = MagicMock(
+        __name__="getOrganizationNetworks", side_effect=RateLimitedError()
+    )
     limiter = SimpleNamespace(
         acquire=AsyncMock(return_value=0.0), record_throttle_event=MagicMock()
     )
