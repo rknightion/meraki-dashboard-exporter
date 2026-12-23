@@ -13,6 +13,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
+from meraki_dashboard_exporter.core.error_handling import ErrorCategory
 from meraki_dashboard_exporter.core.scheduler import EndpointScheduler
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
@@ -122,6 +123,47 @@ class TestOverview(OverviewBehaviour):
         await collector.collect()
 
         assert values(published) == before
+
+
+class TestAnswers(OverviewBehaviour):
+    """Partial answers and refusals."""
+
+    @pytest.mark.parametrize(
+        ("body", "expected"),
+        [
+            ({"counts": {"total": 5}}, [5, None, None, None]),
+            ({"counts": None, "usage": {"overall": None}}, [None, None, None, None]),
+            (
+                {"counts": {"total": None}, "usage": {"overall": {"total": 3, "upstream": None}}},
+                [None, 3 * MIB, None, None],
+            ),
+        ],
+    )
+    async def test_missing_fields(
+        self, collector, dashboard, published, body: dict[str, Any], expected: list[float | None]
+    ) -> None:
+        """No reading is not a zero."""
+        serve(dashboard, body)
+
+        await collector.collect()
+
+        assert values(published) == expected
+        assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize(
+        ("status", "text", "failed"),
+        [(402, "Payment", False), (404, "Not found", False), (500, "Request 404 failed", True)],
+    )
+    async def test_refused(
+        self, collector, dashboard, status: int, text: str, failed: bool
+    ) -> None:
+        """The HTTP status tells an endpoint that is not available from one that failed."""
+        serve(dashboard, overview())
+        dashboard.reply(OVERVIEW_OP, {"errors": [text]}, status=status)
+
+        result = await collector._collect_client_overview("1", "Org")
+
+        assert (result not in {True, ErrorCategory.API_NOT_AVAILABLE}) is failed
 
 
 class TestSchedule(OverviewBehaviour):

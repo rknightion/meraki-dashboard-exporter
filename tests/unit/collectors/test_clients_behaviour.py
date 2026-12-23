@@ -25,6 +25,7 @@ STATUS = "meraki_client_status"
 INFO = "meraki_client_info"
 SENT = "meraki_client_usage_sent_bytes"
 RECV = "meraki_client_usage_recv_bytes"
+TOTAL = "meraki_client_usage_total_bytes"
 PER_SSID = "meraki_clients_per_ssid_count"
 PER_VLAN = "meraki_clients_per_vlan_count"
 CAPABILITIES = "meraki_wireless_client_capabilities_count"
@@ -287,6 +288,41 @@ class TestClients(ClientsBehaviour):
         assert info(published)["ip"] == "192.0.2.2"
         assert info(published)["ssid"] == "Guest"
 
+    async def test_total_usage(self, collector, dashboard, published) -> None:
+        """The operation sends no total, so it is what was sent and received."""
+        serve(dashboard, client(usage={"sent": 1.5, "recv": 2}))
+
+        await collector.collect()
+
+        assert published.series(TOTAL) == {series(client_id="k1"): 3584}
+
+    async def test_emptied_group(self, collector, dashboard, published, inventory) -> None:
+        """The metrics page: these count the clients of the last hour, so no client, no count."""
+        serve(dashboard, client(), client("k2", ssid="Guest", vlan="20", wirelessCapabilities="n"))
+        await collector.collect()
+        dashboard.reply(CLIENTS_OP, [client()])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert published.series(PER_SSID) == {series(ssid="Staff"): 1}
+        assert published.series(PER_VLAN) == {series(vlan="10"): 1}
+        assert published.series(CAPABILITIES) == {series(type="802_11ac_2_4_and_5_ghz"): 1}
+
+    async def test_null_fields(self, collector, dashboard, published) -> None:
+        """A null field has no reading, and it does not cost the other clients of the network."""
+        empty = dict.fromkeys(("status", "smInstalled", "firstSeen", "lastSeen", "vlan"))
+        serve(dashboard, client("k0", usage={"sent": None, "recv": 1}, **empty), client())
+
+        await collector.collect()
+
+        assert published.series(STATUS) == {series(client_id="k1"): 1}
+        assert published.value(SENT, client_id="k0") is None
+        assert published.value(RECV, client_id="k0") == 1024
+        assert published.value(TOTAL, client_id="k0") is None
+        assert published.value(SENT, client_id="k1") == 1024
+        assert published.series(ERRORS) == {}
+
 
 class TestAddressLabels(ClientsBehaviour):
     """MERAKI_EXPORTER_CLIENTS__IP_LABEL_ENABLED and __IP6_LABEL_ENABLED, docs/config.md."""
@@ -530,6 +566,26 @@ class TestApplications(ClientsBehaviour):
         assert published.series(APP_TOTAL) == {}
         assert error_count(published) == 1
 
+    async def test_null_fields(self, collector, dashboard, published) -> None:
+        """A null volume adds nothing, and it does not cost the next client."""
+        serve(dashboard, client(), client("k2"), client("k3"))
+        dashboard.reply(
+            APPS_OP,
+            [
+                {**apps(), "applicationUsage": None},
+                apps({"application": "A", "received": None, "sent": 1}, client_id="k2"),
+                apps(app("A", 1, 1), client_id="k3"),
+            ],
+        )
+
+        await collector.collect()
+
+        assert published.series(APP_TOTAL) == {
+            series(client_id="k2", type="a"): 1024,
+            series(client_id="k3", type="a"): 2048,
+        }
+        assert published.series(ERRORS) == {}
+
 
 class TestSignalOff(ClientsBehaviour):
     """Signal quality costs a request for each client, so it is off by default."""
@@ -614,6 +670,41 @@ class TestSignal(SignalOn):
         assert published.series(RSSI) == {}
         assert published.value(STATUS, client_id="k1") == 1
         assert error_count(published) == 1
+
+
+class TestFailures(SignalOn):
+    """How a refused request is counted."""
+
+    @pytest.mark.parametrize("operation", [CLIENTS_OP, APPS_OP, SIGNAL_OP])
+    @pytest.mark.parametrize(
+        ("status", "kind"),
+        [(400, "api_client_error"), (403, "api_auth_error"), (500, "api_server_error")],
+    )
+    async def test_refused(
+        self, collector, dashboard, published, operation: str, status: int, kind: str
+    ) -> None:
+        """docs/deployment-operations.md names each kind of failure."""
+        serve(dashboard, client())
+        dashboard.reply(operation, {"errors": ["Boom"]}, status=status)
+
+        await collector.collect()
+
+        assert {dict(key)["error_type"]: n for key, n in published.series(ERRORS).items()} == {
+            kind: 1
+        }
+
+    @pytest.mark.parametrize("operation", [CLIENTS_OP, APPS_OP, SIGNAL_OP])
+    @pytest.mark.parametrize("status", [402, 404])
+    async def test_not_available(
+        self, collector, dashboard, published, operation: str, status: int
+    ) -> None:
+        """docs/upgrading.md: a 402 or 404 adds nothing to the counter."""
+        serve(dashboard, client())
+        dashboard.reply(operation, {"errors": ["Not found"]}, status=status)
+
+        await collector.collect()
+
+        assert published.series(ERRORS) == {}
 
 
 class TestScope(ClientsBehaviour):
@@ -747,6 +838,30 @@ class TestSchedule(SignalOn):
         assert len(dashboard.sent(CLIENTS_OP)) == 6
         assert len(dashboard.sent(APPS_OP)) == 2
         assert len(dashboard.sent(SIGNAL_OP)) == 2
+
+    @pytest.mark.parametrize(
+        ("operation", "group"),
+        [(APPS_OP, "clients_app_usage"), (SIGNAL_OP, "clients_signal_quality")],
+    )
+    async def test_a_failure_is_tried_again_sooner(
+        self,
+        collector,
+        dashboard,
+        inventory,
+        monkeypatch: pytest.MonkeyPatch,
+        operation: str,
+        group: str,
+    ) -> None:
+        """The failure spacing is at most 300 seconds, so the next list brings the next attempt."""
+        serve(dashboard, client())
+        dashboard.reply(operation, EXHAUSTED)
+        collector.scheduler.resolve(await inventory.get_org_shape("1"))
+
+        await self.run_at(collector, inventory, monkeypatch, 0, 410)
+
+        assert len(dashboard.sent(operation)) == 2
+        succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
+        assert PublishedMetrics(REGISTRY).value(succeeded, group=group) is None
 
     async def test_a_failed_list_is_counted(self, collector, dashboard) -> None:
         """meraki_exporter_scheduler_group_failures_total names the group."""
