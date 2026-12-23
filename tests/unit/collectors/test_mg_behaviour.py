@@ -764,6 +764,19 @@ class TestNetworkFilter(MGBehaviour):
             serials = {dict(key)["serial"] for key in published.series(metric)}
             assert serials == {GATEWAY}, metric
 
+    async def test_allowed_gateway_the_inventory_does_not_list_yet(
+        self, collector, dashboard, published
+    ) -> None:
+        """The row names its own network and model, and that network is allowed."""
+        serve(dashboard)
+        dashboard.reply(ESIMS_OP, items(esim(OTHER)))
+        dashboard.reply(HA_OP, [ha_row(OTHER)])
+
+        await collector.collect()
+
+        assert published.value(ESIM_ACTIVE, serial=OTHER) == 1
+        assert published.value(HA_ENABLED, serial=OTHER, network_id="N_1") == 1
+
 
 class TestFailures(MGBehaviour):
     """Each operation fails on its own."""
