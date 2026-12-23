@@ -109,26 +109,20 @@ class BluetoothCollector(BaseNetworkHealthCollector):
             # a real drop to zero. Skipping emission lets the series keep its prior
             # value and expire naturally, matching the other network-health
             # sub-collectors (see network_health_collectors/CLAUDE.md).
-            error_str = str(e)
-            if (
-                "400" in error_str
-                or "404" in error_str
-                or "Bad Request" in error_str
-                or "rate limit" in error_str.lower()
-            ):
+            # The HTTP status decides: str(APIError) carries the response body (#1282).
+            if getattr(e, "status", None) in {400, 404}:
                 logger.debug(
                     "Bluetooth clients API not available",
                     network_id=network_id,
                     network_name=network_name,
-                    error=error_str,
+                    error=str(e),
                 )
-                if not any(token in error_str for token in ("400", "404", "Bad Request")):
-                    raise
                 return
-            else:
+            # A rate limit is expected under load, so it gets no traceback.
+            if "rate limit" not in str(e).lower():
                 logger.exception(
                     "Failed to collect Bluetooth clients",
                     network_id=network_id,
                     network_name=network_name,
                 )
-                raise
+            raise
