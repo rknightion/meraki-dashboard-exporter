@@ -60,14 +60,7 @@ FAMILIES: dict[str, Family] = {
     ),
     "network-health": Family(
         ("network_health.py", "network_health_collectors/*.py"),
-        (
-            "test_network_health_*.py",
-            "test_nh_*.py",
-            "test_air_marshal_*.py",
-            "test_latency_stats_*.py",
-            "test_mesh_*.py",
-            "test_ssid_performance_*.py",
-        ),
+        ("test_network_health_*.py",),
     ),
     "organization": Family(
         ("organization.py", "organization_collectors/*.py"),
