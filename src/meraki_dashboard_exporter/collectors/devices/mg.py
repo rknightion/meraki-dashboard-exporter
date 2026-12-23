@@ -703,14 +703,11 @@ class MGCollector(BaseDeviceCollector):
                         ttl_seconds=ttl_seconds,
                     )
 
-                if "roaming" in uplink.model_fields_set:
-                    roaming_value = (
-                        1.0 if (roaming is not None and roaming.status == "roaming") else 0.0
-                    )
+                if roaming is not None and roaming.status in {"home", "roaming"}:
                     self.parent._set_metric(
                         self._mg_uplink_roaming,
                         signal_labels,
-                        roaming_value,
+                        1.0 if roaming.status == "roaming" else 0.0,
                         MGMetricName.MG_UPLINK_ROAMING.value,
                         ttl_seconds=ttl_seconds,
                     )
