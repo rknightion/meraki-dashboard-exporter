@@ -1666,7 +1666,7 @@ class TestSchedule(MXBehaviour):
 
         assert len(dashboard.sent(operation)) == 1 + again
 
-    @pytest.mark.parametrize("group", [g for g in GROUPS if g != "mx_vpn_config"])
+    @pytest.mark.parametrize("group", GROUPS)
     async def test_failed_group_is_counted(self, collector, dashboard, group: str) -> None:
         """meraki_exporter_scheduler_group_failures_total names the group that failed."""
         serve(dashboard)
@@ -1679,6 +1679,24 @@ class TestSchedule(MXBehaviour):
         failures = exporter.series("meraki_exporter_scheduler_group_failures_total")
         assert {dict(key)["group"] for key in failures} == {group}
         assert exporter.value(self.SUCCEEDED, group=group) is None
+
+    async def test_one_network_is_enough_for_a_success(self, collector, dashboard) -> None:
+        """docs/observability/scheduler.md: at least one fetch succeeded."""
+        serve(dashboard, [device(), device(OTHER, network="N_2")], networks=("N_1", "N_2"))
+        dashboard.reply(VPN_CONFIG_OP, EXHAUSTED, networkId="N_1")
+
+        await collector.collect()
+
+        assert PublishedMetrics(REGISTRY).value(self.SUCCEEDED, group="mx_vpn_config")
+
+    async def test_no_vpn_settings_is_an_answer(self, collector, dashboard) -> None:
+        """A 404 from every network leaves nothing to ask for, which is not a failed group."""
+        serve(dashboard)
+        dashboard.reply(VPN_CONFIG_OP, {"errors": ["Not found"]}, status=404)
+
+        await collector.collect()
+
+        assert PublishedMetrics(REGISTRY).value(self.SUCCEEDED, group="mx_vpn_config")
 
     async def test_empty_answers_are_a_success(self, collector, dashboard, published) -> None:
         """An organisation-wide answer without rows is not a failed group."""
