@@ -138,12 +138,7 @@ class MRRfProfilesCollector(MRSubCollector):
                 LabelName.IS_DEFAULT.value: "true" if is_default else "false",
             }
 
-            self.parent._set_metric(
-                self._rf_profile_info,
-                labels,
-                1.0,
-                ttl_seconds=ttl,
-            )
+            self._set_state(self._rf_profile_info, (serial,), labels, ttl)
 
         if skipped:
             logger.debug(

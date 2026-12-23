@@ -208,12 +208,7 @@ class MRCatalystCollector(MRSubCollector):
                 LabelName.MODE.value: row.mode or "",
                 LabelName.COUNTRY_CODE.value: row.countryCode or "",
             }
-            self.parent._set_metric(
-                self._mr_wireless_controller_info,
-                info_labels,
-                1.0,
-                ttl_seconds=ttl,
-            )
+            self._set_state(self._mr_wireless_controller_info, (serial,), info_labels, ttl)
 
             joined_ts = self._parse_joined_at(row.joinedAt)
             if joined_ts is not None:

@@ -19,6 +19,9 @@ Only `MRCollector` extends `BaseDeviceCollector`. Every submodule extends `MRSub
 hand-rolled `_initialize_metrics()`. `with_error_handling` counts a failure only on a class with
 `_track_error`, so a submodule that is a plain class hides its failures. A 402 or 404 is not counted.
 
+Write a gauge whose labels carry a state (an `*_info` gauge or `meraki_mr_power_mode`) with
+`MRSubCollector._set_state`, which removes the series of the state it replaces.
+
 ## Gauges live on the submodules
 
 `MRCollector` holds no copies of its submodules' gauges. Reach one through its owner, for example

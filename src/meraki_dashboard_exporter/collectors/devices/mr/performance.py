@@ -495,12 +495,7 @@ class MRPerformanceCollector(MRSubCollector):
                     power_labels = create_device_labels(
                         device_info, org_id=org_id, org_name=org_name, mode=power_mode
                     )
-                    self.parent._set_metric(
-                        self._mr_power_info,
-                        power_labels,
-                        1,
-                        ttl_seconds=ttl,
-                    )
+                    self._set_state(self._mr_power_info, (serial,), power_labels, ttl)
 
                 # AC power status - using P3.2 pattern
                 ac_connected = (power.get("ac") or {}).get("isConnected")
@@ -538,11 +533,8 @@ class MRPerformanceCollector(MRSubCollector):
                             port_name=port_name,
                             standard=poe_standard,
                         )
-                        self.parent._set_metric(
-                            self._mr_port_poe_info,
-                            poe_labels,
-                            1,
-                            ttl_seconds=ttl,
+                        self._set_state(
+                            self._mr_port_poe_info, (serial, port_name), poe_labels, ttl
                         )
 
                     # Link negotiation information
@@ -556,11 +548,11 @@ class MRPerformanceCollector(MRSubCollector):
                             port_name=port_name,
                             duplex=duplex,
                         )
-                        self.parent._set_metric(
+                        self._set_state(
                             self._mr_port_link_negotiation_info,
+                            (serial, port_name),
                             link_labels,
-                            1,
-                            ttl_seconds=ttl,
+                            ttl,
                         )
 
                     speed = link_negotiation.get("speed")
@@ -624,7 +616,7 @@ class MRPerformanceCollector(MRSubCollector):
 
         Emits a one-hot gauge (``meraki_mr_power_mode`` = 1) for each AP's most
         recent power mode within the trailing 1-day window. No history series is
-        produced; stale mode series expire via the per-series TTL.
+        produced; a new mode replaces the series of the old one in the same pass.
 
         Parameters
         ----------
@@ -697,12 +689,7 @@ class MRPerformanceCollector(MRSubCollector):
             mode_labels = create_device_labels(
                 device_info, org_id=org_id, org_name=org_name, mode=power_mode
             )
-            self.parent._set_metric(
-                self._mr_power_mode,
-                mode_labels,
-                1.0,
-                ttl_seconds=ttl,
-            )
+            self._set_state(self._mr_power_mode, (serial,), mode_labels, ttl)
 
         if skipped:
             logger.debug(
