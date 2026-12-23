@@ -24,7 +24,6 @@ import pytest
 KNOWN_EXCEPTION_FILES = [
     "src/meraki_dashboard_exporter/core/error_handling.py",
     "src/meraki_dashboard_exporter/api/client.py",
-    "src/meraki_dashboard_exporter/core/api_helpers.py",
     "src/meraki_dashboard_exporter/core/collector.py",
 ]
 

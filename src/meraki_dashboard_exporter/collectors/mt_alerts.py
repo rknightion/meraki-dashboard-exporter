@@ -3,9 +3,8 @@
 This collector reports the count of currently-alerting MT sensors per
 network per metric (e.g. temperature, humidity, door, water, co2, noise),
 via the per-network `getNetworkSensorAlertsCurrentOverviewByMetric` endpoint.
-Because this endpoint is per-network it is a dedicated, inventory-backed
-collector (unlike the org-wide, inventory-free `MTSensorCollector`) so that
-the configured `NetworkFilter` is enforced.
+Because this endpoint is per-network it is a dedicated collector, apart from
+the org-wide `MTSensorCollector`.
 """
 
 from __future__ import annotations
@@ -145,8 +144,8 @@ class MTSensorAlertsCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -157,8 +156,8 @@ class MTSensorAlertsCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
@@ -212,13 +211,6 @@ class MTSensorAlertsCollector(MetricCollector):
         """Collect network-wide sensor alerting counts across all organizations."""
         start_time = asyncio.get_event_loop().time()
         organizations_processed = 0
-
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for MTSensorAlertsCollector. "
-                "This is a programming error - collectors must be initialized with "
-                "inventory service."
-            )
 
         # #617 gate: skip the whole per-network fan-out only when NONE of this
         # collector's three groups (alerting counts, alert profiles, #308
@@ -339,9 +331,6 @@ class MTSensorAlertsCollector(MetricCollector):
             heartbeat.
 
         """
-        if self.inventory is None:
-            return
-
         with LogContext(org_id=org_id):
             networks = await self.inventory.get_networks(org_id)
 

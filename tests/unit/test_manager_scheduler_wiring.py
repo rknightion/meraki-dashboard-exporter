@@ -32,6 +32,7 @@ from meraki_dashboard_exporter.core.scheduler import (
     EndpointScheduler,
     OrgShape,
 )
+from tests.helpers.inventory import empty_inventory
 
 
 def _settings(**overrides: object) -> Settings:
@@ -140,7 +141,9 @@ def test_max_consecutive_failures_fallback() -> None:
 
     settings = _settings()
     settings.monitoring.max_consecutive_failures = 3
-    collector = OrganizationCollector(api=MagicMock(), settings=settings)
+    collector = OrganizationCollector(
+        api=MagicMock(), settings=settings, inventory=empty_inventory()
+    )
     assert collector.org_health_tracker.max_consecutive_failures == 3
 
 

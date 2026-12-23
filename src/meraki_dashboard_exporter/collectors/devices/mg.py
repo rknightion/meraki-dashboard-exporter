@@ -711,11 +711,7 @@ class MGCollector(BaseDeviceCollector):
         # expiration manager via parent._set_metric tracking instead.
 
         # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
         uplink_count = 0
 
@@ -901,11 +897,7 @@ class MGCollector(BaseDeviceCollector):
             return
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
         skipped = 0
         emitted = 0
@@ -989,11 +981,7 @@ class MGCollector(BaseDeviceCollector):
             return
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
         skipped = 0
         emitted = 0
@@ -1101,11 +1089,7 @@ class MGCollector(BaseDeviceCollector):
         if not rows:
             return
 
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
         skipped = 0
         emitted = 0
@@ -1214,11 +1198,7 @@ class MGCollector(BaseDeviceCollector):
             return
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_HA)
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
         skipped = 0
         emitted = 0

@@ -12,6 +12,7 @@ from meraki_dashboard_exporter.collectors.network_health_collectors.air_marshal 
     AirMarshalCollector,
 )
 from meraki_dashboard_exporter.core.error_handling import CollectorError
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -34,7 +35,7 @@ class TestAirMarshalCollector:
         parent.api = mock_api
         parent.settings = MagicMock()
         parent.rate_limiter = None
-        parent.inventory = None
+        parent.inventory = empty_inventory()
 
         def create_gauge(name, description, labelnames):
             return Gauge(name.value, description, labelnames)

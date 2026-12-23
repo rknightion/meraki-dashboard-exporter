@@ -65,8 +65,7 @@ class RFHealthCollector(BaseNetworkHealthCollector):
         The org-wide byDevice response carries ``serial``/``mac``/``network.id``
         but no ``model``; the per-AP metric still labels by ``model``/
         ``device_type`` (#534-retained), so resolve those from inventory. Served
-        from cache — not counted as an API call. Returns an empty map when
-        inventory is unavailable (the per-AP labels then degrade to empty model).
+        from cache, so it is not counted as an API call.
 
         Parameters
         ----------
@@ -79,10 +78,7 @@ class RFHealthCollector(BaseNetworkHealthCollector):
             Mapping of device serial to model.
 
         """
-        inventory = self.parent.inventory
-        if inventory is None:
-            return {}
-        devices = await inventory.get_devices(org_id)
+        devices = await self.parent.inventory.get_devices(org_id)
         return {d["serial"]: d.get("model", "") for d in devices if d.get("serial")}
 
     @log_api_call("getOrganizationWirelessDevicesChannelUtilizationByDevice")

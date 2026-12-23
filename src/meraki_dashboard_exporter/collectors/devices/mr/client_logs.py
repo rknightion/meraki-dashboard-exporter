@@ -227,11 +227,7 @@ class MRClientLogsCollector:
             return
 
         # Enforce NetworkFilter on the org-wide response (rows carry network.id).
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
         parsed: list[_PacketLossByClientRow] = []
         skipped = 0
@@ -421,9 +417,6 @@ class MRClientLogsCollector:
             ``(network_id, client_id, client_mac)`` per active wireless client.
 
         """
-        if self.parent.inventory is None:
-            return []
-
         networks = await self.parent.inventory.get_networks(org_id)
         interval = self.settings.api.client_signal_quality_interval
         max_clients = self.settings.api.client_signal_quality_max_clients

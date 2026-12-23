@@ -549,40 +549,16 @@ class TestConfiguredOrganisation(ConfigBehaviourTest):
         for metric in FAMILIES.values():
             assert {dict(key)["org_id"] for key in published.series(metric)} == {"7"}
 
-
-class TestWithoutInventory(ConfigBehaviourTest):
-    """The collector asks for the organisations itself when it has no inventory."""
-
-    @pytest.fixture
-    def inventory(self) -> None:
-        """Leave the inventory out."""
-
-    async def test_every_visible_organisation_is_collected(
+    async def test_an_error_body_is_not_an_organisation(
         self, collector, dashboard, published
     ) -> None:
-        """No organisation is configured."""
-        dashboard.reply("getOrganizations", [{"id": "1", "name": "A"}, {"id": "2", "name": "B"}])
+        """The exhausted-retry shape is not an answer, so the configured id is used (#519)."""
+        dashboard.reply("getOrganization", {"errors": ["retries exhausted"]}, organizationId="7")
 
         await collector.collect()
 
         for metric in FAMILIES.values():
-            assert {dict(key)["org_id"] for key in published.series(metric)} == {"1", "2"}
-
-    @pytest.mark.parametrize(
-        ("body", "expected"),
-        [({"id": "7", "name": "Seven"}, {"7"}), ({"errors": ["retries exhausted"]}, set())],
-    )
-    async def test_the_configured_organisation_is_checked(
-        self, body, expected, collector, dashboard, published
-    ) -> None:
-        """An error body must not be taken for an organisation (#519)."""
-        collector.settings.meraki.org_id = "7"
-        dashboard.reply("getOrganization", body, organizationId="7")
-
-        await collector.collect()
-
-        for metric in FAMILIES.values():
-            assert {dict(key)["org_id"] for key in published.series(metric)} == expected
+            assert {dict(key)["org_id"] for key in published.series(metric)} == {"7"}
 
 
 class ScheduledConfigTest(ConfigBehaviourTest):

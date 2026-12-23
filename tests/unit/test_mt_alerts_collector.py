@@ -260,21 +260,6 @@ class TestMTSensorAlertsCollector(BaseCollectorTest):
             metric="temperature",
         )
 
-    async def test_collect_impl_requires_inventory(self, settings, isolated_registry, mock_api):
-        """Without inventory configured, _collect_impl raises (#509: no swallow)."""
-        collector = MTSensorAlertsCollector(
-            api=mock_api,
-            settings=settings,
-            registry=isolated_registry,
-            inventory=None,
-        )
-
-        # The @with_error_handling(continue_on_error=True) decorator was removed
-        # from _collect_impl (#509), so this programming-error RuntimeError now
-        # propagates instead of being swallowed.
-        with pytest.raises(RuntimeError):
-            await collector._collect_impl()
-
     async def test_collect_impl_no_organizations(self, collector) -> None:
         """No organizations -> returns cleanly without error."""
         collector.inventory.get_organizations = AsyncMock(return_value=[])

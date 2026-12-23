@@ -17,6 +17,7 @@ from meraki_dashboard_exporter.collectors.devices.mg import (
 )
 from meraki_dashboard_exporter.core.domain_models import CellularGatewayUplinkStatus
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -41,7 +42,7 @@ class TestMGCollector:
         parent.settings = MagicMock()
         parent.rate_limiter = None
         # No inventory means no NetworkFilter — collectors emit all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         parent._should_run_group = MagicMock(return_value=True)
         parent._mark_group_ran = MagicMock()
         parent._group_ttl_seconds = MagicMock(return_value=None)

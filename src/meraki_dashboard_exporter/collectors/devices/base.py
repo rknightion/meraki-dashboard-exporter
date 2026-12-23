@@ -22,8 +22,8 @@ from ..subcollector_mixin import SubCollectorMixin
 if TYPE_CHECKING:
     from meraki import DashboardAPI
 
+    from ...core.collector import MetricCollector
     from ...core.config import Settings
-    from ..device import DeviceCollector
 
 logger = get_logger(__name__)
 
@@ -31,13 +31,13 @@ logger = get_logger(__name__)
 class BaseDeviceCollector(SubCollectorMixin, ABC):
     """Base class for device-specific collectors."""
 
-    def __init__(self, parent: DeviceCollector) -> None:
+    def __init__(self, parent: MetricCollector) -> None:
         """Initialize base device collector.
 
         Parameters
         ----------
-        parent : DeviceCollector
-            Parent DeviceCollector instance that has metrics defined.
+        parent : MetricCollector
+            The collector whose gauges, schedule and inventory this one uses.
 
         """
         self.parent = parent
@@ -145,11 +145,7 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                 )
 
             # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = (
-                await self.parent.inventory.get_allowed_network_ids(org_id)
-                if self.parent.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
             skipped = 0
 
             # Process each device's memory data

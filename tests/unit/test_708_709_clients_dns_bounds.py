@@ -14,6 +14,7 @@ from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.constants.metrics_constants import CollectorMetricName
 from meraki_dashboard_exporter.services.dns_resolver import DNSResolver
 from tests.fixtures.fleet import FleetPreset, build_fleet
+from tests.helpers.inventory import empty_inventory
 
 
 @pytest.fixture
@@ -143,7 +144,9 @@ async def test_709_dns_work_is_bounded_by_configured_peak_in_flight(
 def test_709_collector_exports_dns_queue_and_timeout_metrics(settings: Settings) -> None:
     """The resolver's bounded-work telemetry is exported on the Prometheus surface."""
     registry = CollectorRegistry()
-    collector = ClientsCollector(api=MagicMock(), settings=settings, registry=registry)
+    collector = ClientsCollector(
+        api=MagicMock(), settings=settings, inventory=empty_inventory(), registry=registry
+    )
 
     collector._update_cache_metrics()
 

@@ -25,6 +25,7 @@ from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.constants.metrics_constants import CollectorMetricName
 from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
+from tests.helpers.inventory import empty_inventory
 
 
 def _settings() -> Settings:
@@ -118,7 +119,12 @@ class TestManagerFailureAccounting:
         settings = _settings()
         manager = _bare_manager(settings)
 
-        collector = _StubCollector(api=MagicMock(), settings=settings, registry=isolated_registry)
+        collector = _StubCollector(
+            api=MagicMock(),
+            settings=settings,
+            inventory=empty_inventory(),
+            registry=isolated_registry,
+        )
         name = collector.__class__.__name__
         _register_stub(manager, collector, name)
 
@@ -169,7 +175,12 @@ class TestManagerFailureAccounting:
         """Every run has a duration, and only a failed one carries its error type."""
         settings = _settings()
         manager = _bare_manager(settings)
-        collector = _StubCollector(api=MagicMock(), settings=settings, registry=isolated_registry)
+        collector = _StubCollector(
+            api=MagicMock(),
+            settings=settings,
+            inventory=empty_inventory(),
+            registry=isolated_registry,
+        )
         name = collector.__class__.__name__
         _register_stub(manager, collector, name)
 

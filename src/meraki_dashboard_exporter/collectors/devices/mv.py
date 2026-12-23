@@ -766,11 +766,7 @@ class MVCollector(BaseDeviceCollector):
             self.parent._mark_group_ran(EndpointGroupName.MV_ONBOARDING)
             return
 
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MV_ONBOARDING)
 

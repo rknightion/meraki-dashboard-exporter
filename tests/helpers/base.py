@@ -232,10 +232,7 @@ class BaseCollectorTest:
 
         """
         # Ensure helper services use the latest API instance (tests often swap mock APIs)
-        if hasattr(collector, "inventory") and collector.inventory is not None:
-            collector.inventory.api = collector.api
-        if hasattr(collector, "api_helper") and hasattr(collector.api_helper, "api"):
-            collector.api_helper.api = collector.api
+        collector.inventory.api = collector.api
         if hasattr(collector, "_sync_subcollector_api"):
             collector._sync_subcollector_api()
 

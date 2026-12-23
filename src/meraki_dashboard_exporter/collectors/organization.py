@@ -8,7 +8,6 @@ from collections.abc import Coroutine
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from ..core.api_facade import facade_for
-from ..core.api_helpers import create_api_helper
 from ..core.async_utils import ManagedTaskGroup
 from ..core.collector import MetricCollector
 from ..core.constants import DeviceMetricName, NetworkMetricName, OrgMetricName
@@ -165,8 +164,8 @@ class OrganizationCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -177,8 +176,8 @@ class OrganizationCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
@@ -190,8 +189,6 @@ class OrganizationCollector(MetricCollector):
             max_consecutive_failures=settings.monitoring.max_consecutive_failures
         )
 
-        # Create API helper
-        self.api_helper = create_api_helper(self)
         self._last_network_tags: dict[str, set[tuple[str, str]]] = {}
         # Last meraki_org_info label set per org, so a changed org_name removes the
         # superseded series instead of leaving two that break `group_left` joins.
@@ -605,18 +602,7 @@ class OrganizationCollector(MetricCollector):
         list[dict[str, Any]] | None
             List of organizations or None on error.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for OrganizationCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         return await self.inventory.get_organizations()
 
     @trace_method("process.organization")
@@ -935,16 +921,7 @@ class OrganizationCollector(MetricCollector):
             Organization name.
 
         """
-        if self.inventory is None:
-            # The direct fallback returns None on failure and [] on an empty
-            # success. Keep those distinct so the last network's tags can be
-            # retired without treating an API failure as an empty inventory.
-            networks = await self.api_helper._fetch_networks_direct(org_id)
-            if networks is None:
-                logger.warning("Error fetching networks", org_id=org_id)
-                return
-        else:
-            networks = await self.api_helper.get_organization_networks(org_id)
+        networks = await self.inventory.get_networks(org_id)
 
         # Count total networks
         total_networks = len(networks)
@@ -1041,11 +1018,7 @@ class OrganizationCollector(MetricCollector):
             Organization name.
 
         """
-        devices = await self.api_helper.get_organization_devices(org_id)
-        # With an inventory an empty list is a real answer. Without one, the direct
-        # fetch turns a failure into [], so skip rather than zero everything.
-        if not devices and self.inventory is None:
-            return
+        devices = await self.inventory.get_devices(org_id)
 
         # Validate response format (handles API error responses like rate limits)
         devices = validate_response_format(
@@ -1119,10 +1092,9 @@ class OrganizationCollector(MetricCollector):
             return
 
         network_ids: list[str] | None = None
-        if self.inventory:
-            allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
-            if allowed_network_ids is not None:
-                network_ids = sorted(allowed_network_ids)
+        allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
+        if allowed_network_ids is not None:
+            network_ids = sorted(allowed_network_ids)
 
         with LogContext(org_id=org_id, org_name=org_name):
             kwargs: dict[str, Any] = {}
@@ -1212,8 +1184,6 @@ class OrganizationCollector(MetricCollector):
     async def _collect_device_availability_metrics(self, org_id: str, org_name: str) -> None:
         """Collect device availability metrics.
 
-        Uses inventory cache if available (1-min TTL), otherwise falls back to direct API call.
-
         Parameters
         ----------
         org_id : str
@@ -1226,28 +1196,7 @@ class OrganizationCollector(MetricCollector):
             return
 
         with LogContext(org_id=org_id, org_name=org_name):
-            # Use inventory cache if available
-            if self.inventory:
-                logger.debug("Using inventory cache for device availabilities", org_id=org_id)
-                availabilities = await self.inventory.get_device_availabilities(org_id)
-            else:
-                logger.debug(
-                    "Inventory not available, fetching availabilities directly", org_id=org_id
-                )
-                availabilities_response = await facade_for(self).call(
-                    "getOrganizationDevicesAvailabilities",
-                    self.api.organizations.getOrganizationDevicesAvailabilities,
-                    org_id,
-                    total_pages="all",
-                )
-                availabilities = cast(
-                    list[dict[str, Any]],
-                    validate_response_format(
-                        availabilities_response,
-                        expected_type=list,
-                        operation="getOrganizationDevicesAvailabilities",
-                    ),
-                )
+            availabilities = await self.inventory.get_device_availabilities(org_id)
 
         # Fetch succeeded — record the group ran so gating stretches from here.
         self._mark_group_ran(EndpointGroupName.ORG_AVAILABILITIES)
@@ -1344,10 +1293,9 @@ class OrganizationCollector(MetricCollector):
             return
 
         network_ids: list[str] | None = None
-        if self.inventory:
-            allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
-            if allowed_network_ids is not None:
-                network_ids = sorted(allowed_network_ids)
+        allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
+        if allowed_network_ids is not None:
+            network_ids = sorted(allowed_network_ids)
 
         with LogContext(org_id=org_id, org_name=org_name):
             # Use perPage=3 to minimize data transfer while still getting the meta counts.
@@ -1618,7 +1566,7 @@ class OrganizationCollector(MetricCollector):
             templates = await self._fetch_config_templates(org_id)
             # Zero extra API call: derive the bound-network count from the
             # already-cached, NetworkFilter-applied inventory networks.
-            networks = await self.inventory.get_networks(org_id) if self.inventory else []
+            networks = await self.inventory.get_networks(org_id)
 
         self._mark_group_ran(EndpointGroupName.ORG_CONFIG_TEMPLATES)
         ttl = self._group_ttl_seconds(EndpointGroupName.ORG_CONFIG_TEMPLATES)

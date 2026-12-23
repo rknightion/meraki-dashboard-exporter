@@ -21,6 +21,7 @@ from meraki_dashboard_exporter.core.api_facade import MerakiApiFacade
 from meraki_dashboard_exporter.core.fanout_cursor import FanoutCursor
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
 from tests.helpers.base import BaseCollectorTest
+from tests.helpers.inventory import empty_inventory
 from tests.helpers.mock_api import HTTPError
 
 if TYPE_CHECKING:
@@ -600,7 +601,7 @@ class TestMRFirewallCollector:
         parent.rate_limiter = None
         parent.ssid_firewall_cutoff = None
         # No inventory means no NetworkFilter — collector emits all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         parent._create_gauge = MagicMock(side_effect=_make_gauge)
         parent._should_run_group = MagicMock(return_value=True)
         parent._group_ttl_seconds = MagicMock(return_value=None)

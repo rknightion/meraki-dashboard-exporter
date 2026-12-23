@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..core.api_facade import facade_for
 from ..core.batch_processing import process_in_batches_with_errors
@@ -61,8 +61,8 @@ class AlertsCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -73,8 +73,8 @@ class AlertsCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
@@ -149,43 +149,6 @@ class AlertsCollector(MetricCollector):
             ],
         )
 
-    async def _get_organizations(self) -> list[dict[str, Any]]:
-        """Get organizations from inventory cache or direct API.
-
-        Uses inventory cache if available, otherwise falls back to direct API call.
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            List of organization data.
-
-        """
-        if not self.inventory:
-            logger.debug("Inventory not available, fetching organizations directly")
-            return await self._fetch_organizations_direct() or []
-        return await self.inventory.get_organizations()
-
-    async def _get_networks(self, org_id: str) -> list[dict[str, Any]]:
-        """Get networks for an organization from inventory cache or direct API.
-
-        Uses inventory cache if available, otherwise falls back to direct API call.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            List of network data.
-
-        """
-        if not self.inventory:
-            logger.debug("Inventory not available, fetching networks directly", org_id=org_id)
-            return await self._fetch_networks_direct(org_id) or []
-        return await self.inventory.get_networks(org_id)
-
     def _org_in_backoff(self, org_id: str) -> bool:
         """Return True if the org is currently backed off and should be skipped.
 
@@ -213,14 +176,10 @@ class AlertsCollector(MetricCollector):
         metrics_collected = 0
         api_calls_made = 0
 
-        # Get organizations from cache or API
-        orgs_data = await self._get_organizations()
+        orgs_data = await self.inventory.get_organizations()
         if not orgs_data:
             logger.warning("No organizations found for alerts collection")
             return
-        # Only count as API call if we didn't use cache
-        if not self.inventory:
-            api_calls_made += 1
 
         # Build org mapping
         if self.settings.meraki.org_id:
@@ -295,16 +254,10 @@ class AlertsCollector(MetricCollector):
                 # Skip sensor-alert fan-out for orgs in backoff too (F-169).
                 if self._org_in_backoff(org_id):
                     continue
-                if self.inventory:
-                    # Use filtered network list (only networks with sensors)
-                    org_sensor_networks = await self.inventory.get_networks_with_device_types(
-                        org_id, ["sensor"]
-                    )
-                else:
-                    # Fallback: get all networks (can't filter without inventory)
-                    org_sensor_networks = await self._get_networks(org_id) or []
-                    if org_sensor_networks:
-                        api_calls_made += 1
+                # Use filtered network list (only networks with sensors)
+                org_sensor_networks = await self.inventory.get_networks_with_device_types(
+                    org_id, ["sensor"]
+                )
 
                 # Add org info to networks
                 for network in org_sensor_networks:
@@ -355,36 +308,6 @@ class AlertsCollector(MetricCollector):
             api_calls_made=api_calls_made,
         )
 
-    @log_api_call("getOrganization")
-    @with_error_handling(
-        operation="Fetch organizations",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_organizations_direct(self) -> list[dict[str, Any]] | None:
-        """Fetch organizations directly from API (fallback when inventory unavailable).
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of organizations or None on error.
-
-        """
-        if self.settings.meraki.org_id:
-            org = await facade_for(self).call(
-                "getOrganization",
-                self.api.organizations.getOrganization,
-                self.settings.meraki.org_id,
-            )
-            org = validate_response_format(org, expected_type=dict, operation="getOrganization")
-            return [cast(dict[str, Any], org)]
-        else:
-            orgs = await facade_for(self).call(
-                "getOrganizations", self.api.organizations.getOrganizations
-            )
-            orgs = validate_response_format(orgs, expected_type=list, operation="getOrganizations")
-            return cast(list[dict[str, Any]], orgs)
-
     @log_api_call("getOrganizationAssuranceAlerts")
     @with_error_handling(
         operation="Collect organization alerts",
@@ -429,11 +352,7 @@ class AlertsCollector(MetricCollector):
             # written once as 0 in _process_alerts (#992); a failed fetch raised above
             # and never reaches that step, so it writes nothing (F-015).
 
-            allowed_network_ids = (
-                await self.inventory.get_allowed_network_ids(org_id)
-                if self.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
 
             if not alerts:
                 # A successful empty response is a real zero: fall through so the
@@ -674,48 +593,6 @@ class AlertsCollector(MetricCollector):
             affected_networks=len(network_counts),
             health_alert_categories=len(health_alert_counts),
         )
-
-    @log_api_call("getOrganizationNetworks")
-    @with_error_handling(
-        operation="Fetch networks",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_networks_direct(self, org_id: str) -> list[dict[str, Any]] | None:
-        """Fetch networks directly from API (fallback when inventory unavailable).
-
-        Even on this fallback path the configured NetworkFilter is applied
-        so excluded networks do not leak into alert collection when the
-        inventory service is missing.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of networks (filtered) or None on error.
-
-        """
-        networks = await facade_for(self).call(
-            "getOrganizationNetworks",
-            self.api.organizations.getOrganizationNetworks,
-            org_id,
-            total_pages="all",
-        )
-        networks = validate_response_format(
-            networks, expected_type=list, operation="getOrganizationNetworks"
-        )
-        networks_list = cast(list[dict[str, Any]], networks)
-
-        nf_settings = self.settings.network_filter
-        if nf_settings.is_active:
-            from ..core.network_filter import NetworkFilter
-
-            networks_list = NetworkFilter(nf_settings).apply(networks_list)
-        return networks_list
 
     @log_api_call("getNetworkSensorAlertsOverviewByMetric")
     @with_error_handling(
