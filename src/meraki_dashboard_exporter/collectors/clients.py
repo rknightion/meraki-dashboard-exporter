@@ -1025,8 +1025,8 @@ class ClientsCollector(MetricCollector):
         totals: dict[str, tuple[float, float]] = {}
         for row in application_usage:
             application = self._sanitize_application_name(row.get("application"))
-            received = float(row.get("received", 0))
-            sent = float(row.get("sent", 0))
+            received = float(row.get("received") or 0)
+            sent = float(row.get("sent") or 0)
             previous_received, previous_sent = totals.get(application, (0.0, 0.0))
             totals[application] = (previous_received + received, previous_sent + sent)
 
@@ -1190,44 +1190,30 @@ class ClientsCollector(MetricCollector):
             )
 
             # Set client status
-            status_value = 1 if client.status == "Online" else 0
-            self._set_metric(
-                self.client_status,
-                labels,
-                status_value,
-                ClientMetricName.CLIENT_STATUS.value,
-                ttl_seconds=ttl,
-            )
+            if client.status is not None:
+                self._set_metric(
+                    self.client_status,
+                    labels,
+                    1 if client.status == "Online" else 0,
+                    ClientMetricName.CLIENT_STATUS.value,
+                    ttl_seconds=ttl,
+                )
 
-            # Set usage metrics (as gauges - these are point-in-time measurements)
-            if client.usage:
-                sent_kb = client.usage.get("sent", 0)
-                recv_kb = client.usage.get("recv", 0)
-                # The operation sends no total.
-                total_kb = sent_kb + recv_kb
-
-                # Set gauge values (API returns Meraki KB; convert to bytes, x1024)
-                self._set_metric(
-                    self.client_usage_sent,
-                    labels,
-                    float(sent_kb) * MERAKI_KB_BYTES,
-                    ClientMetricName.CLIENT_USAGE_SENT_BYTES.value,
-                    ttl_seconds=ttl,
-                )
-                self._set_metric(
-                    self.client_usage_recv,
-                    labels,
-                    float(recv_kb) * MERAKI_KB_BYTES,
-                    ClientMetricName.CLIENT_USAGE_RECV_BYTES.value,
-                    ttl_seconds=ttl,
-                )
-                self._set_metric(
-                    self.client_usage_total,
-                    labels,
-                    float(total_kb) * MERAKI_KB_BYTES,
-                    ClientMetricName.CLIENT_USAGE_TOTAL_BYTES.value,
-                    ttl_seconds=ttl,
-                )
+            # Set usage metrics (as gauges - these are point-in-time measurements).
+            # The API returns Meraki KB, and no total. A null volume has no series.
+            usage = client.usage or {}
+            sent_kb = usage.get("sent")
+            recv_kb = usage.get("recv")
+            total_kb = sent_kb + recv_kb if sent_kb is not None and recv_kb is not None else None
+            for gauge, volume_kb, name in (
+                (self.client_usage_sent, sent_kb, ClientMetricName.CLIENT_USAGE_SENT_BYTES),
+                (self.client_usage_recv, recv_kb, ClientMetricName.CLIENT_USAGE_RECV_BYTES),
+                (self.client_usage_total, total_kb, ClientMetricName.CLIENT_USAGE_TOTAL_BYTES),
+            ):
+                if volume_kb is not None:
+                    self._set_metric(
+                        gauge, labels, volume_kb * MERAKI_KB_BYTES, name.value, ttl_seconds=ttl
+                    )
 
             # Emit the id-keyed join metric (issue #533): the only client metric
             # carrying descriptive/PII-ish labels. Numeric series above join back
@@ -1465,7 +1451,7 @@ class ClientsCollector(MetricCollector):
                     # Bound the per-client application dimension before metric
                     # emission. See _bound_application_usage for the stable tie-break.
                     for sanitized_app, (received_kb, sent_kb) in self._bound_application_usage(
-                        client_usage.get("applicationUsage", [])
+                        client_usage.get("applicationUsage") or []
                     ).items():
                         total_kb = received_kb + sent_kb
 
