@@ -53,8 +53,8 @@ class MTSensorCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -64,20 +64,15 @@ class MTSensorCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
             data_log_emitter=data_log_emitter,
         )
-        # Create MT collector in standalone mode
-        self.mt_collector = MTCollector.as_standalone(
-            api=api, settings=settings, rate_limiter=self.rate_limiter
-        )
-        # Pass this collector as the parent for metric access
-        # This allows MTCollector to use MTSensorCollector's metrics
-        self.mt_collector.parent = self
+        # MTCollector publishes through this collector's gauges, schedule and inventory.
+        self.mt_collector = MTCollector(self)
 
     def _initialize_metrics(self) -> None:
         """Initialize sensor metrics."""

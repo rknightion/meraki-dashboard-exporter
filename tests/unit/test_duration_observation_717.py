@@ -21,9 +21,9 @@ from tests.harness.runner import (
 )
 
 METRICS = """\
-# TYPE meraki_exporter_collector_duration_seconds histogram
-meraki_exporter_collector_duration_seconds_sum{collector="DeviceCollector"} 0.75
-meraki_exporter_collector_duration_seconds_count{collector="DeviceCollector"} 3
+# TYPE io_m7kni_exporter_collector_duration_seconds histogram
+io_m7kni_exporter_collector_duration_seconds_sum{error_type="",io_m7kni_exporter_collector_name="DeviceCollector"} 0.75
+io_m7kni_exporter_collector_duration_seconds_count{error_type="",io_m7kni_exporter_collector_name="DeviceCollector"} 3
 """
 
 

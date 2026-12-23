@@ -7,12 +7,14 @@ import pytest
 from meraki_dashboard_exporter.collectors.organization_collectors.top_usage import (
     TopUsageCollector,
 )
+from tests.helpers.inventory import empty_inventory
 
 
 class _MockParent:
     def __init__(self, api) -> None:
         self.api = api
         self.settings = None
+        self.inventory = empty_inventory()
         self._metrics: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 
     def _should_run_group(self, group: object) -> bool:

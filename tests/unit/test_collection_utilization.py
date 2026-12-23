@@ -37,8 +37,6 @@ def manager(test_settings: Settings) -> CollectorManager:
     # Manually wire up the gauges that the real _initialize_metrics creates
     mgr._parallel_collections_active = MagicMock()
     mgr._parallel_collections_active.labels.return_value = MagicMock()
-    mgr._collection_errors = MagicMock()
-    mgr._collection_errors.labels.return_value = MagicMock()
     mgr._collector_failure_streak = MagicMock()
     mgr._collector_failure_streak.labels.return_value = MagicMock()
     mgr._collection_utilization = MagicMock()
@@ -67,7 +65,7 @@ class TestCollectionUtilizationCalculation:
         await manager._run_collector_with_timeout(collector, 120)
 
         manager._collection_utilization.labels.assert_called_with(
-            collector="TestCollector",
+            io_m7kni_exporter_collector_name="TestCollector",
         )
         gauge_mock = manager._collection_utilization.labels.return_value
         gauge_mock.set.assert_called_once()

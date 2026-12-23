@@ -1,0 +1,94 @@
+file_format: definition/2
+
+# Label keys of the exporter's own metrics, as published.
+attributes:
+  - key: cache_type
+    type: string
+    stability: stable
+    brief: "Which inventory cache."
+    examples: ["example"]
+  - key: commit
+    type: string
+    stability: stable
+    brief: "Commit the build was produced from."
+    examples: ["example"]
+  - key: endpoint
+    type: string
+    stability: stable
+    brief: "Meraki API operation, without identifiers."
+    examples: ["example"]
+  - key: event
+    type: string
+    stability: stable
+    brief: "Built-in data-log event name."
+    examples: ["example"]
+  - key: group
+    type: string
+    stability: stable
+    brief: "Adaptive scheduler endpoint group."
+    examples: ["device_availability"]
+  - key: method
+    type: string
+    stability: stable
+    brief: "HTTP method."
+    examples: ["GET"]
+  - key: metric
+    type: string
+    stability: stable
+    brief: "Metric family."
+    examples: ["example"]
+  - key: metric_name
+    type: string
+    stability: stable
+    brief: "Metric family."
+    examples: ["example"]
+  - key: network_id
+    type: string
+    stability: stable
+    brief: "Meraki network ID."
+    examples: ["example"]
+  - key: operation
+    type: string
+    stability: stable
+    brief: "Meraki SDK operation."
+    examples: ["example"]
+  - key: org_id
+    type: string
+    stability: stable
+    brief: "Meraki organisation ID."
+    examples: ["example"]
+  - key: phase
+    type: string
+    stability: stable
+    brief: "Bounded task lifecycle phase."
+    examples: ["task_group"]
+  - key: profile
+    type: string
+    stability: stable
+    brief: "Active collection profile."
+    examples: ["example"]
+  - key: retry_reason
+    type: string
+    stability: stable
+    brief: "Why the request was retried."
+    examples: ["example"]
+  - key: severity
+    type: string
+    stability: stable
+    brief: "Severity of the warning."
+    examples: ["example"]
+  - key: status
+    type: string
+    stability: stable
+    brief: "Outcome of the request attempt."
+    examples: ["success"]
+  - key: status_code
+    type: string
+    stability: stable
+    brief: "HTTP status code."
+    examples: ["200"]
+  - key: version
+    type: string
+    stability: stable
+    brief: "Exporter build version."
+    examples: ["example"]

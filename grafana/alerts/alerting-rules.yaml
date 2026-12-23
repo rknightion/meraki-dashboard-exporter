@@ -20,7 +20,7 @@
 # `job="meraki-dashboard-exporter-devnet"` (verified live — every metric checked below has all
 # three job values). Every expr in this file therefore filters `job="meraki_dashboard"`
 # explicitly; DO NOT remove that filter or these rules will double/triple-count and the
-# `on(collector)` joins below will start throwing "duplicate series" errors. If you deploy this
+# `on(io_m7kni_exporter_collector_name)` joins below will start throwing "duplicate series" errors. If you deploy this
 # against a different scrape/remote-write topology, change the job filter to match yours.
 #
 # LOAD / DEPLOY
@@ -66,15 +66,15 @@ groups:
         # once it hasn't succeeded within 3x that cadence. Both this file and the chart
         # join on job, instance and collector to match each scrape target.
         expr: >-
-          (time() - meraki_exporter_collector_success_timestamp_seconds{job="meraki_dashboard"})
-          > on(job, instance, collector) (3 * meraki_exporter_collector_cadence_seconds{job="meraki_dashboard"})
+          (time() - io_m7kni_exporter_collector_last_success_timestamp_seconds{job="meraki_dashboard"})
+          > on(job, instance, io_m7kni_exporter_collector_name) (3 * meraki_exporter_collector_cadence_seconds{job="meraki_dashboard"})
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Collector ({{ $labels.collector }}) has not succeeded within 3x its cadence"
+          summary: "Collector ({{ $labels.io_m7kni_exporter_collector_name }}) has not succeeded within 3x its cadence"
           description: >-
-            {{ $labels.collector }} has had no successful collection in over
+            {{ $labels.io_m7kni_exporter_collector_name }} has had no successful collection in over
             3x its effective cadence (meraki_exporter_collector_cadence_seconds).
             Its metrics are stale.
 
@@ -104,9 +104,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.collector }} has failed 3+ times in a row"
+          summary: "{{ $labels.io_m7kni_exporter_collector_name }} has failed 3+ times in a row"
           description: >-
-            Collector {{ $labels.collector }} has accumulated
+            Collector {{ $labels.io_m7kni_exporter_collector_name }} has accumulated
             {{ $value }} consecutive failures.
 
   - name: meraki-exporter-rate-limiting
@@ -149,14 +149,14 @@ groups:
             minutes - all metrics for this org are stale.
 
       - alert: MerakiCollectorErrorsHigh
-        expr: sum by (collector) (increase(meraki_exporter_collector_errors_total{job="meraki_dashboard"}[15m])) > 5
+        expr: sum by (io_m7kni_exporter_collector_name) (increase(io_m7kni_exporter_collector_errors_total{job="meraki_dashboard"}[15m])) > 5
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.collector }} is generating repeated errors"
+          summary: "{{ $labels.io_m7kni_exporter_collector_name }} is generating repeated errors"
           description: >-
-            Collector {{ $labels.collector }} logged more than 5 errors
+            Collector {{ $labels.io_m7kni_exporter_collector_name }} logged more than 5 errors
             in the last 15 minutes.
 
       - alert: MerakiCardinalityLimitReached

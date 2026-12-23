@@ -34,9 +34,9 @@ label series after a status transition are removed by the metric expiration mana
 
 ## Device family quirks
 
-- **MS**: the org-level `getOrganizationSwitchPortsStatusesBySwitch` endpoint is absent on older SDK
-  versions. `MSCollector` probes for it once (`_org_port_status_supported`, cached) and falls back to
-  per-device `getDeviceSwitchPortsStatuses`. PoE budget is not exposed by the API at all; the gauge
+- **MS**: port status and port usage come from org-wide endpoints. A failed org-wide call is never
+  answered with a call per switch. `MSCollector.collect` reads `getDeviceSwitchPortsStatuses` switch
+  by switch only when `ms_port_status_use_org_endpoint` is false. PoE budget is not exposed by the API at all; the gauge
   exists but stays unpopulated and would need a per-model lookup table.
 - **MS stacks**: PSU, fan and temperature hardware health is deliberately deferred pending Meraki
   API investigation, not missing by accident.
@@ -63,8 +63,8 @@ label series after a status transition are removed by the metric expiration mana
   Protection (AMP) is not supported by this network" for a passthrough vMX, also with IDS/IPS
   and traffic analysis enabled. Only skip AMP for vMX-only networks. Check
   the cached `deploymentMode`; content filtering and IDS/IPS are still collected.
-- **MT**: `MTCollector` has two constructors, `as_subcollector` (under `DeviceCollector`) and
-  `as_standalone` (used by `../mt_sensor.py`), so a change to `mt.py` lands in two collectors.
+- **MT**: `MTCollector` runs under two parents, `DeviceCollector` and `MTSensorCollector`
+  (`../mt_sensor.py`), so a change to `mt.py` lands in two collectors.
   Responses can carry both `temperature` and `rawTemperature`. Only `temperature` is used;
   `rawTemperature` is undocumented and deliberately skipped.
 - **MG**: per-device `collect()` is a no-op by design. The real cellular metrics come from the

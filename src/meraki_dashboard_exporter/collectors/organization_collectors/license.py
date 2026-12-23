@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-from ...core.api_facade import facade_for
 from ...core.constants.api_constants import LicenseState
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -45,30 +44,12 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         dict[str, Any] | None
-            Licenses overview data, or ``None`` when the fetch failed (only
-            possible via the inventory-cached path, which swallows errors so
-            a transient failure can be distinguished from a legitimately
-            empty overview - see F-100).
+            Licenses overview data, or ``None`` when the fetch failed, so that a
+            transient failure can be told from a legitimately empty overview
+            (F-100).
 
         """
-        # Use inventory cache if available (30-min TTL for licenses)
-        if self.inventory:
-            return await self.inventory.get_licenses_overview(org_id)
-
-        # Fallback to direct API call
-        response = await facade_for(self).call(
-            "getOrganizationLicensesOverview",
-            self.api.organizations.getOrganizationLicensesOverview,
-            org_id,
-        )
-        return cast(
-            dict[str, Any],
-            validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getOrganizationLicensesOverview",
-            ),
-        )
+        return await self.inventory.get_licenses_overview(org_id)
 
     @log_api_call("getOrganizationLicenses")
     async def _fetch_licenses(self, org_id: str) -> list[dict[str, Any]] | None:
@@ -87,29 +68,10 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         list[dict[str, Any]] | None
-            List of licenses, or ``None`` when the fetch failed (only
-            possible via the inventory-cached path).
+            List of licenses, or ``None`` when the fetch failed.
 
         """
-        # Use inventory cache if available (30-min TTL, mirrors the overview)
-        if self.inventory:
-            return await self.inventory.get_licenses(org_id)
-
-        # Fallback to direct API call
-        response = await facade_for(self).call(
-            "getOrganizationLicenses",
-            self.api.organizations.getOrganizationLicenses,
-            org_id,
-            total_pages="all",
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationLicenses",
-            ),
-        )
+        return await self.inventory.get_licenses(org_id)
 
     @with_error_handling(
         operation="Collect license metrics",
@@ -130,103 +92,81 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         bool
-            ``True`` on success, on a deliberately-skipped cycle (transient
-            inventory-cached fetch failure), or when the endpoint is
-            unavailable for this org (404). On a real (non-404) failure the
-            error is re-raised so the ``with_error_handling`` decorator can
-            retry rate limits and then swallow it (returning ``None``); the
-            parent coordinator treats any non-``True`` result as a failure so
-            it is counted by ``OrgHealthTracker`` (F-172).
+            ``True`` on success and on a skipped cycle. The inventory answers
+            ``None`` for a licence fetch that failed or that the organisation's
+            licensing model does not support (#516), and that skips the cycle.
+            The ``with_error_handling`` decorator returns the category of any
+            other error, which ``OrgHealthTracker`` counts (F-172).
 
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_LICENSES):
             return True
 
-        try:
-            with LogContext(org_id=org_id, org_name=org_name):
-                overview = await self._fetch_licenses_overview(org_id)
+        with LogContext(org_id=org_id, org_name=org_name):
+            overview = await self._fetch_licenses_overview(org_id)
 
-            # A None overview means the fetch itself failed (e.g. transient
-            # 429/500) - distinct from a legitimately empty {} response.
-            # Skip this cycle rather than misrouting to the per-device
-            # getOrganizationLicenses call, which co-term orgs don't support
-            # (F-100).
-            if overview is None:
-                logger.debug(
-                    "Licenses overview fetch failed; skipping license metrics this cycle",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                return True
-
-            # Overview fetch succeeded — record the group ran so gating stretches.
-            self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
-
-            # Check if this is co-termination or per-device licensing
-            if overview.get("licensedDeviceCounts"):
-                logger.debug(
-                    "Organization uses co-termination licensing model",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                # Process co-termination licensing
-                self._process_licensing_overview(org_id, org_name, overview)
-            elif overview.get("states"):
-                # No licensedDeviceCounts but the overview carries its own
-                # per-state license counts. This covers both per-device and
-                # subscription licensing. Subscription orgs 400 on
-                # getOrganizationLicenses ("does not support per-device
-                # licensing"), so preferring the overview's own state counts
-                # avoids the unsupported call entirely and keeps the org
-                # healthy rather than permanently red (#516, F-100 sibling).
-                logger.debug(
-                    "Organization uses subscription/per-device licensing; "
-                    "using overview state counts",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                self._process_licensing_states(org_id, org_name, overview["states"])
-            else:
-                # Per-device licensing without state counts in the overview:
-                # fetch the full per-device license list.
-                logger.debug(
-                    "Organization uses per-device licensing model",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                # Fetch individual licenses
-                licenses = await self._fetch_licenses(org_id)
-
-                if licenses is None:
-                    logger.debug(
-                        "Licenses fetch failed; skipping license metrics this cycle",
-                        org_id=org_id,
-                        org_name=org_name,
-                    )
-                elif licenses:
-                    self._process_per_device_licenses(org_id, org_name, licenses)
-                else:
-                    logger.warning("No license data available", org_id=org_id)
-
+        # A None overview means the fetch itself failed (e.g. transient
+        # 429/500) - distinct from a legitimately empty {} response.
+        # Skip this cycle rather than misrouting to the per-device
+        # getOrganizationLicenses call, which co-term orgs don't support
+        # (F-100).
+        if overview is None:
+            logger.debug(
+                "Licenses overview fetch failed; skipping license metrics this cycle",
+                org_id=org_id,
+                org_name=org_name,
+            )
             return True
 
-        except Exception as e:
-            # A 404 means the licensing endpoint isn't available for this org;
-            # a 400 (or an explicit "does not support" message) means the org
-            # uses a licensing model that doesn't support the per-device
-            # endpoint (e.g. subscription licensing). Both are soft-skips, not
-            # failures - otherwise a healthy subscription org would be stuck at
-            # org_collection_status=0 forever (#516).
-            err = str(e)
-            if "404" in err or "400" in err or "does not support" in err.lower():
+        # Overview fetch succeeded — record the group ran so gating stretches.
+        self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
+
+        # Check if this is co-termination or per-device licensing
+        if overview.get("licensedDeviceCounts"):
+            logger.debug(
+                "Organization uses co-termination licensing model",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            # Process co-termination licensing
+            self._process_licensing_overview(org_id, org_name, overview)
+        elif overview.get("states"):
+            # No licensedDeviceCounts but the overview carries its own
+            # per-state license counts. This covers both per-device and
+            # subscription licensing. Subscription orgs 400 on
+            # getOrganizationLicenses ("does not support per-device
+            # licensing"), so preferring the overview's own state counts
+            # avoids the unsupported call entirely and keeps the org
+            # healthy rather than permanently red (#516, F-100 sibling).
+            logger.debug(
+                "Organization uses subscription/per-device licensing; using overview state counts",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            self._process_licensing_states(org_id, org_name, overview["states"])
+        else:
+            # Per-device licensing without state counts in the overview:
+            # fetch the full per-device license list.
+            logger.debug(
+                "Organization uses per-device licensing model",
+                org_id=org_id,
+                org_name=org_name,
+            )
+            # Fetch individual licenses
+            licenses = await self._fetch_licenses(org_id)
+
+            if licenses is None:
                 logger.debug(
-                    "Licensing endpoint unavailable/unsupported for organization; "
-                    "soft-skipping license metrics this cycle",
+                    "Licenses fetch failed; skipping license metrics this cycle",
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
-            raise  # Let decorator handle other errors (retry + swallow)
+            elif licenses:
+                self._process_per_device_licenses(org_id, org_name, licenses)
+            else:
+                logger.warning("No license data available", org_id=org_id)
+
+        return True
 
     def _process_per_device_licenses(
         self, org_id: str, org_name: str, licenses: list[dict[str, Any]]

@@ -12,7 +12,7 @@ groma:
 description: Assurance alerts and sensor alert overviews
 ---
 
-`AlertsCollector` reads organization assurance alerts and per-network sensor alert overviews. Holds one of the two sanctioned direct network fetches for when the inventory is unavailable, which reapplies the network filter.
+`AlertsCollector` reads organization assurance alerts and per-network sensor alert overviews.
 
 ## Relationships
 

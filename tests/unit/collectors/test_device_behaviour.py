@@ -260,7 +260,7 @@ class TestAvailability(DeviceBehaviour):
         await collector.collect()
 
         assert published.series(UP) == {}
-        assert published.series("meraki_exporter_collector_errors_total") == {}
+        assert published.series("io_m7kni_exporter_collector_errors_total") == {}
 
     async def test_failed_network_list_leaves_device_state(
         self, collector, dashboard, published
@@ -492,15 +492,15 @@ class TestMemory(DeviceBehaviour):
     async def test_failure_is_an_exporter_error(
         self, collector, dashboard, published, operation: str
     ) -> None:
-        """The metrics page: meraki_exporter_collector_errors_total counts collector errors."""
+        """The metrics page: io_m7kni_exporter_collector_errors_total counts collector errors."""
         serve(dashboard, [device()])
         dashboard.reply(operation, EXHAUSTED)
 
         await collector.collect()
 
         errors = published.value(
-            "meraki_exporter_collector_errors_total",
-            collector="DeviceCollector",
+            "io_m7kni_exporter_collector_errors_total",
+            io_m7kni_exporter_collector_name="DeviceCollector",
             error_type="validation",
         )
         assert errors == 1
@@ -854,6 +854,41 @@ class TestSchedule(DeviceBehaviour):
 
         exporter = PublishedMetrics(REGISTRY)
         assert exporter.value("meraki_exporter_scheduler_interval_seconds", group=group) == 1234
+
+    @pytest.mark.parametrize("joins", [False, True], ids=["same-switches", "switch-joins"])
+    async def test_port_usage_is_read_for_every_switch_when_due(
+        self,
+        collector,
+        dashboard,
+        published,
+        inventory,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+        joins: bool,
+    ) -> None:
+        """docs/observability/scheduler.md: a group runs again after 0.9 of its interval.
+
+        One request answers for every switch, so a due run refreshes all of them, whether or not a
+        switch has joined since the last one.
+        """
+        settings.api.ms_port_usage_interval = 1000
+        serve(dashboard, [device()])
+        dashboard.reply(USAGE, usage((SWITCH, "N_1", 2.0)))
+        dashboard.reply("getOrganizationSwitchPortsClientsOverviewByDevice", {"items": []})
+        collector.scheduler.resolve(await inventory.get_org_shape("1"))
+        await collector.collect()
+        assert published.value("meraki_ms_poe_total_energy_joules", serial=SWITCH) == 2 * 3600
+
+        serve(dashboard, [device(), device(AP)] if joins else [device()])
+        dashboard.reply(USAGE, usage((SWITCH, "N_1", 5.0), (AP, "N_1", 3.0)))
+        await inventory.invalidate()
+        wall, steady = time.time, time.monotonic
+        monkeypatch.setattr(time, "time", lambda: wall() + 950)
+        monkeypatch.setattr(time, "monotonic", lambda: steady() + 950)
+
+        await collector.collect()
+
+        assert published.value("meraki_ms_poe_total_energy_joules", serial=SWITCH) == 5 * 3600
 
     async def test_availability_profile(
         self, collector, dashboard, published, settings: Settings
@@ -1446,8 +1481,13 @@ class TestFamilies(DeviceBehaviour):
         await collector.collect()
 
         assert len(dashboard.sent(operation)) == 1
-        errors = "meraki_exporter_collector_errors_total"
-        assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+        errors = "io_m7kni_exporter_collector_errors_total"
+        assert (
+            published.value(
+                errors, io_m7kni_exporter_collector_name="DeviceCollector", error_type="validation"
+            )
+            == 1
+        )
 
     async def test_unavailable_endpoint_is_not_a_counted_failure(
         self, collector, dashboard, published
@@ -1455,15 +1495,18 @@ class TestFamilies(DeviceBehaviour):
         """An endpoint this organisation does not have must not set off the collector error alert."""
         serve(dashboard, [device()])
         await collector.collect()
-        errors = {"collector": "DeviceCollector", "error_type": "api_not_available"}
-        before = published.value("meraki_exporter_collector_errors_total", **errors)
+        errors = {
+            "io_m7kni_exporter_collector_name": "DeviceCollector",
+            "error_type": "api_not_available",
+        }
+        before = published.value("io_m7kni_exporter_collector_errors_total", **errors)
 
         collector._track_logged_failure(CollectorError("gone", ErrorCategory.API_NOT_AVAILABLE))
-        assert published.value("meraki_exporter_collector_errors_total", **errors) == before
+        assert published.value("io_m7kni_exporter_collector_errors_total", **errors) == before
 
         collector._track_logged_failure(CollectorError("slow", ErrorCategory.TIMEOUT))
         errors["error_type"] = "timeout"
-        assert published.value("meraki_exporter_collector_errors_total", **errors) == 1
+        assert published.value("io_m7kni_exporter_collector_errors_total", **errors) == 1
 
     async def test_failed_switch_is_counted(
         self, collector, dashboard, published, settings
@@ -1475,8 +1518,13 @@ class TestFamilies(DeviceBehaviour):
 
         await collector.collect()
 
-        errors = "meraki_exporter_collector_errors_total"
-        assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+        errors = "io_m7kni_exporter_collector_errors_total"
+        assert (
+            published.value(
+                errors, io_m7kni_exporter_collector_name="DeviceCollector", error_type="validation"
+            )
+            == 1
+        )
 
     @pytest.mark.parametrize("failing", [PORTS, CLIENTS, APPLIANCE, GATEWAY])
     async def test_one_family_failing_leaves_the_rest(
@@ -1507,5 +1555,10 @@ class TestFamilies(DeviceBehaviour):
         for operation, (metric, _) in expected.items():
             assert bool(published.series(metric)) is (operation != failing), metric
         assert len(published.series(UP)) == 4
-        errors = "meraki_exporter_collector_errors_total"
-        assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+        errors = "io_m7kni_exporter_collector_errors_total"
+        assert (
+            published.value(
+                errors, io_m7kni_exporter_collector_name="DeviceCollector", error_type="validation"
+            )
+            == 1
+        )

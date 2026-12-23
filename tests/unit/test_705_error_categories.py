@@ -13,6 +13,7 @@ from meraki_dashboard_exporter.core.error_handling import (
     ErrorCategory,
     categorize_error,
 )
+from tests.helpers.inventory import empty_inventory
 
 
 class _HTTPError(Exception):
@@ -69,7 +70,7 @@ async def test_batch_error_sink_receives_the_original_exception() -> None:
 async def test_device_mr_coordinator_preserves_known_subcollector_category() -> None:
     """A known MR subcollector failure is not rewritten to unknown."""
     collector = object.__new__(DeviceCollector)
-    collector.inventory = None
+    collector.inventory = empty_inventory()
     collector.mr_collector = AsyncMock()
     collector.mr_collector.collect_wireless_clients.side_effect = _HTTPError(503)
     collector._track_error = MagicMock()  # type: ignore[method-assign]

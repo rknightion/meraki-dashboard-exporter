@@ -287,12 +287,6 @@ class InsightCollector(MetricCollector):
             logger.debug("Insight collection disabled (collect_insight=False); skipping")
             return
 
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for InsightCollector. This is a "
-                "programming error - collectors must be initialized with inventory."
-            )
-
         apps_due = self._should_run_group(EndpointGroupName.INSIGHT_APPLICATIONS)
         health_due = self.settings.collectors.insight_app_health_enabled and self._should_run_group(
             EndpointGroupName.INSIGHT_APP_HEALTH
@@ -475,7 +469,6 @@ class InsightCollector(MetricCollector):
             The (post-cap) monitored applications to query per network.
 
         """
-        assert self.inventory is not None  # guaranteed by _collect_impl
         # Insight data exists only for appliance networks; use the same selector as
         # the inventory's appliance_network_count so the fan-out matches the cost.
         networks = [

@@ -74,7 +74,7 @@ class TestCollectorManagerIntegration:
             async def _collect_impl(self) -> None:
                 pass
 
-        test_collector = TestCollector(mock_client.api, mock_settings)
+        test_collector = TestCollector(mock_client.api, mock_settings, manager.inventory)
         manager.register_collector(test_collector)
 
         # Verify it was added to the flat collector list.

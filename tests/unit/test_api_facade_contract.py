@@ -27,7 +27,6 @@ from meraki_dashboard_exporter.core.api_facade import (
     MerakiApiFacade,
     facade_for,
 )
-from meraki_dashboard_exporter.core.api_helpers import APIHelper
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.services.inventory import OrganizationInventory
 
@@ -37,7 +36,6 @@ OwnerFamily = Literal[
     "device_subcollector",
     "network_health_subcollector",
     "organization_subcollector",
-    "api_helper",
     "inventory",
 ]
 _FACADE_OWNER_FAMILIES: dict[str, OwnerFamily] = {
@@ -45,7 +43,6 @@ _FACADE_OWNER_FAMILIES: dict[str, OwnerFamily] = {
     "collectors/network_health_collectors": "network_health_subcollector",
     "collectors/organization_collectors": "organization_subcollector",
     "collectors": "collector",
-    "core/api_helpers.py": "api_helper",
     "services/inventory.py": "inventory",
 }
 _FACADE_OWNER_EXCEPTIONS: dict[str, str] = {}
@@ -148,11 +145,6 @@ def _construct_owner_with_limiter(owner: FacadeOwner, limiter: object) -> object
     elif family == "inventory":
         assert isinstance(owner_instance, OrganizationInventory)
         owner_instance.rate_limiter = limiter
-    elif family == "api_helper":
-        assert isinstance(owner_instance, APIHelper)
-        collector = _blank_instance(DeviceCollector)
-        collector.rate_limiter = limiter
-        owner_instance.collector = collector
     else:
         parent_types: dict[OwnerFamily, type[object]] = {
             "device_subcollector": DeviceCollector,

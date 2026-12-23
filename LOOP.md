@@ -51,9 +51,9 @@ gh workflow run red-proof.yml --repo rknightion/meraki-dashboard-exporter -f ref
 - Never add a client-keyed or otherwise unbounded labelled Prometheus metric; per-client signals go
   to the data-log emitter.
 - Every network fetch goes through `OrganizationInventory.get_networks(org_id)`, the one enforcement
-  point for the configured `NetworkFilter`. The only bypasses are `DiscoveryService` and the two
-  inventory-unavailable `_fetch_networks_direct` fallbacks, which reapply the filter by hand; add no
-  other. Reach the API only through the instrumented facade (AIMD is the sole pacer).
+  point for the configured `NetworkFilter`. The only bypass is `DiscoveryService`; add no
+  other. Every collector is built with the inventory, so it needs no fallback for a missing one.
+  Reach the API only through the instrumented facade (AIMD is the sole pacer).
 - No raw `asyncio.gather` in a collector: use `ManagedTaskGroup` or `process_in_batches_with_errors`.
   Metric and label names come from the enums in `core/constants/metrics_constants.py` and `LabelName`;
   emit through `parent._set_metric()`; wrap new fetchers in `validate_response_format`.

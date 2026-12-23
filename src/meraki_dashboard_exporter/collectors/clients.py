@@ -12,7 +12,6 @@ from typing import Any, ClassVar, cast
 import structlog
 
 from ..core.api_facade import facade_for
-from ..core.api_helpers import create_api_helper
 from ..core.api_models import NetworkClient
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
@@ -165,7 +164,6 @@ class ClientsCollector(MetricCollector):
             return
 
         self._enabled = True
-        self.api_helper = create_api_helper(self)
 
         # Initialize services
         self.client_store = ClientStore(self.settings)
@@ -465,7 +463,7 @@ class ClientsCollector(MetricCollector):
         # Reset the global emission-cap counter (#533) for this collection cycle.
         self._cycle_clients_emitted = 0
 
-        organizations = await self.api_helper.get_organizations()
+        organizations = await self.inventory.get_organizations()
 
         if not organizations:
             self._mark_group_not_applicable(EndpointGroupName.CLIENTS_LIST)
@@ -494,7 +492,7 @@ class ClientsCollector(MetricCollector):
                 continue
 
             # Get all networks for the organization
-            networks = await self.api_helper.get_organization_networks(org_id)
+            networks = await self.inventory.get_networks(org_id)
 
             if not networks:
                 continue

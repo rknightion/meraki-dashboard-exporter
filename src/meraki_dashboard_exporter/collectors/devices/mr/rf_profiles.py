@@ -97,11 +97,7 @@ class MRRfProfilesCollector(MRSubCollector):
         self.parent._mark_group_ran(EndpointGroupName.MR_RF_PROFILES)
 
         # Resolve allowed network IDs for filter enforcement on this org-wide response.
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
 
         for raw_row in assignments_data:

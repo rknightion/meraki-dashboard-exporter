@@ -36,6 +36,7 @@ from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
 from meraki_dashboard_exporter.core.scheduler import EndpointGroup, EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 
 @pytest.fixture
@@ -242,7 +243,12 @@ class TestRootSpanAttribution:
         """A swallowed collector failure still errors the collect.collector root span."""
         settings = _settings()
         manager = _bare_manager(settings)
-        collector = _StubCollector(api=MagicMock(), settings=settings, registry=isolated_registry)
+        collector = _StubCollector(
+            api=MagicMock(),
+            settings=settings,
+            inventory=empty_inventory(),
+            registry=isolated_registry,
+        )
         name = collector.__class__.__name__
         _register_stub(manager, collector, name)
 
@@ -258,7 +264,12 @@ class TestRootSpanAttribution:
         """A successful run leaves the root span OK and carries collector.name."""
         settings = _settings()
         manager = _bare_manager(settings)
-        collector = _StubCollector(api=MagicMock(), settings=settings, registry=isolated_registry)
+        collector = _StubCollector(
+            api=MagicMock(),
+            settings=settings,
+            inventory=empty_inventory(),
+            registry=isolated_registry,
+        )
         collector.should_fail = False
         name = collector.__class__.__name__
         _register_stub(manager, collector, name)
@@ -278,7 +289,12 @@ class TestEndpointGroupSpanAttribute:
     ) -> None:
         """The declared EndpointGroupName appears as scheduler.endpoint_groups."""
         settings = _settings()
-        collector = _GroupStub(api=MagicMock(), settings=settings, registry=isolated_registry)
+        collector = _GroupStub(
+            api=MagicMock(),
+            settings=settings,
+            inventory=empty_inventory(),
+            registry=isolated_registry,
+        )
 
         await collector.collect()
 

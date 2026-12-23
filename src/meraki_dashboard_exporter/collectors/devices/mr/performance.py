@@ -456,11 +456,7 @@ class MRPerformanceCollector(MRSubCollector):
             )
 
             # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = (
-                await self.parent.inventory.get_allowed_network_ids(org_id)
-                if self.parent.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
             skipped = 0
 
             # Process each device's ethernet status
@@ -652,11 +648,7 @@ class MRPerformanceCollector(MRSubCollector):
         # Fetch succeeded — record the run so the gate can stretch (#617).
         self.parent._mark_group_ran(EndpointGroupName.MR_POWER_MODE)
 
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
 
         for raw_row in history:
@@ -732,11 +724,7 @@ class MRPerformanceCollector(MRSubCollector):
             network_ok = network_packet_loss is not None
 
             # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = (
-                await self.parent.inventory.get_allowed_network_ids(org_id)
-                if self.parent.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
             skipped_networks = 0
 
             if not network_packet_loss:
@@ -886,7 +874,7 @@ class MRPerformanceCollector(MRSubCollector):
             Device lookup table for device info.
         allowed_network_ids : set[str] | None
             Allowed network IDs from the configured NetworkFilter, or None when
-            no inventory/filter is available (emit all rows).
+            no filter is configured (emit all rows).
 
         Returns
         -------

@@ -3,7 +3,7 @@
 Covers the pure ``translate_families`` translation table, prefix routing +
 heartbeat exemption, the async export loop against a stub ``MetricExporter``,
 and the load-bearing sole-surface invariant: constructing the bridge must not
-change ``/metrics`` output unless enabled, and when enabled only the four new
+change ``/metrics`` output unless enabled, and when enabled only the
 self-observability series may differ.
 """
 
@@ -42,12 +42,20 @@ from meraki_dashboard_exporter.core.otel_metrics import (
 from meraki_dashboard_exporter.core.otel_tracing import build_otel_resource
 
 HEARTBEAT = "meraki_exporter_otlp_metrics_last_success_timestamp_seconds"
-EXPORTS_TOTAL = "meraki_exporter_otlp_metrics_exports_total"
-POINTS_EXPORTED = "meraki_exporter_otlp_metrics_points_exported_total"
-POINTS_DROPPED = "meraki_exporter_otlp_metrics_points_dropped_total"
+EXPORTS = "otel_sdk_exporter_operation_duration_seconds_count"
+POINTS_EXPORTED = "otel_sdk_exporter_metric_data_point_exported_total"
 
 NOW = 1_700_000_000_000_000_000  # arbitrary fixed now (unix nanos)
 FALLBACK = 1_600_000_000_000_000_000  # arbitrary bridge-start fallback (unix nanos)
+
+
+def _delivery(error_type: str = "") -> dict[str, str]:
+    """Labels of the bridge's delivery metrics."""
+    return {
+        "otel_component_name": "otlp_grpc_metric_exporter/0",
+        "otel_component_type": "otlp_grpc_metric_exporter",
+        "error_type": error_type,
+    }
 
 
 class _StubExporter(MetricExporter):
@@ -204,6 +212,51 @@ class TestTranslateHistogram:
 class TestTranslateInfo:
     """info -> Gauge=1 named ``<name>_info``."""
 
+    def test_shared_names_take_their_opentelemetry_form(self) -> None:
+        """The names in .github/telemetry-names.md, with unit and attributes, over OTLP."""
+        reg = CollectorRegistry()
+        collector = "io_m7kni_exporter_collector_name"
+        duration = PromHistogram(
+            "io_m7kni_exporter_collector_duration_seconds",
+            "d",
+            [collector, "error_type"],
+            registry=reg,
+        )
+        duration.labels("DeviceCollector", "").observe(1)
+        duration.labels("DeviceCollector", "TimeoutError").observe(2)
+        Counter(
+            "io_m7kni_exporter_collector_errors_total", "e", [collector, "error_type"], registry=reg
+        ).labels("DeviceCollector", "timeout").inc()
+        PromGauge(
+            "io_m7kni_exporter_collector_last_success_timestamp_seconds",
+            "s",
+            [collector],
+            registry=reg,
+        ).labels("DeviceCollector").set(5)
+        PromGauge(
+            "meraki_exporter_collector_failure_streak", "f", [collector], registry=reg
+        ).labels("DeviceCollector").set(1)
+
+        metrics = _metrics_by_name(
+            translate_families(
+                reg.collect(), now_unix_nano=NOW, fallback_start_unix_nano=FALLBACK, include="self"
+            )
+        )
+
+        name = {"io.m7kni.exporter.collector.name": "DeviceCollector"}
+        assert {
+            metric.name: (metric.unit, [dict(p.attributes) for p in metric.data.data_points])
+            for metric in metrics.values()
+        } == {
+            "io.m7kni.exporter.collector.duration": (
+                "s",
+                [name, {**name, "error.type": "TimeoutError"}],
+            ),
+            "io.m7kni.exporter.collector.errors": ("{error}", [{**name, "error.type": "timeout"}]),
+            "io.m7kni.exporter.collector.last_success.timestamp": ("s", [name]),
+            "meraki_exporter_collector_failure_streak": ("", [name]),
+        }
+
     def test_info_maps_to_gauge_one(self) -> None:
         """Info becomes a Gauge valued 1 named ``<name>_info`` with labels as attrs."""
         reg = CollectorRegistry()
@@ -322,9 +375,32 @@ class TestBridgeLoop:
         await bridge._export_once()
 
         assert len(exp.exported) == 1
-        assert reg.get_sample_value(EXPORTS_TOTAL, {"status": "success"}) == 1.0
-        assert (reg.get_sample_value(POINTS_EXPORTED) or 0) > 0
+        assert reg.get_sample_value(EXPORTS, _delivery()) == 1.0
+        # meraki_device_up is one point, and the unlabelled drop counter the other.
+        assert reg.get_sample_value(POINTS_EXPORTED, _delivery()) == 2.0
         assert (reg.get_sample_value(HEARTBEAT) or 0) > 0
+
+        await bridge._export_once()
+        second = _metrics_by_name(exp.exported[1].resource_metrics[0].scope_metrics[0].metrics)
+        assert HEARTBEAT in second
+        duration = second["otel.sdk.exporter.operation.duration"]
+        assert duration.unit == "s"
+        assert dict(duration.data.data_points[0].attributes) == {
+            "otel.component.name": "otlp_grpc_metric_exporter/0",
+            "otel.component.type": "otlp_grpc_metric_exporter",
+        }
+
+    async def test_heartbeat_is_absent_until_the_first_success(self) -> None:
+        """A bridge that never delivered must not report a last success of 0."""
+        reg = CollectorRegistry()
+        exp = _StubExporter(MetricExportResult.FAILURE)
+        bridge = OTelMetricsBridge(
+            _settings(enabled=True, endpoint="http://otel:4317"), registry=reg, exporter=exp
+        )
+
+        await bridge._export_once()
+
+        assert reg.get_sample_value(HEARTBEAT) is None
 
     async def test_export_resource_matches_build_otel_resource(self) -> None:
         """The pushed resource attributes match ``build_otel_resource``."""
@@ -357,8 +433,9 @@ class TestBridgeLoop:
 
         await bridge._export_once()  # must not raise
 
-        assert reg.get_sample_value(EXPORTS_TOTAL, {"status": "failure"}) == 1.0
-        assert reg.get_sample_value(EXPORTS_TOTAL, {"status": "success"}) is None
+        assert reg.get_sample_value(EXPORTS, _delivery("_OTHER")) == 1.0
+        assert (reg.get_sample_value(POINTS_EXPORTED, _delivery("_OTHER")) or 0) > 0
+        assert reg.get_sample_value(EXPORTS, _delivery()) is None
 
     async def test_export_exception_counts_failure_and_never_raises(self) -> None:
         """An exporter that raises is caught, counted as failure, and never propagates."""
@@ -376,7 +453,7 @@ class TestBridgeLoop:
 
         await bridge._export_once()  # must not raise
 
-        assert reg.get_sample_value(EXPORTS_TOTAL, {"status": "failure"}) == 1.0
+        assert reg.get_sample_value(EXPORTS, _delivery("RuntimeError")) == 1.0
 
     async def test_stop_does_final_export_and_shutdown(self) -> None:
         """stop() performs a final export and shuts the exporter down."""
@@ -415,8 +492,8 @@ class TestSoleSurfaceInvariant:
         after = generate_latest(GLOBAL_REGISTRY)
         assert before == after
 
-    def test_enabled_bridge_only_adds_four_self_obs_series(self) -> None:
-        """An enabled bridge adds exactly the four self-obs families and nothing else."""
+    def test_enabled_bridge_only_adds_self_obs_series(self) -> None:
+        """An enabled bridge adds only its self-obs families; the heartbeat waits for a success."""
         before_names = {fam.name for fam in GLOBAL_REGISTRY.collect()}
         OTelMetricsBridge(
             _settings(enabled=True, endpoint="http://otel:4317"),
@@ -426,8 +503,7 @@ class TestSoleSurfaceInvariant:
 
         new = after_names - before_names
         assert new == {
-            "meraki_exporter_otlp_metrics_exports",
-            "meraki_exporter_otlp_metrics_points_exported",
+            "otel_sdk_exporter_operation_duration_seconds",
+            "otel_sdk_exporter_metric_data_point_exported",
             "meraki_exporter_otlp_metrics_points_dropped",
-            "meraki_exporter_otlp_metrics_last_success_timestamp_seconds",
         }

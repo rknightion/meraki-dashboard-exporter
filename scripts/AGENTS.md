@@ -28,6 +28,9 @@ which `importlib`s the single module `core/config_models.py` in isolation to int
 Pydantic `FieldInfo` for types, defaults and constraints. `generate_env_example.py` and
 `generate_helm_config.py` import `generate_config_docs.py` as a module to reuse its helpers.
 
+`generate_metrics_docs.py` also reads `core/constants/semconv.py`, which `just semconv` generates from
+`telemetry/registry` and no script here writes.
+
 A parse failure or an empty metric/collector scan fails generation rather than writing a truncated
 artefact.
 

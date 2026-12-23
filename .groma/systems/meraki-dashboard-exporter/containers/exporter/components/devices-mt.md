@@ -12,7 +12,7 @@ groma:
 description: MT sensor readings and gateway connections
 ---
 
-`MTCollector` reads the latest sensor readings and sensor-gateway connections. It has two constructors: as a sub-collector under the device collector and standalone for the MT sensor collector, so a change here lands in both.
+`MTCollector` reads the latest sensor readings and sensor-gateway connections. It runs under two parents, the device collector and the MT sensor collector, so a change here lands in both.
 
 ## Relationships
 

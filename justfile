@@ -11,6 +11,10 @@ py_version := "3.15"
 groma_version := "1.0.0"
 # renovate: datasource=pypi depName=mutmut
 mutmut_version := "3.10.0"
+# renovate: datasource=docker depName=otel/weaver
+weaver_version := "v0.30.0@sha256:1a9837faa7794f8a69f2bfe1f79be5cf5bd0055a07d4b38b8b4ec4cb961070e2"
+weaver := 'docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "' + justfile_directory() + '/telemetry:/telemetry:ro" -w /telemetry'
+semconv_file := "src/meraki_dashboard_exporter/core/constants/semconv.py"
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
 # Every path a scripts/generate_*.py writes. `gen-check` diffs exactly these.
@@ -242,17 +246,46 @@ security-exceptions:
 cloud-setup-check:
     bash -n scripts/cloud-environment-setup.sh
 
+# semconv-check needs a Docker daemon.
 # image needs a Docker daemon.
 # image-verify needs a Docker daemon.
 # image-structure needs a Docker daemon.
 # smoke needs a Docker daemon.
 # run the Docker-backed CI legs after the source-tree gate
 [group('check')]
-ci: check image image-verify image-structure smoke
+ci: check semconv-check image image-verify image-structure smoke
 
 # regenerate every committed generated artefact from the source tree
 [group('gen')]
 gen: docs-config docs-env docs-helm docs-scaling docs-metrics docs-collectors docs-endpoints validate-env-docs
+
+# check the telemetry registry and regenerate the metric name constants; needs Docker
+[group('gen')]
+semconv: (_render-semconv semconv_file)
+
+# fail if the telemetry registry is invalid or its generated constants drifted; needs Docker
+[group('check')]
+[no-exit-message]
+[script('bash')]
+semconv-check:
+    set -euo pipefail
+    fresh=$(mktemp)
+    trap 'rm -f -- "$fresh"' EXIT
+    just _render-semconv "$fresh"
+    if ! diff -u -- "{{ semconv_file }}" "$fresh"; then
+        echo "::error::Generated telemetry names are stale. Run 'just semconv' and commit the result."
+        exit 1
+    fi
+
+[script('bash')]
+_render-semconv output:
+    set -euo pipefail
+    out=$(mktemp -d)
+    trap 'rm -rf -- "$out"' EXIT
+    {{ weaver }} "otel/weaver:{{ weaver_version }}" registry check --v2 -r registry
+    {{ weaver }} -v "$out:/out" "otel/weaver:{{ weaver_version }}" registry generate --v2 -r registry -t templates/registry python /out
+    uv run --locked ruff format --quiet "$out/semconv.py"
+    cp -- "$out/semconv.py" "{{ output }}"
 
 # regenerate docs/config.md from the Pydantic settings models
 [group('gen')]

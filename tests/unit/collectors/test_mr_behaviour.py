@@ -49,7 +49,7 @@ L7 = "getNetworkWirelessSsidFirewallL7FirewallRules"
 SIGNAL = "getNetworkWirelessSignalQualityHistory"
 NETWORK_CLIENTS = "getNetworkClients"
 
-ERRORS = "meraki_exporter_collector_errors_total"
+ERRORS = "io_m7kni_exporter_collector_errors_total"
 
 # The body the SDK returns when its retries run out.
 EXHAUSTED = {"errors": ["Reached retry limit"]}
@@ -1610,7 +1610,7 @@ class TestFailures(WirelessBehaviour):
     async def test_failure_is_an_exporter_error(
         self, collector, dashboard, published, operation: str, metric: str
     ) -> None:
-        """The metrics page: meraki_exporter_collector_errors_total counts collector errors."""
+        """The metrics page: io_m7kni_exporter_collector_errors_total counts collector errors."""
         serve(dashboard, device(model="CW9166I"))
         dashboard.reply(operation, EXHAUSTED)
 

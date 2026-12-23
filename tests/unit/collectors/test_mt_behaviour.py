@@ -41,7 +41,7 @@ GATEWAY = "Q2XX-0000-0003"
 TS = "2026-01-01T00:00:00Z"
 EPOCH = datetime(2026, 1, 1, tzinfo=UTC).timestamp()
 
-ERRORS = "meraki_exporter_collector_errors_total"
+ERRORS = "io_m7kni_exporter_collector_errors_total"
 READ_AT = "meraki_mt_reading_timestamp_seconds"
 PRESSED_AT = "meraki_mt_button_last_press_timestamp_seconds"
 TEMPERATURE = "meraki_mt_temperature_celsius"
@@ -615,13 +615,8 @@ class TestSensorOrganizations(SensorBehaviour):
         assert dashboard.sent(READINGS) == []
 
 
-class TestSensorWithoutInventory(SensorBehaviour):
-    """The collector can run without the shared inventory and asks for the lists itself."""
-
-    @pytest.fixture
-    def inventory(self) -> None:
-        """Leave the inventory out."""
-        return None
+class TestSensorLists(SensorBehaviour):
+    """The organisations and devices that the collector works through."""
 
     async def test_lists_are_fetched(self, collector, dashboard, published) -> None:
         """Readings are published for the sensors the organisation lists."""
@@ -994,7 +989,11 @@ class TestAlertsFiltersAndLoad(AlertsBehaviour):
         assert rate_limiter.acquire.await_count == len(dashboard.requests)
         calls = "meraki_exporter_collector_api_calls_total"
         for operation in (ALERTING, PROFILES, RELATIONSHIPS):
-            found = published.value(calls, collector="MTSensorAlertsCollector", endpoint=operation)
+            found = published.value(
+                calls,
+                io_m7kni_exporter_collector_name="MTSensorAlertsCollector",
+                endpoint=operation,
+            )
             assert found == 1, operation
         assert {ALERTING, PROFILES, RELATIONSHIPS} <= attempted_operations()
 

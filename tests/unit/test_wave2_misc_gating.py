@@ -22,6 +22,7 @@ from meraki_dashboard_exporter.collectors.mt_alerts import MTSensorAlertsCollect
 from meraki_dashboard_exporter.collectors.mt_sensor import MTSensorCollector
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName, OrgShape, pages
 from tests.helpers.base import BaseCollectorTest
+from tests.helpers.inventory import empty_inventory
 
 
 class _FakeScheduler:
@@ -190,13 +191,13 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
         """
         mt = collector.mt_collector
         mt._fetch_sensor_readings = AsyncMock(return_value=[])
-        mt._fetch_sensor_devices = AsyncMock(return_value=[])
-        collector.inventory = None
+        collector.inventory = empty_inventory()
+        collector.inventory.get_devices = AsyncMock(return_value=[])
 
         await mt._collect_org_sensors("O1", "Org1", due=False)
 
         mt._fetch_sensor_readings.assert_not_awaited()
-        mt._fetch_sensor_devices.assert_not_awaited()
+        collector.inventory.get_devices.assert_not_awaited()
 
     async def test_gateway_connections_gate_skips_when_not_due(self, collector) -> None:
         """A not-due heartbeat skips the gateway-connections fetch.
@@ -214,7 +215,7 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
     async def test_sensor_readings_threads_ttl_when_due(self, collector) -> None:
         """A due heartbeat threads the group TTL into ``collect_batch``."""
         collector.scheduler = _FakeScheduler(due=True, ttl=777.0)
-        collector.inventory = None
+        collector.inventory = empty_inventory()
         mt = collector.mt_collector
         device = {
             "serial": "Q2MT-1",
@@ -222,7 +223,7 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
             "networkId": "N1",
             "networkName": "Net1",
         }
-        mt._fetch_sensor_devices = AsyncMock(return_value=[device])
+        collector.inventory.get_devices = AsyncMock(return_value=[device])
         mt._fetch_sensor_readings = AsyncMock(return_value=[])
         mt.collect_batch = MagicMock()
 
@@ -273,10 +274,10 @@ class TestMTSensorReadingsGating(BaseCollectorTest):
         fake = _FakeScheduler(due=False)
         collector.scheduler = fake
         mt = collector.mt_collector
-        mt._fetch_sensor_devices = AsyncMock(return_value=[])
         mt._fetch_sensor_readings = AsyncMock(return_value=[])
         mt._fetch_gateway_connections = AsyncMock(return_value=[])
-        collector.inventory = None
+        collector.inventory = empty_inventory()
+        collector.inventory.get_devices = AsyncMock(return_value=[])
 
         await mt.collect_sensor_metrics(org_id="O1", org_name="Org1")
 
@@ -300,7 +301,7 @@ class TestMGUplinkGating:
         parent.api = api
         parent.settings = MagicMock()
         parent.rate_limiter = None
-        parent.inventory = None
+        parent.inventory = empty_inventory()
 
         def create_gauge(name: Any, description: str, labelnames: list[str]) -> Gauge:
             return Gauge(name.value, description, labelnames)

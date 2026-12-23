@@ -27,6 +27,7 @@ from meraki_dashboard_exporter.core.scheduler import (
     EndpointScheduler,
     OrgShape,
 )
+from tests.helpers.inventory import empty_inventory
 
 FAST = EndpointGroupName.DEVICE_AVAILABILITY
 SLOW = EndpointGroupName.NH_DATA_RATES
@@ -133,6 +134,7 @@ def _collector(settings: Settings, scheduler: EndpointScheduler, body: Body) -> 
     collector = _ScriptedCollector(
         api=MagicMock(),
         settings=settings,
+        inventory=empty_inventory(),
         registry=CollectorRegistry(),
         scheduler=scheduler,
     )

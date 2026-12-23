@@ -46,7 +46,6 @@ class TestClientsCollectorOrgHealthGating(BaseCollectorTest):
             org_health_tracker=tracker,
             rate_limiter=rate_limiter,
         )
-        collector.api_helper.api = api
         return collector
 
     async def test_backed_off_org_is_skipped(
@@ -96,9 +95,9 @@ class TestClientsCollector(BaseCollectorTest):
     collector_class = ClientsCollector
 
     def _update_collector_api(self, collector: ClientsCollector, api: MagicMock) -> None:
-        """Update both collector API and API helper."""
+        """Point the collector and its inventory at the mock API."""
         collector.api = api
-        collector.api_helper.api = api
+        collector.inventory.api = api
 
     @pytest.fixture
     def settings_with_clients_enabled(self, settings):
@@ -107,20 +106,23 @@ class TestClientsCollector(BaseCollectorTest):
         return settings
 
     @pytest.fixture
-    def collector(self, mock_api, settings_with_clients_enabled, isolated_registry, rate_limiter):
+    def collector(
+        self, mock_api, settings_with_clients_enabled, isolated_registry, inventory, rate_limiter
+    ):
         """Create the collector instance with clients enabled."""
         return self.collector_class(
             api=mock_api,
             settings=settings_with_clients_enabled,
+            inventory=inventory,
             registry=isolated_registry,
             rate_limiter=rate_limiter,
         )
 
-    async def test_collect_when_disabled(self, mock_api, settings, isolated_registry):
+    async def test_collect_when_disabled(self, mock_api, settings, isolated_registry, inventory):
         """Test that collector skips collection when disabled."""
         settings.clients.enabled = False
         collector = self.collector_class(
-            api=mock_api, settings=settings, registry=isolated_registry
+            api=mock_api, settings=settings, inventory=inventory, registry=isolated_registry
         )
 
         await collector._collect_impl()
@@ -132,7 +134,7 @@ class TestClientsCollector(BaseCollectorTest):
         """An admitted clients group with no organizations is explicitly inapplicable."""
         collector._should_run_group = MagicMock(return_value=True)  # type: ignore[method-assign]
         collector._mark_group_not_applicable = MagicMock()  # type: ignore[method-assign]
-        collector.api_helper.get_organizations = AsyncMock(return_value=[])
+        collector.inventory.get_organizations = AsyncMock(return_value=[])
 
         await collector._collect_impl()
 
@@ -186,7 +188,7 @@ class TestClientsCollector(BaseCollectorTest):
 
         # Verify success
         self.assert_collector_success(collector, metrics)
-        self.assert_api_call_tracked(collector, metrics, "getOrganizations")
+        self.assert_api_call_tracked(collector, metrics, "getNetworkClients")
 
     async def test_collect_basic_client_metrics(self, collector, mock_api_builder, metrics):
         """Test collection of basic client metrics."""
@@ -640,9 +642,9 @@ class TestClientsCollector(BaseCollectorTest):
             await self.run_collector(collector)
 
         metrics.assert_counter_value(
-            "meraki_exporter_collector_errors",
+            "io_m7kni_exporter_collector_errors",
             1,
-            collector="ClientsCollector",
+            io_m7kni_exporter_collector_name="ClientsCollector",
             error_type="api_client_error",
         )
 
@@ -684,9 +686,9 @@ class TestClientsCollector(BaseCollectorTest):
             await self.run_collector(collector)
 
         metrics.assert_counter_value(
-            "meraki_exporter_collector_errors",
+            "io_m7kni_exporter_collector_errors",
             1,
-            collector="ClientsCollector",
+            io_m7kni_exporter_collector_name="ClientsCollector",
             error_type="api_client_error",
         )
         api.wireless.getNetworkWirelessSignalQualityHistory.assert_called_once()
@@ -1366,7 +1368,12 @@ class TestClientsCollector(BaseCollectorTest):
         metrics.assert_metric_not_set("meraki_wireless_client_rssi")
 
     async def test_client_metrics_are_expiration_tracked(
-        self, mock_api_builder, settings, isolated_registry, rate_limiter
+        self,
+        mock_api_builder,
+        settings,
+        isolated_registry,
+        rate_limiter,
+        inventory,
     ):
         """Client metric families route through _set_metric for expiration tracking (#533)."""
         settings.clients.enabled = True
@@ -1397,10 +1404,10 @@ class TestClientsCollector(BaseCollectorTest):
             api=api,
             settings=settings,
             registry=isolated_registry,
+            inventory=inventory,
             expiration_manager=expiration_manager,
             rate_limiter=rate_limiter,
         )
-        collector.api_helper.api = api
 
         with patch.object(collector.dns_resolver, "resolve_multiple") as mock_resolve:
             mock_resolve.return_value = {}
@@ -1426,19 +1433,22 @@ class TestClientsCollectorMemoryAndDNSMetrics(BaseCollectorTest):
         return settings
 
     @pytest.fixture
-    def collector(self, mock_api, settings_with_clients_enabled, isolated_registry, rate_limiter):
+    def collector(
+        self, mock_api, settings_with_clients_enabled, isolated_registry, inventory, rate_limiter
+    ):
         """Build a clients-enabled collector on the isolated registry."""
         return self.collector_class(
             api=mock_api,
             settings=settings_with_clients_enabled,
+            inventory=inventory,
             registry=isolated_registry,
             rate_limiter=rate_limiter,
         )
 
     def _update_collector_api(self, collector: ClientsCollector, api: MagicMock) -> None:
-        """Point both the collector and its API helper at the mock API."""
+        """Point the collector and its inventory at the mock API."""
         collector.api = api
-        collector.api_helper.api = api
+        collector.inventory.api = api
 
     async def test_collect_invokes_client_store_eviction(
         self, collector, mock_api_builder, metrics
