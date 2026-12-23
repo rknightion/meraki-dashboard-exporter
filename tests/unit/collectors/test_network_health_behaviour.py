@@ -1105,6 +1105,22 @@ class TestScheduled(NetworkHealthBehaviour):
         assert set(costs.values()) == {2}
         assert len(costs) == 6
 
+    async def test_a_small_estate_is_polled_at_each_groups_floor(self, scheduler) -> None:
+        """With budget to spare, nothing is asked more often than its data changes (#541)."""
+        assert {
+            group.name.value: scheduler.interval_for(group.name)
+            for group in NetworkHealthCollector.endpoint_groups
+        } == {
+            "nh_channel_utilization": 300,
+            "nh_connection_stats": 1800,
+            "nh_data_rates": 300,
+            "nh_bluetooth": 300,
+            "nh_failed_connections": 3600,
+            "nh_latency_stats": 3600,
+            "nh_air_marshal": 3600,
+            "nh_mesh": 3600,
+        }
+
     async def test_an_organisation_without_wireless_has_nothing_due(self, scheduler) -> None:
         """#789: a group with no work must not read as due for ever."""
         shape = dict.fromkeys(OrgShape.__dataclass_fields__, 0)
