@@ -1410,6 +1410,54 @@ class TestFamilies(DeviceBehaviour):
 
         assert bool(dashboard.sent("getNetworkApplianceSecurityMalware")) is asked
 
+    @pytest.mark.parametrize(
+        ("model", "product", "operation"),
+        [
+            ("MR56", "wireless", CLIENTS),
+            ("MR56", "wireless", "getNetworkWirelessDevicesConnectionStats"),
+            ("MR56", "wireless", "getOrganizationWirelessDevicesEthernetStatuses"),
+            ("MR56", "wireless", "getOrganizationWirelessDevicesPacketLossByNetwork"),
+            ("MR56", "wireless", "getOrganizationWirelessDevicesSystemCpuLoadHistory"),
+            ("MR56", "wireless", "getOrganizationWirelessSsidsStatusesByDevice"),
+            ("MR56", "wireless", "getOrganizationSummaryTopSsidsByUsage"),
+            ("MS120-8LP", "switch", "getDeviceSwitchPortsStatusesPackets"),
+            ("MS120-8LP", "switch", "getNetworkSwitchStp"),
+            ("MS120-8LP", "switch", "getNetworkSwitchDhcpV4ServersSeen"),
+            (
+                "MS120-8LP",
+                "switch",
+                "getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice",
+            ),
+            ("MS120-8LP", "switch", "getNetworkSwitchLinkAggregations"),
+        ],
+    )
+    async def test_failed_family_request_is_counted(
+        self, collector, dashboard, published, model: str, product: str, operation: str
+    ) -> None:
+        """#511: a failure that costs only its own series still counts as a collector error."""
+        serve(dashboard, [device(model=model, product=product)])
+        dashboard.reply(PORTS, ports(SWITCH))
+        dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        assert len(dashboard.sent(operation)) == 1
+        errors = "meraki_exporter_collector_errors_total"
+        assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+
+    async def test_failed_switch_is_counted(
+        self, collector, dashboard, published, settings
+    ) -> None:
+        """#511, for a switch read on its own."""
+        settings.api.ms_port_status_use_org_endpoint = False
+        serve(dashboard, [device()])
+        dashboard.reply("getDeviceSwitchPortsStatuses", EXHAUSTED)
+
+        await collector.collect()
+
+        errors = "meraki_exporter_collector_errors_total"
+        assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+
     @pytest.mark.parametrize("failing", [PORTS, CLIENTS, APPLIANCE, GATEWAY])
     async def test_one_family_failing_leaves_the_rest(
         self, collector, dashboard, published, failing: str
@@ -1439,9 +1487,5 @@ class TestFamilies(DeviceBehaviour):
         for operation, (metric, _) in expected.items():
             assert bool(published.series(metric)) is (operation != failing), metric
         assert len(published.series(UP)) == 4
-        # The wireless collectors log a failed request and do not count it, so CLIENTS is left out.
-        if failing != CLIENTS:
-            errors = "meraki_exporter_collector_errors_total"
-            assert (
-                published.value(errors, collector="DeviceCollector", error_type="validation") == 1
-            )
+        errors = "meraki_exporter_collector_errors_total"
+        assert published.value(errors, collector="DeviceCollector", error_type="validation") == 1
