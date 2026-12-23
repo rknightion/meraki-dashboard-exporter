@@ -10,7 +10,7 @@ the org-wide `MTSensorCollector`.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,11 +19,7 @@ from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import MTMetricName, ProductType
 from ..core.domain_models import SensorAlertsOverviewByMetric
-from ..core.error_handling import (
-    ErrorCategory,
-    validate_response_format,
-    with_error_handling,
-)
+from ..core.error_handling import ErrorCategory, with_error_handling
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
 from ..core.logging_helpers import LogContext, log_metric_collection_summary
@@ -535,15 +531,11 @@ class MTSensorAlertsCollector(MetricCollector):
         """
         if self.api is None:
             raise RuntimeError("API client not initialized")
-        raw = await facade_for(self).call(
-            "getNetworkSensorAlertsCurrentOverviewByMetric",
+        return await facade_for(self).call(
             self.api.sensor.getNetworkSensorAlertsCurrentOverviewByMetric,
             network_id,
+            expect=dict,
         )
-        result = validate_response_format(
-            raw, expected_type=dict, operation="getNetworkSensorAlertsCurrentOverviewByMetric"
-        )
-        return cast(dict[str, Any], result)
 
     @log_api_call("getNetworkSensorAlertsProfiles")
     @with_error_handling(
@@ -571,15 +563,9 @@ class MTSensorAlertsCollector(MetricCollector):
         """
         if self.api is None:
             raise RuntimeError("API client not initialized")
-        raw = await facade_for(self).call(
-            "getNetworkSensorAlertsProfiles",
-            self.api.sensor.getNetworkSensorAlertsProfiles,
-            network_id,
+        return await facade_for(self).call(
+            self.api.sensor.getNetworkSensorAlertsProfiles, network_id, expect=list
         )
-        result = validate_response_format(
-            raw, expected_type=list, operation="getNetworkSensorAlertsProfiles"
-        )
-        return cast(list[dict[str, Any]], result)
 
     @log_api_call("getNetworkSensorRelationships")
     @with_error_handling(
@@ -606,12 +592,6 @@ class MTSensorAlertsCollector(MetricCollector):
         """
         if self.api is None:
             raise RuntimeError("API client not initialized")
-        raw = await facade_for(self).call(
-            "getNetworkSensorRelationships",
-            self.api.sensor.getNetworkSensorRelationships,
-            network_id,
+        return await facade_for(self).call(
+            self.api.sensor.getNetworkSensorRelationships, network_id, expect=list
         )
-        result = validate_response_format(
-            raw, expected_type=list, operation="getNetworkSensorRelationships"
-        )
-        return cast(list[dict[str, Any]], result)
