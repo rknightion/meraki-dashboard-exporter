@@ -53,8 +53,8 @@ HA_OP = "getOrganizationUplinksStatuses"
 MG_OPERATIONS = (STATUSES, BANDS_OP, TOWERS_OP, ESIMS_OP, HA_OP)
 FAMILIES_OF = {
     STATUSES: (INFO, RSRP, RSRQ, ROAMING),
-    BANDS_OP: (),
-    TOWERS_OP: (),
+    BANDS_OP: (BANDS,),
+    TOWERS_OP: (CELL,),
     ESIMS_OP: (ESIMS, ESIM_INFO, ESIM_ACTIVE),
     HA_OP: (HA_ENABLED, HA_ROLE),
 }
@@ -404,6 +404,113 @@ class TestUplinks(MGBehaviour):
             assert owners == {("1", GATEWAY), ("2", OTHER)}, metric
 
 
+class TestBandsAndCells(MGBehaviour):
+    """The cellular bands and towers operations."""
+
+    async def test_counts(self, collector, dashboard, published) -> None:
+        """One count per slot, radio technology and state."""
+        serve(dashboard)
+
+        await collector.collect()
+
+        keyed = {**LABELS, "slot": "sim1", "connection_type": "lte"}
+        assert published.series(BANDS) == {
+            frozenset({**keyed, "status": "masked"}.items()): 1,
+            frozenset({**keyed, "status": "enabled"}.items()): 2,
+            frozenset({**keyed, "status": "supported"}.items()): 3,
+        }
+
+    async def test_slots_and_technologies(self, collector, dashboard, published) -> None:
+        """Each slot and signal type is counted apart."""
+        serve(dashboard)
+        row = bands()
+        row["bySlot"][0]["bySignalType"].append({"type": "5GSA", "enabled": ["n30"]})
+        row["bySlot"].append({"slot": "sim2", "bySignalType": [{"type": "LTE", "enabled": []}]})
+        dashboard.reply(BANDS_OP, items(row))
+
+        await collector.collect()
+
+        assert published.value(BANDS, slot="sim1", connection_type="lte", status="enabled") == 2
+        assert published.value(BANDS, slot="sim1", connection_type="5gSa", status="enabled") == 1
+        assert published.value(BANDS, slot="sim2", connection_type="lte", status="enabled") == 0
+
+    async def test_missing_list_is_not_zero(self, collector, dashboard, published) -> None:
+        """No list says nothing; an empty list says none."""
+        serve(dashboard)
+        dashboard.reply(BANDS_OP, items(bands(masked=None, enabled=[])))
+
+        await collector.collect()
+
+        assert published.value(BANDS, status="masked") is None
+        assert published.value(BANDS, status="enabled") == 0
+
+    async def test_all_masked(self, collector, dashboard, published) -> None:
+        """The operation page: 'all' stands for every band, so it is not a count of one."""
+        serve(dashboard)
+        dashboard.reply(BANDS_OP, items(bands(masked=["all"])))
+
+        await collector.collect()
+
+        assert published.value(BANDS, status="masked") == 3
+
+    async def test_values_outside_the_enums(self, collector, dashboard, published) -> None:
+        """Slots and types outside the documented enums do not become new label values."""
+        serve(dashboard)
+        row = bands()
+        row["bySlot"].append({"slot": "sim9", "bySignalType": [{"type": "LTE", "enabled": []}]})
+        row["bySlot"][0]["bySignalType"].append({"type": "6G", "enabled": ["1"]})
+        dashboard.reply(BANDS_OP, items(row))
+
+        await collector.collect()
+
+        labels = [dict(key) for key in published.series(BANDS)]
+        assert {item["slot"] for item in labels} == {"sim1"}
+        assert {item["connection_type"] for item in labels} == {"lte", "other"}
+
+    async def test_serving_cell(self, collector, dashboard, published) -> None:
+        """The info metric carries the cell and its tracking area."""
+        serve(dashboard)
+
+        await collector.collect()
+
+        assert published.series(CELL) == {
+            frozenset({**LABELS, "cell_id": "1234567890", "tac": "0x3F2A"}.items()): 1
+        }
+
+    async def test_unreported_cell(self, collector, dashboard, published) -> None:
+        """The operation page: both are null when no cell has been reported."""
+        serve(dashboard)
+        dashboard.reply(TOWERS_OP, items(tower(cell=None, tac=None)))
+
+        await collector.collect()
+
+        assert published.series(CELL) == {}
+        assert published.series(ERRORS) == {}
+
+    async def test_all_pages_are_read(self, collector, dashboard, published) -> None:
+        """Both operations page with Link headers."""
+        serve(dashboard, [device(), device(OTHER)])
+        dashboard.reply(BANDS_OP, pages=[items(bands()), items(bands(OTHER))])
+        dashboard.reply(TOWERS_OP, pages=[items(tower()), items(tower(OTHER))])
+
+        await collector.collect()
+
+        for serial in (GATEWAY, OTHER):
+            assert published.value(BANDS, serial=serial, status="enabled") == 2
+            assert published.value(CELL, serial=serial) == 1
+
+    async def test_other_cellular_devices(self, collector, dashboard, published) -> None:
+        """Both operations list every cellular device; an MX is not an MG."""
+        serve(dashboard, [device(), device(APPLIANCE, "MX68CW", "appliance")])
+        dashboard.reply(BANDS_OP, items(bands(), bands(APPLIANCE)))
+        dashboard.reply(TOWERS_OP, items(tower(), tower(APPLIANCE)))
+
+        await collector.collect()
+
+        for metric in (BANDS, CELL):
+            assert {dict(key)["serial"] for key in published.series(metric)} == {GATEWAY}
+
+
 class TestEsims(MGBehaviour):
     """getOrganizationCellularGatewayEsimsInventory."""
 
@@ -547,7 +654,7 @@ class TestNetworkFilter(MGBehaviour):
         await collector.collect()
 
         for metric in ALL_METRICS:
-            if metric in {ESIMS, BANDS, CELL}:
+            if metric == ESIMS:
                 continue
             serials = {dict(key)["serial"] for key in published.series(metric)}
             assert serials == {GATEWAY}, metric
@@ -642,6 +749,7 @@ class TestLifetime(MGBehaviour):
         ("group", "metrics"),
         [
             ("mg_uplink_status", (INFO, RSRP, RSRQ, ROAMING)),
+            ("mg_cellular_config", (BANDS, CELL)),
             ("mg_esims", (ESIMS, ESIM_INFO, ESIM_ACTIVE)),
             ("mg_ha", (HA_ENABLED, HA_ROLE)),
         ],
