@@ -32,6 +32,8 @@ from ...core.scheduler import EndpointGroupName
 from ..subcollector_mixin import SubCollectorMixin
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from meraki import DashboardAPI
 
     from ...core.config import Settings
@@ -181,6 +183,16 @@ class MXFirewallCollector(SubCollectorMixin):
             self._last_vlan_config_collection, network_id, EndpointGroupName.MX_VLAN_CONFIG
         )
 
+    def _mark_answered(
+        self, group: EndpointGroupName, failures: Sequence[ErrorCategory | None]
+    ) -> None:
+        """Record a successful fetch of the group when at least one request was answered.
+
+        A 402 or 404 is an answer: there is nothing to ask for.
+        """
+        if any(f in {None, ErrorCategory.API_NOT_AVAILABLE} for f in failures):
+            self.parent._mark_group_ran(group)
+
     async def _deployment_mode(self, network_id: str) -> str | None:
         """Return the network's appliance deploymentMode, refreshed per mx_appliance_settings.
 
@@ -219,6 +231,7 @@ class MXFirewallCollector(SubCollectorMixin):
                 error_type=type(e).__name__,
             )
             return self._deployment_modes.get(network_id)
+        self.parent._mark_group_ran(EndpointGroupName.MX_APPLIANCE_SETTINGS)
         if mode:
             self._deployment_modes[network_id] = mode
         return self._deployment_modes.get(network_id)
@@ -373,18 +386,12 @@ class MXFirewallCollector(SubCollectorMixin):
         await self.collect_nat_config(org_id, network_id)
         await self.collect_vlan_config(org_id, network_id)
 
-    @log_api_call("getNetworkApplianceFirewallL3FirewallRules")
-    @with_error_handling(
-        operation="Collect MX firewall rules",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
     async def collect_firewall_rules(self, org_id: str, network_id: str) -> None:
         """Collect firewall rule counts and default policy for a single network.
 
         Fetches L3 and L7 firewall rules for the given appliance network.
-        The last rule in the L3 rule list is always the default rule and is
-        excluded from the user-defined rule count.
+        When the L3 list ends with the "Default rule", that rule gives the
+        default policy and is excluded from the user-defined rule count.
 
         Parameters
         ----------
@@ -401,71 +408,14 @@ class MXFirewallCollector(SubCollectorMixin):
             }
             ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_FIREWALL_CONFIG)
 
-            # L3 rules. Wrap in validate_response_format so an SDK exhausted-retry
-            # error shape (a dict with an "errors" key) raises instead of silently
-            # yielding empty rules and emitting a false-zero rule count (F-034).
-            l3_response = await facade_for(self).call(
-                "getNetworkApplianceFirewallL3FirewallRules",
-                self.api.appliance.getNetworkApplianceFirewallL3FirewallRules,
-                network_id,
-            )
-            l3_data = validate_response_format(
-                l3_response,
-                expected_type=dict,
-                operation="getNetworkApplianceFirewallL3FirewallRules",
-            )
-            l3_rules = ApplianceFirewallRules.model_validate(l3_data).rules
-
-            # The last rule is always the built-in default rule; exclude it from the count
-            user_l3_rules = [r for r in l3_rules if (r.comment or "") != "Default rule"]
-
-            self.parent._set_metric(
-                self._firewall_rules_total,
-                {**base_labels, LabelName.RULE_TYPE: "L3"},
-                float(len(user_l3_rules)),
-                ttl_seconds=ttl_seconds,
-            )
-
-            # Default policy: determined from the last rule's policy field
-            if l3_rules:
-                default_rule = l3_rules[-1]
-                default_policy = default_rule.policy or "deny"
-                self.parent._set_metric(
-                    self._firewall_default_policy,
-                    base_labels,
-                    1.0 if default_policy == "allow" else 0.0,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            # L7 rules (same error-shape normalization as L3)
-            l7_response = await facade_for(self).call(
-                "getNetworkApplianceFirewallL7FirewallRules",
-                self.api.appliance.getNetworkApplianceFirewallL7FirewallRules,
-                network_id,
-            )
-            l7_data = validate_response_format(
-                l7_response,
-                expected_type=dict,
-                operation="getNetworkApplianceFirewallL7FirewallRules",
-            )
-            l7_rules = ApplianceFirewallRules.model_validate(l7_data).rules
-
-            self.parent._set_metric(
-                self._firewall_rules_total,
-                {**base_labels, LabelName.RULE_TYPE: "L7"},
-                float(len(l7_rules)),
-                ttl_seconds=ttl_seconds,
-            )
-
-            self._mark_firewall_rules_collected(network_id)
-
-            logger.debug(
-                "Collected firewall rules",
-                org_id=org_id,
-                network_id=network_id,
-                l3_user_rules=len(user_l3_rules),
-                l7_rules=len(l7_rules),
-            )
+            # Each request gives None, or the category of its failure, and fails on its own.
+            failures = [
+                await self._collect_l3_rules(org_id, network_id, base_labels, ttl_seconds),
+                await self._collect_l7_rules(org_id, network_id, base_labels, ttl_seconds),
+            ]
+            self._mark_answered(EndpointGroupName.MX_FIREWALL_CONFIG, failures)
+            if not any(failures):
+                self._mark_firewall_rules_collected(network_id)
         else:
             logger.debug(
                 "Skipping firewall rules collection (group interval not yet elapsed)",
@@ -474,12 +424,90 @@ class MXFirewallCollector(SubCollectorMixin):
                 interval_seconds=self.parent._group_interval(EndpointGroupName.MX_FIREWALL_CONFIG),
             )
 
-    @log_api_call("getNetworkApplianceContentFiltering")
+    @log_api_call("getNetworkApplianceFirewallL3FirewallRules")
     @with_error_handling(
-        operation="Collect MX security config (content filtering, malware, IDS/IPS)",
+        operation="Collect MX L3 firewall rules",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
+    async def _collect_l3_rules(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the L3 rule count and default policy of a network."""
+        # L3 rules. Wrap in validate_response_format so an SDK exhausted-retry
+        # error shape (a dict with an "errors" key) raises instead of silently
+        # yielding empty rules and emitting a false-zero rule count (F-034).
+        l3_response = await facade_for(self).call(
+            "getNetworkApplianceFirewallL3FirewallRules",
+            self.api.appliance.getNetworkApplianceFirewallL3FirewallRules,
+            network_id,
+        )
+        l3_data = validate_response_format(
+            l3_response,
+            expected_type=dict,
+            operation="getNetworkApplianceFirewallL3FirewallRules",
+        )
+        l3_rules = ApplianceFirewallRules.model_validate(l3_data).rules
+
+        # The built-in default rule is not a user rule, and may be missing from the list.
+        user_l3_rules = [r for r in l3_rules if r.comment != "Default rule"]
+
+        self.parent._set_metric(
+            self._firewall_rules_total,
+            {**base_labels, LabelName.RULE_TYPE: "L3"},
+            float(len(user_l3_rules)),
+            ttl_seconds=ttl_seconds,
+        )
+
+        # Without a default rule at the end the default policy is not known.
+        if l3_rules and l3_rules[-1].comment == "Default rule" and l3_rules[-1].policy:
+            self.parent._set_metric(
+                self._firewall_default_policy,
+                base_labels,
+                1.0 if l3_rules[-1].policy == "allow" else 0.0,
+                ttl_seconds=ttl_seconds,
+            )
+
+    @log_api_call("getNetworkApplianceFirewallL7FirewallRules")
+    @with_error_handling(
+        operation="Collect MX L7 firewall rules",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_l7_rules(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the L7 rule count of a network."""
+        # L7 rules (same error-shape normalization as L3)
+        l7_response = await facade_for(self).call(
+            "getNetworkApplianceFirewallL7FirewallRules",
+            self.api.appliance.getNetworkApplianceFirewallL7FirewallRules,
+            network_id,
+        )
+        l7_data = validate_response_format(
+            l7_response,
+            expected_type=dict,
+            operation="getNetworkApplianceFirewallL7FirewallRules",
+        )
+        l7_rules = ApplianceFirewallRules.model_validate(l7_data).rules
+
+        self.parent._set_metric(
+            self._firewall_rules_total,
+            {**base_labels, LabelName.RULE_TYPE: "L7"},
+            float(len(l7_rules)),
+            ttl_seconds=ttl_seconds,
+        )
+
     async def collect_security_config(
         self, org_id: str, network_id: str, *, vmx_only: bool = False
     ) -> None:
@@ -517,6 +545,43 @@ class MXFirewallCollector(SubCollectorMixin):
         }
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_SECURITY_CONFIG)
 
+        failures = [
+            await self._collect_content_filtering(org_id, network_id, base_labels, ttl_seconds)
+        ]
+        if vmx_only and await self._deployment_mode(network_id) == "passthrough":
+            logger.debug(
+                "Skipping malware protection (vMX in passthrough mode)",
+                org_id=org_id,
+                network_id=network_id,
+            )
+        else:
+            failures.append(
+                await self._collect_malware_settings(org_id, network_id, base_labels, ttl_seconds)
+            )
+
+        failures.append(
+            await self._collect_intrusion_settings(org_id, network_id, base_labels, ttl_seconds)
+        )
+
+        self._mark_answered(EndpointGroupName.MX_SECURITY_CONFIG, failures)
+        if not any(failures):
+            self._mark_security_config_collected(network_id)
+
+    @log_api_call("getNetworkApplianceContentFiltering")
+    @with_error_handling(
+        operation="Collect MX content filtering settings",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_content_filtering(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the content filtering list sizes of a network."""
         # Content filtering. The 400/404 handler mirrors the malware and intrusion
         # handlers below; whether this endpoint ever refuses is unconfirmed.
         try:
@@ -560,15 +625,21 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
-        if vmx_only and await self._deployment_mode(network_id) == "passthrough":
-            logger.debug(
-                "Skipping malware protection (vMX in passthrough mode)",
-                org_id=org_id,
-                network_id=network_id,
-            )
-        else:
-            await self._collect_malware_settings(org_id, network_id, base_labels, ttl_seconds)
-
+    @log_api_call("getNetworkApplianceSecurityIntrusion")
+    @with_error_handling(
+        operation="Collect MX intrusion settings",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_intrusion_settings(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the IDS/IPS mode and ruleset of a network."""
         # IDS/IPS (intrusion) -- 400/404 without an Advanced Security license.
         try:
             intrusion_response = await facade_for(self).call(
@@ -583,19 +654,13 @@ class MXFirewallCollector(SubCollectorMixin):
             )
             intrusion = ApplianceSecurityIntrusionSettings.model_validate(intrusion_data)
             if intrusion.mode:
-                self.parent._set_metric(
-                    self._ids_mode,
-                    {**base_labels, LabelName.MODE: intrusion.mode},
-                    1.0,
-                    ttl_seconds=ttl_seconds,
-                )
+                labels = {**base_labels, LabelName.MODE: intrusion.mode}
+                self.parent._set_metric(self._ids_mode, labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(self._ids_mode, (network_id,), [labels])
             if intrusion.idsRulesets:
-                self.parent._set_metric(
-                    self._ids_ruleset,
-                    {**base_labels, LabelName.RULESET: intrusion.idsRulesets},
-                    1.0,
-                    ttl_seconds=ttl_seconds,
-                )
+                labels = {**base_labels, LabelName.RULESET: intrusion.idsRulesets}
+                self.parent._set_metric(self._ids_ruleset, labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(self._ids_ruleset, (network_id,), [labels])
         except APIError as e:
             if e.status in {400, 404}:
                 logger.debug(
@@ -607,15 +672,20 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
-        self._mark_security_config_collected(network_id)
-
+    @log_api_call("getNetworkApplianceSecurityMalware")
+    @with_error_handling(
+        operation="Collect MX malware protection settings",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_malware_settings(
         self,
         org_id: str,
         network_id: str,
         base_labels: dict[LabelName, str],
         ttl_seconds: float | None,
-    ) -> None:
+    ) -> ErrorCategory | None:
         """Collect Advanced Malware Protection settings; 400/404 without an Advanced Security license."""
         try:
             malware_response = await facade_for(self).call(
@@ -629,12 +699,13 @@ class MXFirewallCollector(SubCollectorMixin):
                 operation="getNetworkApplianceSecurityMalware",
             )
             malware = ApplianceSecurityMalwareSettings.model_validate(malware_data)
-            self.parent._set_metric(
-                self._malware_protection_enabled,
-                base_labels,
-                1.0 if malware.mode == "enabled" else 0.0,
-                ttl_seconds=ttl_seconds,
-            )
+            if malware.mode:
+                self.parent._set_metric(
+                    self._malware_protection_enabled,
+                    base_labels,
+                    1.0 if malware.mode == "enabled" else 0.0,
+                    ttl_seconds=ttl_seconds,
+                )
             self.parent._set_metric(
                 self._malware_allowed_urls,
                 base_labels,
@@ -658,12 +729,6 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
-    @log_api_call("getNetworkApplianceFirewallPortForwardingRules")
-    @with_error_handling(
-        operation="Collect MX port-forwarding/NAT config",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
     async def collect_nat_config(self, org_id: str, network_id: str) -> None:
         """Collect port-forwarding and NAT rule counts for a network (#288).
 
@@ -692,6 +757,30 @@ class MXFirewallCollector(SubCollectorMixin):
         }
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_NAT_CONFIG)
 
+        failures = [
+            await self._collect_port_forwarding(org_id, network_id, base_labels, ttl_seconds),
+            await self._collect_one_to_one_nat(org_id, network_id, base_labels, ttl_seconds),
+            await self._collect_one_to_many_nat(org_id, network_id, base_labels, ttl_seconds),
+        ]
+        self._mark_answered(EndpointGroupName.MX_NAT_CONFIG, failures)
+        if not any(failures):
+            self._mark_nat_config_collected(network_id)
+
+    @log_api_call("getNetworkApplianceFirewallPortForwardingRules")
+    @with_error_handling(
+        operation="Collect MX port forwarding rules",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_port_forwarding(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the port forwarding rule count of a network."""
         pf_response = await facade_for(self).call(
             "getNetworkApplianceFirewallPortForwardingRules",
             self.api.appliance.getNetworkApplianceFirewallPortForwardingRules,
@@ -710,6 +799,21 @@ class MXFirewallCollector(SubCollectorMixin):
             ttl_seconds=ttl_seconds,
         )
 
+    @log_api_call("getNetworkApplianceFirewallOneToOneNatRules")
+    @with_error_handling(
+        operation="Collect MX 1:1 NAT rules",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_one_to_one_nat(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the 1:1 NAT rule count of a network."""
         one_to_one_response = await facade_for(self).call(
             "getNetworkApplianceFirewallOneToOneNatRules",
             self.api.appliance.getNetworkApplianceFirewallOneToOneNatRules,
@@ -728,6 +832,21 @@ class MXFirewallCollector(SubCollectorMixin):
             ttl_seconds=ttl_seconds,
         )
 
+    @log_api_call("getNetworkApplianceFirewallOneToManyNatRules")
+    @with_error_handling(
+        operation="Collect MX 1:many NAT rules",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_one_to_many_nat(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the 1:many NAT rule count of a network."""
         one_to_many_response = await facade_for(self).call(
             "getNetworkApplianceFirewallOneToManyNatRules",
             self.api.appliance.getNetworkApplianceFirewallOneToManyNatRules,
@@ -746,14 +865,6 @@ class MXFirewallCollector(SubCollectorMixin):
             ttl_seconds=ttl_seconds,
         )
 
-        self._mark_nat_config_collected(network_id)
-
-    @log_api_call("getNetworkApplianceVlans")
-    @with_error_handling(
-        operation="Collect MX VLAN/static-route config",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
     async def collect_vlan_config(self, org_id: str, network_id: str) -> None:
         """Collect VLAN and static-route counts for a network (#289).
 
@@ -798,6 +909,27 @@ class MXFirewallCollector(SubCollectorMixin):
         }
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VLAN_CONFIG)
 
+        failures = [
+            await self._collect_vlans(org_id, network_id, base_labels, ttl_seconds),
+            await self._collect_static_routes(org_id, network_id, base_labels, ttl_seconds),
+        ]
+        self._mark_answered(EndpointGroupName.MX_VLAN_CONFIG, failures)
+
+    @log_api_call("getNetworkApplianceVlans")
+    @with_error_handling(
+        operation="Collect MX VLANs",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_vlans(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the VLAN count of a network."""
         try:
             vlans_response = await facade_for(self).call(
                 "getNetworkApplianceVlans",
@@ -827,6 +959,21 @@ class MXFirewallCollector(SubCollectorMixin):
             else:
                 raise
 
+    @log_api_call("getNetworkApplianceStaticRoutes")
+    @with_error_handling(
+        operation="Collect MX static routes",
+        continue_on_error=True,
+        return_error_category=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_static_routes(
+        self,
+        org_id: str,
+        network_id: str,
+        base_labels: dict[LabelName, str],
+        ttl_seconds: float | None,
+    ) -> ErrorCategory | None:
+        """Collect the static route counts of a network."""
         try:
             routes_response = await facade_for(self).call(
                 "getNetworkApplianceStaticRoutes",
@@ -841,7 +988,7 @@ class MXFirewallCollector(SubCollectorMixin):
                     network_id=network_id,
                     status=e.status,
                 )
-                return
+                return None
             raise
         routes_data = validate_response_format(
             routes_response,

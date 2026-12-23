@@ -167,6 +167,10 @@ class MXCollector(BaseDeviceCollector):
         """Delegate metric setting to the parent DeviceCollector."""
         return self.parent._set_metric(*args, **kwargs)
 
+    def _expire_absent_series(self, *args: Any, **kwargs: Any) -> None:
+        """Delegate dropping the series of an ended state to the parent DeviceCollector."""
+        self.parent._expire_absent_series(*args, **kwargs)
+
     # -- scheduler gate delegation (#617) ----------------------------------
     # MXVpnCollector / MXFirewallCollector take *this* MXCollector as their
     # ``parent``, but the scheduler gate helpers live on the top-level
@@ -360,6 +364,7 @@ class MXCollector(BaseDeviceCollector):
                 "No performance score available for MX device",
                 serial=serial,
             )
+            self._mark_group_ran(EndpointGroupName.MX_PERFORMANCE)
             return
 
         resp = validate_response_format(
@@ -367,6 +372,7 @@ class MXCollector(BaseDeviceCollector):
             expected_type=dict,
             operation="getDeviceAppliancePerformance",
         )
+        self._mark_group_ran(EndpointGroupName.MX_PERFORMANCE)
 
         perf = resp.get("perfScore")
         if perf is not None:
@@ -424,6 +430,7 @@ class MXCollector(BaseDeviceCollector):
         # Mark after a successful fetch (before emit) so a failed call retries on
         # the next cycle rather than being throttled out.
         self._mark_dhcp_subnets_collected(serial)
+        self._mark_group_ran(EndpointGroupName.MX_DHCP_SUBNETS)
 
         subnets = [ApplianceDhcpSubnet.model_validate(s) for s in resp]
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.MX_DHCP_SUBNETS)
@@ -508,9 +515,8 @@ class MXCollector(BaseDeviceCollector):
 
         # NB: do NOT clear the gauge's label series here. This runs once per org
         # (concurrently across orgs, sharing one gauge instance), so a global
-        # _metrics.clear() would wipe every other org's series mid-cycle. Stale
-        # label series (status transitions) are removed by the metric expiration
-        # manager via parent._set_metric tracking instead.
+        # _metrics.clear() would wipe every other org's series mid-cycle. A changed
+        # status drops the uplink's old series through _expire_absent_series instead.
 
         # Resolve allowed network IDs for filter enforcement on org-wide responses.
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
@@ -554,6 +560,9 @@ class MXCollector(BaseDeviceCollector):
 
                 ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_UPLINK_STATUS)
                 self.parent._set_metric(self._mx_uplink_info, labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(
+                    self._mx_uplink_info, (serial, interface), [labels]
+                )
 
                 signal_data = uplink.get("signalStat")
                 if interface != "cellular" or not isinstance(signal_data, dict):

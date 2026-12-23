@@ -128,8 +128,8 @@ class MXHACollector(SubCollectorMixin):
         # NB: do NOT clear the gauges here. collect_redundancy runs once per org
         # (concurrently across orgs, sharing one gauge instance), so a global
         # _metrics.clear() would wipe every other org's mode/role series mid-cycle.
-        # mode/serial label churn is reclaimed by the metric expiration manager via
-        # parent._set_metric tracking instead.
+        # A changed mode drops the network's old series (_expire_absent_series), and a
+        # serial that leaves the pair is reclaimed by the metric expiration manager.
 
         allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
@@ -151,29 +151,26 @@ class MXHACollector(SubCollectorMixin):
                 org_name=org_name,
             )
 
-            self.parent._set_metric(
-                self._mx_ha_enabled,
-                network_labels,
-                1.0 if row.enabled else 0.0,
-                MXMetricName.MX_HA_ENABLED.value,
-                ttl_seconds=ttl_seconds,
-            )
-            emitted += 1
+            # A row without the flag or the mode does not say that HA is off.
+            if row.enabled is not None:
+                self.parent._set_metric(
+                    self._mx_ha_enabled,
+                    network_labels,
+                    1.0 if row.enabled else 0.0,
+                    MXMetricName.MX_HA_ENABLED.value,
+                    ttl_seconds=ttl_seconds,
+                )
+                emitted += 1
 
-            mode = row.mode
-            mode_labels = create_labels(
-                org_id=org_id,
-                network_id=network_id,
-                mode=mode,
-            )
-            self.parent._set_metric(
-                self._mx_ha_mode,
-                mode_labels,
-                1,
-                MXMetricName.MX_HA_MODE.value,
-                ttl_seconds=ttl_seconds,
-            )
-            emitted += 1
+            if row.mode:
+                mode_labels = create_labels(
+                    org_id=org_id,
+                    network_id=network_id,
+                    mode=row.mode,
+                )
+                self.parent._set_metric(self._mx_ha_mode, mode_labels, 1, ttl_seconds=ttl_seconds)
+                self.parent._expire_absent_series(self._mx_ha_mode, (network_id,), [mode_labels])
+                emitted += 1
 
             for designation in row.designations:
                 serial = designation.serial

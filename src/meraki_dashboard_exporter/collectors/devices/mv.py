@@ -297,7 +297,8 @@ class MVCollector(BaseDeviceCollector):
         true live value set, until verified) normalizes to ``"other"`` so
         cardinality stays bounded regardless.
         """
-        allowed = {"complete", "onboarding", "failed", "settingUp"}
+        # "pending onboarding" is the example in the API document.
+        allowed = {"complete", "onboarding", "pending onboarding", "failed", "settingUp"}
         return status if status in allowed else "other"
 
     async def collect(self, device: dict[str, Any]) -> None:
@@ -410,6 +411,7 @@ class MVCollector(BaseDeviceCollector):
         network_id = device.get("networkId", "")
         serial = device.get("serial", "")
         ttl_seconds = self._analytics_ttl_seconds()
+        emitted = []
         for zone_id, zone_name in zone_map.items():
             labels = create_labels(
                 org_id=org_id,
@@ -418,13 +420,9 @@ class MVCollector(BaseDeviceCollector):
                 zone_id=zone_id,
                 zone_name=zone_name,
             )
-            self.parent._set_metric(
-                self._mv_zone_info,
-                labels,
-                1,
-                MVMetricName.MV_ZONE_INFO.value,
-                ttl_seconds=ttl_seconds,
-            )
+            self.parent._set_metric(self._mv_zone_info, labels, 1, ttl_seconds=ttl_seconds)
+            emitted.append(labels)
+        self.parent._expire_absent_series(self._mv_zone_info, (serial,), emitted)
 
     @log_api_call("getDeviceCameraAnalyticsZones")
     @with_error_handling(
@@ -540,9 +538,9 @@ class MVCollector(BaseDeviceCollector):
 
         ttl_seconds = self._analytics_ttl_seconds()
         for record in records:
-            if record.zoneId is None:
+            # A record without a count is no reading, not an empty zone.
+            if record.zoneId is None or record.averageCount is None:
                 continue
-            person_count = record.averageCount if record.averageCount is not None else 0.0
             labels = create_device_labels(
                 device,
                 org_id=org_id,
@@ -552,7 +550,7 @@ class MVCollector(BaseDeviceCollector):
             self.parent._set_metric(
                 self._mv_people_count,
                 labels,
-                person_count,
+                record.averageCount,
                 MVMetricName.MV_PEOPLE_COUNT.value,
                 ttl_seconds=ttl_seconds,
             )
@@ -605,27 +603,16 @@ class MVCollector(BaseDeviceCollector):
         device_labels = create_device_labels(device, org_id=org_id, org_name=org_name)
         ttl_seconds = self._analytics_ttl_seconds()
 
-        self.parent._set_metric(
-            self._mv_motion_based_retention_enabled,
-            device_labels,
-            1.0 if qr_model.motionBasedRetentionEnabled else 0.0,
-            MVMetricName.MV_MOTION_BASED_RETENTION_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
-        self.parent._set_metric(
-            self._mv_audio_recording_enabled,
-            device_labels,
-            1.0 if qr_model.audioRecordingEnabled else 0.0,
-            MVMetricName.MV_AUDIO_RECORDING_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
-        self.parent._set_metric(
-            self._mv_restricted_bandwidth_mode_enabled,
-            device_labels,
-            1.0 if qr_model.restrictedBandwidthModeEnabled else 0.0,
-            MVMetricName.MV_RESTRICTED_BANDWIDTH_MODE_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
+        for flag, gauge in (
+            (qr_model.motionBasedRetentionEnabled, self._mv_motion_based_retention_enabled),
+            (qr_model.audioRecordingEnabled, self._mv_audio_recording_enabled),
+            (qr_model.restrictedBandwidthModeEnabled, self._mv_restricted_bandwidth_mode_enabled),
+        ):
+            # A flag that the camera does not report has no series: absent is not off.
+            if flag is not None:
+                self.parent._set_metric(
+                    gauge, device_labels, 1.0 if flag else 0.0, ttl_seconds=ttl_seconds
+                )
 
         # quality/resolution/profileId are all documented as nullable in the
         # OpenAPI spec (e.g. profileId is null when the camera isn't assigned
@@ -640,11 +627,10 @@ class MVCollector(BaseDeviceCollector):
             profile_id=str(qr_model.profileId or ""),
         )
         self.parent._set_metric(
-            self._mv_quality_retention_info,
-            quality_labels,
-            1,
-            MVMetricName.MV_QUALITY_RETENTION_INFO.value,
-            ttl_seconds=ttl_seconds,
+            self._mv_quality_retention_info, quality_labels, 1, ttl_seconds=ttl_seconds
+        )
+        self.parent._expire_absent_series(
+            self._mv_quality_retention_info, (serial,), [quality_labels]
         )
 
         return True
@@ -697,13 +683,14 @@ class MVCollector(BaseDeviceCollector):
         device_labels = create_device_labels(device, org_id=org_id, org_name=org_name)
         ttl_seconds = self._sense_ttl_seconds()
 
-        self.parent._set_metric(
-            self._mv_sense_enabled,
-            device_labels,
-            1.0 if sense_model.senseEnabled else 0.0,
-            MVMetricName.MV_SENSE_ENABLED.value,
-            ttl_seconds=ttl_seconds,
-        )
+        if sense_model.senseEnabled is not None:
+            self.parent._set_metric(
+                self._mv_sense_enabled,
+                device_labels,
+                1.0 if sense_model.senseEnabled else 0.0,
+                MVMetricName.MV_SENSE_ENABLED.value,
+                ttl_seconds=ttl_seconds,
+            )
         self.parent._set_metric(
             self._mv_sense_mqtt_broker_configured,
             device_labels,
@@ -725,10 +712,8 @@ class MVCollector(BaseDeviceCollector):
 
         Single org-wide call via ``getOrganizationCameraOnboardingStatuses``
         (the SDK method takes no ``total_pages``/pagination kwarg - this
-        endpoint is not paginated). Stale ``status`` label transitions are
-        removed by the metric-expiration manager (``parent._set_metric``
-        tracking), not by an explicit gauge-clear - mirrors
-        ``mx.py``'s ``collect_uplink_statuses``.
+        endpoint is not paginated). A changed ``status`` replaces the camera's
+        old series; the gauge is never cleared.
 
         This is NOT invoked by ``DeviceCollector`` yet (#618 Phase-4 lane
         boundary: this lane does not edit ``device.py``) - see the wiring
@@ -794,12 +779,7 @@ class MVCollector(BaseDeviceCollector):
                 serial=entry.serial,
                 status=status,
             )
-            self.parent._set_metric(
-                self._mv_onboarding_status,
-                labels,
-                1,
-                MVMetricName.MV_ONBOARDING_STATUS.value,
-                ttl_seconds=ttl_seconds,
-            )
+            self.parent._set_metric(self._mv_onboarding_status, labels, 1, ttl_seconds=ttl_seconds)
+            self.parent._expire_absent_series(self._mv_onboarding_status, (entry.serial,), [labels])
 
         self.parent._mark_group_ran(EndpointGroupName.MV_ONBOARDING)
