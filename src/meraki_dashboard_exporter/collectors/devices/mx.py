@@ -366,6 +366,7 @@ class MXCollector(BaseDeviceCollector):
                 "No performance score available for MX device",
                 serial=serial,
             )
+            self._mark_group_ran(EndpointGroupName.MX_PERFORMANCE)
             return
 
         resp = validate_response_format(
@@ -373,6 +374,7 @@ class MXCollector(BaseDeviceCollector):
             expected_type=dict,
             operation="getDeviceAppliancePerformance",
         )
+        self._mark_group_ran(EndpointGroupName.MX_PERFORMANCE)
 
         perf = resp.get("perfScore")
         if perf is not None:
@@ -430,6 +432,7 @@ class MXCollector(BaseDeviceCollector):
         # Mark after a successful fetch (before emit) so a failed call retries on
         # the next cycle rather than being throttled out.
         self._mark_dhcp_subnets_collected(serial)
+        self._mark_group_ran(EndpointGroupName.MX_DHCP_SUBNETS)
 
         subnets = [ApplianceDhcpSubnet.model_validate(s) for s in resp]
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.MX_DHCP_SUBNETS)
