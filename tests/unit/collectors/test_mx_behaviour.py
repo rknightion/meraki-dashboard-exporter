@@ -1416,7 +1416,7 @@ class TestNetworkFilter(MXBehaviour):
 class TestFailures(MXBehaviour):
     """Each operation fails on its own."""
 
-    @pytest.mark.parametrize("operation", [op for op in MX_OPERATIONS if op != VPN_STATUS_OP])
+    @pytest.mark.parametrize("operation", MX_OPERATIONS)
     @pytest.mark.parametrize(
         ("body", "status"),
         [(EXHAUSTED, 200), ({"errors": ["Bad request"]}, 400), ({"errors": ["Boom"]}, 500)],
