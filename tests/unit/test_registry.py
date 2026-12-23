@@ -14,12 +14,15 @@ class TestRegistry:
     """Test collector registry functionality."""
 
     def setup_method(self) -> None:
-        """Clear registry before each test."""
+        """Start each test with an empty registry, and keep the real collectors."""
+        self._collectors = get_registered_collectors()
         clear_registry()
 
     def teardown_method(self) -> None:
-        """Clear registry after each test."""
+        """Put the real collectors back for the tests that follow."""
         clear_registry()
+        for collector in self._collectors:
+            register_collector(collector)
 
     def test_register_collector(self) -> None:
         """Test registering a collector with the no-arg decorator."""
