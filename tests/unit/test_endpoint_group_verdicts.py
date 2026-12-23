@@ -7,16 +7,25 @@ from collections.abc import Mapping
 from unittest.mock import MagicMock
 
 import pytest
-from prometheus_client import CollectorRegistry
+from prometheus_client import REGISTRY, CollectorRegistry
 
-from meraki_dashboard_exporter.core.collector import EndpointGroupVerdict, MetricCollector
+from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.config import Settings
-from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from meraki_dashboard_exporter.core.scheduler import (
+    EndpointGroup,
+    EndpointGroupName,
+    EndpointGroupVerdict,
+    EndpointScheduler,
+)
 from tests.helpers.base import BaseCollectorTest
 
 
 class _VerdictCollector(MetricCollector):
     outcomes: Mapping[EndpointGroupName, EndpointGroupVerdict] = {}
+    endpoint_groups = tuple(
+        EndpointGroup(name=name, priority=3, floor_seconds=300, cost_fn=lambda s: 1.0)
+        for name in (EndpointGroupName.CLIENTS_LIST, EndpointGroupName.CLIENTS_APP_USAGE)
+    )
 
     def _initialize_metrics(self) -> None:
         pass
@@ -29,19 +38,15 @@ class _VerdictCollector(MetricCollector):
                 self._mark_group_ran(group)
             elif outcome is EndpointGroupVerdict.NOT_APPLICABLE:
                 self._mark_group_not_applicable(group)
-            elif outcome is EndpointGroupVerdict.FAILED:
-                self._mark_group_failed(group)
 
 
 def _collector(
     settings: Settings,
     registry: CollectorRegistry,
     outcomes: Mapping[EndpointGroupName, EndpointGroupVerdict],
-) -> tuple[_VerdictCollector, MagicMock]:
-    scheduler = MagicMock()
-    scheduler.profile_allows.return_value = True
-    scheduler.is_shed.return_value = False
-    scheduler.should_run.return_value = True
+) -> _VerdictCollector:
+    scheduler = EndpointScheduler(settings, MagicMock())
+    scheduler.register_groups(_VerdictCollector.endpoint_groups)
     collector = _VerdictCollector(
         api=MagicMock(),
         settings=settings,
@@ -49,7 +54,23 @@ def _collector(
         scheduler=scheduler,
     )
     collector.outcomes = outcomes
-    return collector, scheduler
+    return collector
+
+
+def _failures(group: EndpointGroupName) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "meraki_exporter_scheduler_group_failures_total", {"group": str(group)}
+        )
+        or 0.0
+    )
+
+
+def _succeeded(collector: _VerdictCollector, group: EndpointGroupName) -> bool:
+    assert collector.scheduler is not None
+    rows = {row["name"]: row for row in collector.scheduler.diagnostics()["groups"]}
+    assert rows[str(group)]["attempts"] == 1
+    return rows[str(group)]["last_success_timestamp_seconds"] is not None
 
 
 class TestEndpointGroupVerdicts(BaseCollectorTest):
@@ -60,56 +81,47 @@ class TestEndpointGroupVerdicts(BaseCollectorTest):
         self, settings: Settings, isolated_registry: CollectorRegistry
     ) -> None:
         """An empty applicable scope closes without a failed endpoint attempt."""
-        collector, scheduler = _collector(
-            settings,
-            isolated_registry,
-            {EndpointGroupName.CLIENTS_LIST: EndpointGroupVerdict.NOT_APPLICABLE},
+        group = EndpointGroupName.CLIENTS_LIST
+        collector = _collector(
+            settings, isolated_registry, {group: EndpointGroupVerdict.NOT_APPLICABLE}
         )
+        before = _failures(group)
 
         await collector.collect()
 
-        group = EndpointGroupName.CLIENTS_LIST
-        assert collector._endpoint_group_verdicts == {group: EndpointGroupVerdict.NOT_APPLICABLE}
-        scheduler.mark_failed.assert_not_called()
-        scheduler.mark_ran.assert_not_called()
+        assert _failures(group) == before
+        assert not _succeeded(collector, group)
 
     @pytest.mark.asyncio
     async def test_partial_success_only_completes_the_successful_group(
         self, settings: Settings, isolated_registry: CollectorRegistry
     ) -> None:
         """One successful group can coexist with an inapplicable sibling."""
-        collector, scheduler = _collector(
+        done, empty = EndpointGroupName.CLIENTS_LIST, EndpointGroupName.CLIENTS_APP_USAGE
+        collector = _collector(
             settings,
             isolated_registry,
-            {
-                EndpointGroupName.CLIENTS_LIST: EndpointGroupVerdict.SUCCEEDED,
-                EndpointGroupName.CLIENTS_APP_USAGE: EndpointGroupVerdict.NOT_APPLICABLE,
-            },
+            {done: EndpointGroupVerdict.SUCCEEDED, empty: EndpointGroupVerdict.NOT_APPLICABLE},
         )
+        before = _failures(done), _failures(empty)
 
         await collector.collect()
 
-        group = EndpointGroupName.CLIENTS_LIST
-        assert collector._endpoint_group_verdicts == {
-            group: EndpointGroupVerdict.SUCCEEDED,
-            EndpointGroupName.CLIENTS_APP_USAGE: EndpointGroupVerdict.NOT_APPLICABLE,
-        }
-        scheduler.mark_ran.assert_called_once_with(group)
-        scheduler.mark_failed.assert_not_called()
+        assert (_failures(done), _failures(empty)) == before
+        assert _succeeded(collector, done)
+        assert not _succeeded(collector, empty)
 
     @pytest.mark.asyncio
     async def test_swallowed_group_failure_is_recorded_once(
         self, settings: Settings, isolated_registry: CollectorRegistry
     ) -> None:
-        """A legacy tolerated failure keeps the prior one-failure accounting."""
-        collector, scheduler = _collector(
-            settings,
-            isolated_registry,
-            {EndpointGroupName.CLIENTS_LIST: EndpointGroupVerdict.ATTEMPTED},
-        )
+        """An attempt left open when the run ends counts as exactly one failure."""
+        group = EndpointGroupName.CLIENTS_LIST
+        collector = _collector(settings, isolated_registry, {group: EndpointGroupVerdict.ATTEMPTED})
+        before = _failures(group)
 
         await collector.collect()
+        await collector.collect()  # not due yet: the closed attempt is not counted again
 
-        group = EndpointGroupName.CLIENTS_LIST
-        assert collector._endpoint_group_verdicts == {group: EndpointGroupVerdict.FAILED}
-        scheduler.mark_failed.assert_called_once_with(group)
+        assert _failures(group) == before + 1
+        assert not _succeeded(collector, group)

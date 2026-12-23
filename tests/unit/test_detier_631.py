@@ -187,13 +187,13 @@ class TestFailureRetrySpacing:
         # gated by the failure-retry spacing.
         assert sched.should_run(g, now=55.0) is True
 
-    def test_next_due_reflects_failure_retry_floor(self) -> None:
-        """Next due reflects failure retry floor."""
+    def test_wake_time_reflects_failure_retry_floor(self) -> None:
+        """The loop's wake time reflects the failure retry floor."""
         sched = self._sched()
         g = EndpointGroupName.NH_CONNECTION_STATS
         sched.should_run(g, now=0.0)  # attempt, no success
-        # next_due is floored at last_attempt + failure_retry (300), not now.
-        assert sched.next_due(g, now=1.0) == pytest.approx(300.0)
+        # The wake is floored at the attempt + failure_retry (300), not now.
+        assert sched.seconds_until_due([g], now=1.0) == pytest.approx(299.0)
 
     def test_fast_group_failure_retry_is_capped_at_its_interval(self) -> None:
         """A failed fast group retries after its own interval, not failure_retry_seconds (#1005)."""
@@ -202,7 +202,7 @@ class TestFailureRetrySpacing:
         # Attempt at t=0 with no mark_ran ⇒ the fetch "failed".
         assert sched.should_run(g, now=0.0) is True
         # The retry spacing is capped at the group's own interval (60), not 300.
-        assert sched.next_due(g, now=1.0) == pytest.approx(60.0)
+        assert sched.seconds_until_due([g], now=1.0) == pytest.approx(59.0)
         assert sched.should_run(g, now=59.0) is False
         assert sched.should_run(g, now=60.0) is True
 
@@ -211,7 +211,7 @@ class TestFailureRetrySpacing:
         sched = self._sched()
         g = EndpointGroupName.DEVICE_AVAILABILITY  # interval 120, failure_retry 300
         assert sched.should_run(g, now=0.0) is True
-        assert sched.next_due(g, now=1.0) == pytest.approx(120.0)
+        assert sched.seconds_until_due([g], now=1.0) == pytest.approx(119.0)
         assert sched.should_run(g, now=119.0) is False
         assert sched.should_run(g, now=120.0) is True
 
@@ -223,15 +223,17 @@ class TestForceRunGate:
         """Force run bypasses scheduler gate."""
         from meraki_dashboard_exporter.core.collector import MetricCollector
 
+        group = EndpointGroupName.DEVICE_AVAILABILITY
         collector = MagicMock(spec=MetricCollector)
-        collector.scheduler = MagicMock()
-        collector.scheduler.should_run.return_value = False
+        collector.scheduler = EndpointScheduler(_settings(), _rate_limiter())  # type: ignore[arg-type]
+        collector.scheduler.register_groups(_GROUPS)
+        collector.scheduler.mark_ran(group)
+        # Call the real unbound helper against our mock: just ran, so only a
+        # forced run is admitted.
+        collector._force_run = False
+        assert MetricCollector._should_run_group(collector, group) is False
         collector._force_run = True
-        # Call the real unbound helper against our mock.
-        assert (
-            MetricCollector._should_run_group(collector, EndpointGroupName.DEVICE_AVAILABILITY)
-            is True
-        )
+        assert MetricCollector._should_run_group(collector, group) is True
 
     def test_no_force_run_defers_to_scheduler(self) -> None:
         """No force run defers to scheduler."""
