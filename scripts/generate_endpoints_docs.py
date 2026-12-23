@@ -104,6 +104,8 @@ def generate_markdown(endpoints: list[Endpoint]) -> str:
         "---",
         "title: HTTP Endpoints",
         "description: Reference the Meraki Dashboard Exporter health, metrics, webhook, cardinality, and authenticated control endpoints.",
+        "kind: reference",
+        "reader: integrator",
         "---",
         "",
         "# HTTP Endpoints",

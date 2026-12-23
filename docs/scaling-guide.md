@@ -7,6 +7,8 @@ tags:
   - rate-limit
   - troubleshooting
   - kubernetes
+kind: guide
+reader: operator
 ---
 
 # Scaling Guide

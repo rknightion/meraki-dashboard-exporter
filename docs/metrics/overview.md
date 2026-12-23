@@ -6,6 +6,8 @@ tags:
   - monitoring
   - metrics
   - overview
+kind: explanation
+reader: user
 ---
 
 # Metrics Overview
@@ -152,7 +154,7 @@ All metrics include relevant labels for filtering and grouping:
 | `name` | Device name — **only on `meraki_device_status_info`**, not on numeric series (join on `serial`) | `3rd Floor Switch` |
 | `model` | Device model | `MS120-8LP` |
 | `device_type` | Device type | `ms` |
-| `collector` | Collector name (infrastructure metrics) | `DeviceCollector` |
+| `io_m7kni_exporter_collector_name` | Collector name (infrastructure metrics) | `DeviceCollector` |
 
 ## Metrics vs. OTel data logs: the cardinality boundary
 

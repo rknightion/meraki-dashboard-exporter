@@ -25,6 +25,10 @@ structure test and a smoke test, and needs a Docker daemon); pull request CI run
 leave it to CI. When metrics, config, endpoints, collectors or the settings schema change, run
 `just gen`: generated files are committed and never edited by hand. A metric or label rename also
 updates `grafana/dashboards/` and `grafana/alerts/`. The docs live in `docs/`.
+
+Contributor guides: [adding a collector](contributing/extending-collectors.md), the
+[failure harness](contributing/failure-harness.md) and the
+[release process](contributing/release-process.md).
 <!-- vended:repo-facts:end -->
 
 ## Get set up

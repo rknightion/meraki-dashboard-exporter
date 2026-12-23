@@ -1,11 +1,3 @@
----
-title: Failure Harness
-description: Offline, disposable exporter failure replay against a redacted verified corpus.
-tags:
-  - Docker
-  - Troubleshooting
----
-
 # Failure Harness
 
 The failure harness runs a locally built exporter against a locally built HTTPS replay origin. It

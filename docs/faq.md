@@ -5,6 +5,8 @@ tags:
   - faq
   - troubleshooting
   - configuration
+kind: reference
+reader: operator
 ---
 
 # Frequently Asked Questions
@@ -55,7 +57,7 @@ documented in the [Configuration](config.md) reference.
 ### How do I tune it for a large deployment?
 
 Concurrency limits, rate-limit settings, and cardinality caps all scale with your inventory. The
-[Scaling Guide](scaling-guide.md) gives concrete per-scale values.
+[Scaling Guide](scaling-guide.md) gives the sizing formula and the settings that cut demand.
 
 ## Metrics
 

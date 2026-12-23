@@ -5,6 +5,8 @@ tags:
   - comparison
   - architecture
   - decision-guide
+kind: explanation
+reader: operator
 ---
 
 # Why This Exporter
