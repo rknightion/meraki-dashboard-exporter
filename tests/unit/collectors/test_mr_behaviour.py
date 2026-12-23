@@ -529,6 +529,33 @@ class TestPacketLoss(WirelessBehaviour):
         assert published.value("meraki_mr_packets_count", serial=AP) == 1500
 
     @pytest.mark.parametrize(("prefix", "operation", "serial"), SCOPES, ids=["device", "network"])
+    async def test_loss_that_stops_reads_zero(
+        self,
+        collector,
+        dashboard,
+        published,
+        inventory,
+        prefix: str,
+        operation: str,
+        serial: str | None,
+    ) -> None:
+        """A window without loss is a reading of 0, not the last bad window."""
+        serve(dashboard)
+        dashboard.reply(operation, [loss_row(serial=serial)])
+        await collector.collect()
+        dashboard.reply(operation, [loss_row((900, 0, 0.0), (400, 0, 0.0), serial)])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        for suffix in ("packets_lost_count", "packet_loss_total_percent"):
+            assert self.one(published, prefix + suffix) == 0, suffix
+        for direction in ("downstream", "upstream"):
+            assert self.one(published, f"{prefix}packets_{direction}_lost_count") == 0
+            assert self.one(published, f"{prefix}packet_loss_{direction}_percent") == 0
+        assert self.one(published, prefix + "packets_count") == 1300
+
+    @pytest.mark.parametrize(("prefix", "operation", "serial"), SCOPES, ids=["device", "network"])
     async def test_one_direction_missing(
         self, collector, dashboard, published, prefix: str, operation: str, serial: str | None
     ) -> None:
