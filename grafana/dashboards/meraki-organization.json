@@ -109,8 +109,8 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_org_configuration_changes_count{job=~\"$job\", org_id=~\"$organization\"}",
-                        "legendFormat": "org {{org_id}}",
+                        "expr": "meraki_org_configuration_changes_count{job=~\"$job\", org_id=~\"$organization\"} * on(org_id) group_left(org_name) topk by (org_id) (1, meraki_org_info{job=~\"$job\", org_id=~\"$organization\"})",
+                        "legendFormat": "{{org_name}}",
                         "range": true
                       }
                     },
@@ -401,8 +401,8 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_org_api_requests_count{job=~\"$job\", org_id=~\"$organization\"}",
-                        "legendFormat": "org {{org_id}}",
+                        "expr": "meraki_org_api_requests_count{job=~\"$job\", org_id=~\"$organization\"} * on(org_id) group_left(org_name) topk by (org_id) (1, meraki_org_info{job=~\"$job\", org_id=~\"$organization\"})",
+                        "legendFormat": "{{org_name}}",
                         "range": true
                       }
                     },
@@ -414,7 +414,7 @@
               "transformations": []
             }
           },
-          "description": "Rolling-window request count gauge from the API — NOT a counter, rendered as-is (same F-152 windowed-gauge principle). Legend uses org_id (see panel 9 for why the org_info join is avoided on range queries).",
+          "description": "API requests in the trailing hour, a gauge that Meraki computes, so it is drawn as it is. The name comes from meraki_org_info, joined in a form that also holds over long ranges.",
           "id": 20,
           "links": [],
           "title": "API Request Count",
@@ -915,7 +915,7 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (org_name, license_type, status) (meraki_org_licenses{job=~\"$job\", org_id=~\"$organization\"} * on(job, instance, org_id) group_left(org_name) meraki_org_info{job=~\"$job\", org_id=~\"$organization\"})",
+                        "expr": "sum by (org_name, license_type, status) (meraki_org_licenses{job=~\"$job\", org_id=~\"$organization\"} * on(job, instance, org_id) group_left(org_name) topk by (job, instance, org_id) (1, meraki_org_info{job=~\"$job\", org_id=~\"$organization\"}))",
                         "format": "table",
                         "instant": true,
                         "legendFormat": ""
@@ -1162,7 +1162,7 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\"})",
+                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\"}) or 0 * sum(meraki_alerts_by_severity{job=~\"$job\", org_id=~\"$organization\"})",
                         "instant": true,
                         "legendFormat": "Total Active Alerts"
                       }
@@ -1247,7 +1247,7 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\", severity=\"critical\"})",
+                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\", severity=\"critical\"}) or 0 * sum(meraki_alerts_by_severity{job=~\"$job\", org_id=~\"$organization\"})",
                         "instant": true,
                         "legendFormat": "Critical"
                       }
@@ -1328,7 +1328,7 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\", severity=\"warning\"})",
+                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\", severity=\"warning\"}) or 0 * sum(meraki_alerts_by_severity{job=~\"$job\", org_id=~\"$organization\"})",
                         "instant": true,
                         "legendFormat": "Warning"
                       }
@@ -1409,7 +1409,7 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\", severity=\"informational\"})",
+                        "expr": "sum(meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\", severity=\"informational\"}) or 0 * sum(meraki_alerts_by_severity{job=~\"$job\", org_id=~\"$organization\"})",
                         "instant": true,
                         "legendFormat": "Informational"
                       }
@@ -1645,6 +1645,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No active alerts reported",
                   "color": {
                     "mode": "palette-classic"
                   },
@@ -1732,6 +1733,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No active alerts reported",
                   "color": {
                     "mode": "palette-classic"
                   },
@@ -1820,6 +1822,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No active alerts reported",
                   "color": {
                     "mode": "thresholds"
                   },
@@ -1870,7 +1873,7 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\"} * on(job, instance, org_id, network_id) group_left(network_name) meraki_network_info{job=~\"$job\", org_id=~\"$organization\"}",
+                        "expr": "meraki_alerts_active{job=~\"$job\", org_id=~\"$organization\"} * on(job, instance, org_id, network_id) group_left(network_name) topk by (job, instance, org_id, network_id) (1, meraki_network_info{job=~\"$job\", org_id=~\"$organization\"})",
                         "format": "table",
                         "instant": true,
                         "legendFormat": ""
@@ -1893,6 +1896,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No active alerts reported",
                   "color": {
                     "mode": "thresholds"
                   },
@@ -2381,8 +2385,8 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_org_usage_upstream_bytes{job=~\"$job\", org_id=~\"$organization\"}",
-                        "legendFormat": "org {{org_id}} - Upstream",
+                        "expr": "meraki_org_usage_upstream_bytes{job=~\"$job\", org_id=~\"$organization\"} * on(org_id) group_left(org_name) topk by (org_id) (1, meraki_org_info{job=~\"$job\", org_id=~\"$organization\"})",
+                        "legendFormat": "{{org_name}} - Upstream",
                         "range": true
                       }
                     },
@@ -2401,8 +2405,8 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_org_usage_downstream_bytes{job=~\"$job\", org_id=~\"$organization\"}",
-                        "legendFormat": "org {{org_id}} - Downstream",
+                        "expr": "meraki_org_usage_downstream_bytes{job=~\"$job\", org_id=~\"$organization\"} * on(org_id) group_left(org_name) topk by (org_id) (1, meraki_org_info{job=~\"$job\", org_id=~\"$organization\"})",
+                        "legendFormat": "{{org_name}} - Downstream",
                         "range": true
                       }
                     },
@@ -2421,8 +2425,8 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_org_usage_total_bytes{job=~\"$job\", org_id=~\"$organization\"}",
-                        "legendFormat": "org {{org_id}} - Total",
+                        "expr": "meraki_org_usage_total_bytes{job=~\"$job\", org_id=~\"$organization\"} * on(org_id) group_left(org_name) topk by (org_id) (1, meraki_org_info{job=~\"$job\", org_id=~\"$organization\"})",
+                        "legendFormat": "{{org_name}} - Total",
                         "range": true
                       }
                     },
@@ -2434,7 +2438,7 @@
               "transformations": []
             }
           },
-          "description": "1-hour-window gauge from the Meraki API (fixes F-152: rendered as-is, NOT wrapped in rate()/increase()). Legend uses org_id, not a meraki_org_info join — the join is stable for instant queries (see the Organizations table) but returns empty results for range/timeseries queries wider than ~2h, likely because meraki_org_info is emitted on a slower collector cadence than the range query's evaluation step and a same-step join miss on one org drops the whole vector.",
+          "description": "Data usage over the trailing hour, a gauge that Meraki computes, so it is drawn as it is. The name comes from meraki_org_info, joined in a form that also holds over long ranges.",
           "id": 9,
           "links": [],
           "title": "Organization Bandwidth Usage",

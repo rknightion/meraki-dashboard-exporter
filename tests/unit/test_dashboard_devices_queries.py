@@ -66,13 +66,17 @@ def test_packet_panels_use_windowed_gauges(queries: dict[tuple[str, str], str]) 
         f"sum(meraki_mr_packets_lost_count{{{selector}}}) / "
         f"(sum(meraki_mr_packets_count{{{selector}}}) > 0)"
     )
+    names = (
+        " * on(serial) group_left(name) topk by (serial) "
+        f"(1, meraki_device_status_info{{{selector}}})"
+    )
     assert (
         queries[("panel-23", "A")]
-        == f"sum by (serial) (meraki_ms_port_packets_rate_crcerrors{{{selector}}})"
+        == f"sum by (serial) (meraki_ms_port_packets_rate_crcerrors{{{selector}}}){names}"
     )
     assert (
         queries[("panel-23", "B")]
-        == f"sum by (serial) (meraki_ms_port_packets_rate_collisions{{{selector}}})"
+        == f"sum by (serial) (meraki_ms_port_packets_rate_collisions{{{selector}}}){names}"
     )
 
 
