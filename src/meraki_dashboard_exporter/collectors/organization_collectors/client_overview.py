@@ -252,4 +252,6 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             )
             # A real (non-404) failure must be surfaced to OrgHealthTracker via
             # the parent (F-172).
-            return categorize_error(e)
+            category = categorize_error(e)
+            self._track_error(category)
+            return category

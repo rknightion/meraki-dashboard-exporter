@@ -1561,6 +1561,11 @@ class OrganizationCollector(MetricCollector):
             ),
         )
 
+    @with_error_handling(
+        operation="Collect config templates",
+        continue_on_error=False,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_config_templates(self, org_id: str, org_name: str) -> None:
         """Collect config-template count and template-binding metrics (#297).
 
@@ -1639,6 +1644,11 @@ class OrganizationCollector(MetricCollector):
             ),
         )
 
+    @with_error_handling(
+        operation="Collect adaptive policy metrics",
+        continue_on_error=False,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_adaptive_policy(self, org_id: str, org_name: str) -> None:
         """Collect adaptive-policy overview counts (#298).
 

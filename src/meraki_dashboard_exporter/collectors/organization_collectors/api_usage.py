@@ -372,4 +372,6 @@ class APIUsageCollector(BaseOrganizationCollector):
                 org_id=org_id,
                 org_name=org_name,
             )
-            return categorize_error(e)
+            category = categorize_error(e)
+            self._track_error(category)
+            return category
