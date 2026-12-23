@@ -8,57 +8,9 @@ from ..core.error_handling import ErrorCategory
 from ..core.logging import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from meraki import DashboardAPI
-    from prometheus_client import Gauge
 
 logger = get_logger(__name__)
-
-
-class StateSeries:
-    """Sets gauges whose labels carry a state, and drops the series of the state each one replaces."""
-
-    def __init__(self, parent: Any) -> None:
-        """Keep the collector that owns the gauges.
-
-        Parameters
-        ----------
-        parent : Any
-            Collector with ``_set_metric`` and ``_expire_metric_series``.
-
-        """
-        self._parent = parent
-        # Last label set written per gauge and entity; bounded by the devices and networks seen.
-        self._labels: dict[tuple[Gauge, tuple[str, ...]], dict[str, str]] = {}
-
-    def set(
-        self,
-        metric: Gauge,
-        entity: tuple[str, ...],
-        labels: Mapping[str, str],
-        ttl_seconds: float | None,
-    ) -> None:
-        """Set the gauge to 1 for the current state of one entity.
-
-        Parameters
-        ----------
-        metric : Gauge
-            The gauge to set.
-        entity : tuple[str, ...]
-            What has one state at a time, such as a network, or a serial and an interface.
-        labels : Mapping[str, str]
-            The labels of the current state.
-        ttl_seconds : float | None
-            Per-series TTL of the endpoint group.
-
-        """
-        current = dict(labels)
-        previous = self._labels.get((metric, entity))
-        if previous is not None and previous != current:
-            self._parent._expire_metric_series(metric, previous)
-        self._parent._set_metric(metric, current, 1, ttl_seconds=ttl_seconds)
-        self._labels[metric, entity] = current
 
 
 class SubCollectorMixin:
