@@ -304,6 +304,7 @@ def by(published: PublishedMetrics, metric: str, *labels: str) -> dict[Any, floa
     """Return the series that do not read 0, keyed by the values of some labels."""
     found = {}
     for key, value in published.series(metric).items():
+        assert dict(key)["org_id"] == "1"
         values = tuple(dict(key)[label] for label in labels)
         if value:
             found[values if len(labels) > 1 else values[0]] = value
@@ -414,6 +415,14 @@ class TestInventory(OrganizationBehaviour):
             row["model"]: row["total"] for row in counts
         }
 
+    async def test_models_in_an_items_list(self, collector, dashboard, published) -> None:
+        """Current behaviour, unconfirmed: the API document has only the counts list."""
+        dashboard.reply(MODELS, {"items": [{"model": "MR56", "total": 3}]})
+
+        await collector.collect()
+
+        assert by(published, "meraki_org_devices_by_model", "model") == {"MR56": 3}
+
     async def test_a_refused_inventory_says_nothing(self, collector, dashboard, published) -> None:
         """A refusal is neither no networks and no devices, nor the end of the known ones."""
         for operation in (NETWORKS, DEVICES):
@@ -498,6 +507,18 @@ class TestAvailability(OrganizationBehaviour):
             "offline": 1
         }
 
+    async def test_a_transition_without_a_status(self, collector, dashboard, published) -> None:
+        """Current behaviour, unconfirmed: it still counts, as unknown."""
+        row = transition()
+        row["details"]["new"] = []
+        dashboard.reply(HISTORY, [row])
+
+        await collector.collect()
+
+        assert by(published, "meraki_org_devices_availability_changes_count", "status") == {
+            "unknown": 1
+        }
+
     async def test_the_window_is_the_interval(self, collector, dashboard) -> None:
         """A longer window would count a change twice, a shorter one would lose it."""
         await collector.collect()
@@ -528,6 +549,12 @@ class TestUsage(OrganizationBehaviour):
 
         assert published.value("meraki_org_api_requests_count", org_id="1") == 10
         assert by(published, metric, "status_code") == {"200": 10}
+
+        # The API document does not promise every code, so one can also be left out (F-096).
+        dashboard.reply(API_USAGE, {"responseCodeCounts": {"404": 1}})
+        await self.next_run(collector)
+
+        assert by(published, metric, "status_code") == {"404": 1}
 
     async def test_a_count_that_is_not_a_number(self, collector, dashboard, published) -> None:
         """The other codes and the total are still published (F-099)."""
@@ -624,6 +651,7 @@ class TestUsage(OrganizationBehaviour):
                 category(),
                 category("Mail", total=2.0, downstream=1.5, upstream=0.5, percentage=0.4),
                 category("Software & anti-virus updates"),
+                category("Games (all)", total=0, downstream=0, upstream=0, percentage=0.1),
             ],
         )
 
@@ -649,7 +677,10 @@ class TestUsage(OrganizationBehaviour):
             "video": 80.25,
             "mail": 0.4,
             "software_and_anti_virus_updates": 80.25,
+            "games_all": 0.1,
         }
+        # The API allows at most 50 (F-042).
+        assert int(dashboard.sent(CATEGORIES)[0].query["quantity"]) == 50
         # The API answers for one day when no timespan is given.
         assert float(dashboard.sent(CATEGORIES)[0].query.get("timespan", DAY)) == DAY
 
@@ -763,6 +794,19 @@ class TestLicences(OrganizationBehaviour):
         assert by(published, "meraki_org_licenses_expiring", "license_type") == {
             "ENT": 1,
             "MX64-ENT": 1,
+        }
+
+    async def test_a_licence_without_a_state(self, collector, dashboard, published) -> None:
+        """Current behaviour, unconfirmed: it still counts, as Unknown."""
+        row = licence()
+        del row["state"], row["licenseType"]
+        dashboard.reply(LICENCES, {"licenseCount": 1, "states": {}})
+        dashboard.reply(LICENCE_LIST, [row])
+
+        await collector.collect()
+
+        assert by(published, "meraki_org_licenses", "license_type", "status") == {
+            ("Unknown", "Unknown"): 1
         }
 
     async def test_licence_states(self, collector, dashboard, published) -> None:
@@ -1056,6 +1100,8 @@ class TestConfiguration(OrganizationBehaviour):
         await collector.collect()
         assert by(published, metric, "status_code") == {"200": 3, "500": 1}
         assert {float(item.query["timespan"]) for item in dashboard.sent(WEBHOOKS)} == {3600}
+        # The largest page that the API allows, to spend fewer requests (#978).
+        assert {int(item.query["perPage"]) for item in dashboard.sent(WEBHOOKS)} == {1000}
 
         dashboard.reply(WEBHOOKS, [delivery()])
         await self.next_run(collector)
@@ -1299,6 +1345,19 @@ class TestFailures(OrganizationBehaviour):
     ) -> None:
         """docs/upgrading.md: an endpoint that answers 402 or 404 adds nothing here."""
         dashboard.reply(operation, {"errors": ["Not available"]}, status=status)
+
+        await collector.collect()
+
+        assert published.series(FAMILIES[operation]) == {}
+        assert published.series(ERRORS) == {}
+        assert published.value(COLLECTION, org_id="1") == 1
+
+    @pytest.mark.parametrize("operation", [POLICY, TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS])
+    async def test_a_refusal_for_this_kind_of_organisation_is_quiet(
+        self, operation, collector, dashboard, published
+    ) -> None:
+        """Current behaviour, unconfirmed: these four read a 400 as not available."""
+        dashboard.reply(operation, {"errors": ["Not supported"]}, status=400)
 
         await collector.collect()
 
