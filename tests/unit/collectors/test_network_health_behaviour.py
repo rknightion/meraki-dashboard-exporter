@@ -929,7 +929,7 @@ class TestFailures(NetworkHealthBehaviour):
             for name in names:
                 assert bool(published.series(name)) == (name not in self.METRICS[operation]), name
 
-    @pytest.mark.parametrize("status", [404])
+    @pytest.mark.parametrize("status", [402, 404])
     @pytest.mark.parametrize(
         "operation",
         [
