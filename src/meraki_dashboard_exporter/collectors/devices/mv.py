@@ -12,7 +12,7 @@ from ...core.domain_models import (
     CameraAnalyticsZone,
     CameraQualityAndRetention,
 )
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.fanout_cursor import PacedKeys
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
@@ -393,12 +393,7 @@ class MVCollector(BaseDeviceCollector):
 
         """
         zones = await facade_for(self).call(
-            "getDeviceCameraAnalyticsZones",
-            self.api.camera.getDeviceCameraAnalyticsZones,
-            serial,
-        )
-        zones = validate_response_format(
-            zones, expected_type=list, operation="getDeviceCameraAnalyticsZones"
+            self.api.camera.getDeviceCameraAnalyticsZones, serial, expect=list
         )
         zone_models = [CameraAnalyticsZone.model_validate(zone) for zone in zones]
 
@@ -464,12 +459,7 @@ class MVCollector(BaseDeviceCollector):
 
         """
         recent = await facade_for(self).call(
-            "getDeviceCameraAnalyticsRecent",
-            self.api.camera.getDeviceCameraAnalyticsRecent,
-            serial,
-        )
-        recent = validate_response_format(
-            recent, expected_type=list, operation="getDeviceCameraAnalyticsRecent"
+            self.api.camera.getDeviceCameraAnalyticsRecent, serial, expect=list
         )
         records = [CameraAnalyticsRecentZone.model_validate(record) for record in recent]
 
@@ -526,14 +516,7 @@ class MVCollector(BaseDeviceCollector):
 
         """
         quality_retention = await facade_for(self).call(
-            "getDeviceCameraQualityAndRetention",
-            self.api.camera.getDeviceCameraQualityAndRetention,
-            serial,
-        )
-        quality_retention = validate_response_format(
-            quality_retention,
-            expected_type=dict,
-            operation="getDeviceCameraQualityAndRetention",
+            self.api.camera.getDeviceCameraQualityAndRetention, serial, expect=dict
         )
         qr_model = CameraQualityAndRetention.model_validate(quality_retention)
 
@@ -608,12 +591,7 @@ class MVCollector(BaseDeviceCollector):
 
         """
         sense = await facade_for(self).call(
-            "getDeviceCameraSense",
-            self.api.camera.getDeviceCameraSense,
-            serial,
-        )
-        sense = validate_response_format(
-            sense, expected_type=dict, operation="getDeviceCameraSense"
+            self.api.camera.getDeviceCameraSense, serial, expect=dict
         )
         sense_model = CameraSenseConfig.model_validate(sense)
 
@@ -676,12 +654,7 @@ class MVCollector(BaseDeviceCollector):
             return
 
         raw = await facade_for(self).call(
-            "getOrganizationCameraOnboardingStatuses",
-            self.api.camera.getOrganizationCameraOnboardingStatuses,
-            org_id,
-        )
-        raw = validate_response_format(
-            raw, expected_type=list, operation="getOrganizationCameraOnboardingStatuses"
+            self.api.camera.getOrganizationCameraOnboardingStatuses, org_id, expect=list
         )
 
         if not raw:
