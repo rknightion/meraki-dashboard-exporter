@@ -523,8 +523,6 @@ class MRPerformanceCollector(MRSubCollector):
 
                 # Process port information
                 ports = device_status.get("ports", [])
-                aggregation_enabled = False
-                total_speed = 0
 
                 for port in ports:
                     port_name = port.get("name", "")
@@ -579,25 +577,22 @@ class MRPerformanceCollector(MRSubCollector):
                             ttl_seconds=ttl,
                         )
 
-                    # Track aggregation
-                    if port.get("aggregation", {}).get("enabled"):
-                        aggregation_enabled = True
-                    if speed:
-                        total_speed += speed
+                # Aggregation belongs to the access point, not to a port. Catalyst access
+                # points report null for both fields.
+                aggregation = device_status.get("aggregation") or {}
+                if aggregation.get("enabled") is not None:
+                    self.parent._set_metric(
+                        self._mr_aggregation_enabled,
+                        device_labels,
+                        1 if aggregation["enabled"] else 0,
+                        ttl_seconds=ttl,
+                    )
 
-                # Aggregation metrics - using P3.2 pattern
-                self.parent._set_metric(
-                    self._mr_aggregation_enabled,
-                    device_labels,
-                    1 if aggregation_enabled else 0,
-                    ttl_seconds=ttl,
-                )
-
-                if aggregation_enabled and total_speed > 0:
+                if aggregation.get("speed") is not None:
                     self.parent._set_metric(
                         self._mr_aggregation_speed,
                         device_labels,
-                        total_speed,
+                        aggregation["speed"],
                         ttl_seconds=ttl,
                     )
 
