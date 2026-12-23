@@ -78,6 +78,9 @@ class FakeScheduler:
         """Return whether the solved plan includes this group."""
         return self.groups is None or group in self.groups
 
+    def finish_run(self, groups: Any, started_at: float, now: float | None = None) -> None:
+        """Accept the end-of-run call; these tests do not read the wake time."""
+
     def mark_ran(self, group: EndpointGroupName, now: float | None = None) -> None:
         """Record a mark_ran call for later assertion."""
         self.marked.append(group)

@@ -115,16 +115,32 @@ collector's series.
 
 ## Failure-retry spacing
 
-`should_run` also tracks *attempts*, not just successes: it records `last_attempt` whenever it
-returns `True`. If the most recent attempt did not produce a success (`last_attempt >
-last_ran`, or the group has never succeeded), the group's next attempt is additionally spaced
-by the smaller of `scheduler.failure_retry_seconds` (default 300s) and the group's own interval,
-instead of hot-looping on every wake. A 60s group that fails is retried 60s later, not 300s later,
-so a single failure does not outlast its series TTL; a 1800s group is retried after 300s. A
-group's *normal*, successful cadence is never delayed by this — a 60s-floor group like MT sensor
-readings still runs roughly every 54s (interval × 0.9) as long as it keeps succeeding; only a
-persistently-failing group backs off. `mark_ran(group)` is only called after at least one
-success within a fetch, so a partial success still advances the clock.
+The scheduler keeps one record for each group: when it was last attempted, how that attempt
+ended, and when it last succeeded. `should_run` opens an attempt when it returns `True`. The
+collector closes it with `mark_ran` (at least one fetch succeeded, so a partial success still
+advances the clock) or `mark_not_applicable` (there was nothing to fetch). When the run ends,
+`finish_run` counts any attempt still open as one failure. This includes a run that hit
+`collectors.collector_timeout`.
+
+| How the last attempt ended | When the group is next due |
+| --- | --- |
+| Succeeded | `interval × 0.9` after the success |
+| Nothing to fetch | `interval × 0.9` after the attempt |
+| Failed | The smaller of `scheduler.failure_retry_seconds` (default 300s) and the group's own interval, after the attempt |
+| Failed in a forced run (startup or a manual trigger) | At the next wake, as if it had not been tried. That scheduled attempt then spaces its own retries |
+
+A 60s group that fails is retried 60s later, not 300s later, so a single failure does not outlast
+its series TTL. A 1800s group is retried after 300s. A group's *normal*, successful cadence is never
+delayed by this: a 60s-floor group like MT sensor readings still runs roughly every 54s as long as
+it keeps succeeding.
+
+A run can also end without reaching a group that is due, for example because the device list could
+not be fetched. That group has no attempt to space it, so `finish_run` makes the loop wait the same
+failure spacing before it wakes for the group again. Only the wake waits. If another group wakes the
+collector sooner, the unreached group runs then.
+
+A group shed by an over-budget plan adds one to `meraki_exporter_scheduler_group_skips_total` for
+each interval it misses, not for each time the loop wakes.
 
 ## Config knobs
 
@@ -135,7 +151,7 @@ success within a fetch, so a partial success still advances the clock.
 | `MERAKI_EXPORTER_SCHEDULER__MAX_STRETCH_FACTOR` | `4.0` | Per-group interval cap as a multiple of its floor. |
 | `MERAKI_EXPORTER_SCHEDULER__MAX_INTERVAL_SECONDS` | `3600` | Absolute per-group interval cap, regardless of stretch factor. |
 | `MERAKI_EXPORTER_SCHEDULER__RESOLVE_INTERVAL_SECONDS` | `900` | How often the solver recomputes from the current org shape. |
-| `MERAKI_EXPORTER_SCHEDULER__FAILURE_RETRY_SECONDS` | `300` | Minimum spacing between retries of a group whose last attempt failed. |
+| `MERAKI_EXPORTER_SCHEDULER__FAILURE_RETRY_SECONDS` | `300` | Spacing between retries of a group whose last attempt failed, capped at the group's own interval. |
 | `MERAKI_EXPORTER_SCHEDULER__AIMD_ENABLED` | `true` | Whether 429/`Retry-After` responses adjust the effective budget (adaptive mode only). |
 | `MERAKI_EXPORTER_SCHEDULER__GROUP_INTERVAL_OVERRIDES` | `{}` | Per-group interval pins, e.g. `{"nh_connection_stats": 900}`. Pinned groups are excluded from solver stretching. |
 | `MERAKI_EXPORTER_COLLECTORS__MAX_CONCURRENT_COLLECTORS` | `5` | Global semaphore bounding how many collectors' group-clocked loops may be mid-run concurrently (replaces the old per-tier concurrency knobs). |
