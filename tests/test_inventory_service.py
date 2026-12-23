@@ -817,30 +817,24 @@ class TestOrganizationInventoryValidation:
             await inventory_service.get_device_availabilities("ORG")
         assert "ORG" not in inventory_service._device_availabilities
 
-    async def test_get_licenses_overview_swallows_validation_error(
-        self, mock_api, inventory_service
+    @pytest.mark.parametrize(
+        "method", ["getOrganizationLicensesOverview", "getOrganizationLicenses"]
+    )
+    async def test_get_licenses_rejects_error_shape(
+        self, method, mock_api, inventory_service
     ) -> None:
-        """Best-effort endpoint catches validation errors and returns None (F-100).
+        """An error-shape licence response is a failure that the collector must see (#509)."""
+        from meraki_dashboard_exporter.core.error_handling import DataValidationError
 
-        None is distinct from a legitimately empty ``{}`` overview response,
-        so callers can tell "fetch failed" apart from "no license data".
-        """
-        mock_api.organizations.getOrganizationLicensesOverview.return_value = {
-            "errors": ["unsupported"]
-        }
+        getattr(mock_api.organizations, method).return_value = {"errors": ["fetch failed"]}
+        read = {
+            "getOrganizationLicensesOverview": inventory_service.get_licenses_overview,
+            "getOrganizationLicenses": inventory_service.get_licenses,
+        }[method]
 
-        result = await inventory_service.get_licenses_overview("ORG")
-        assert result is None
+        with pytest.raises(DataValidationError):
+            await read("ORG")
         assert "ORG" not in inventory_service._licenses_overview
-
-    async def test_get_licenses_swallows_validation_error(
-        self, mock_api, inventory_service
-    ) -> None:
-        """Best-effort endpoint catches validation errors and returns None (F-100)."""
-        mock_api.organizations.getOrganizationLicenses.return_value = {"errors": ["unsupported"]}
-
-        result = await inventory_service.get_licenses("ORG")
-        assert result is None
         assert "ORG" not in inventory_service._licenses
 
 
@@ -966,19 +960,30 @@ class TestOrganizationInventoryLicenses:
         assert result2 == result1
         assert mock_api.organizations.getOrganizationLicensesOverview.call_count == 1
 
-    async def test_get_licenses_overview_returns_none_on_exception(
-        self, mock_api, inventory_service
+    @pytest.mark.parametrize("status", [400, 402, 404])
+    async def test_get_licenses_overview_returns_none_when_unsupported(
+        self, status, mock_api, inventory_service
     ) -> None:
-        """A raised exception (not just an error-shaped body) also yields None (F-100)."""
+        """An organisation without this licensing model yields None, not {} (F-100, #516)."""
         org_id = "org_lic_2"
-        mock_api.organizations.getOrganizationLicensesOverview.side_effect = Exception(
-            "Connection timeout"
-        )
+        mock_api.organizations.getOrganizationLicensesOverview.side_effect = _make_api_error(status)
 
         result = await inventory_service.get_licenses_overview(org_id)
 
         assert result is None
         assert org_id not in inventory_service._licenses_overview
+
+    async def test_get_licenses_overview_raises_on_failure(
+        self, mock_api, inventory_service
+    ) -> None:
+        """Any other failure reaches the collector, which counts it (#509)."""
+        mock_api.organizations.getOrganizationLicensesOverview.side_effect = Exception(
+            "Connection timeout"
+        )
+
+        with pytest.raises(Exception, match="Connection timeout"):
+            await inventory_service.get_licenses_overview("org_lic_2")
+        assert "org_lic_2" not in inventory_service._licenses_overview
 
     async def test_get_licenses_caching(self, mock_api, inventory_service) -> None:
         """The per-device license list is cached across calls (F-102) - only one API call."""
@@ -1007,17 +1012,26 @@ class TestOrganizationInventoryLicenses:
         assert call_args[0][0] == org_id
         assert call_args[1]["total_pages"] == "all"
 
-    async def test_get_licenses_returns_none_on_exception(
-        self, mock_api, inventory_service
+    @pytest.mark.parametrize("status", [400, 402, 404])
+    async def test_get_licenses_returns_none_when_unsupported(
+        self, status, mock_api, inventory_service
     ) -> None:
-        """A raised exception yields None, distinct from a legitimately empty list."""
+        """An unsupported licence list yields None, distinct from an empty list."""
         org_id = "org_lic_5"
-        mock_api.organizations.getOrganizationLicenses.side_effect = Exception("Rate limited")
+        mock_api.organizations.getOrganizationLicenses.side_effect = _make_api_error(status)
 
         result = await inventory_service.get_licenses(org_id)
 
         assert result is None
         assert org_id not in inventory_service._licenses
+
+    async def test_get_licenses_raises_on_failure(self, mock_api, inventory_service) -> None:
+        """Any other failure reaches the collector, which counts it (#509)."""
+        mock_api.organizations.getOrganizationLicenses.side_effect = Exception("Connection error")
+
+        with pytest.raises(Exception, match="Connection error"):
+            await inventory_service.get_licenses("org_lic_5")
+        assert "org_lic_5" not in inventory_service._licenses
 
     async def test_get_licenses_force_refresh_bypasses_cache(
         self, mock_api, inventory_service

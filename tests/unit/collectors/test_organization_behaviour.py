@@ -757,6 +757,21 @@ class TestLicences(OrganizationBehaviour):
         assert published.series("meraki_org_licenses") == {}
         assert published.series(ERRORS) == {}
 
+    @pytest.mark.parametrize("operation", [LICENCES, LICENCE_LIST])
+    async def test_a_failed_request_is_counted(
+        self, operation, collector, dashboard, published
+    ) -> None:
+        """A refusal is not an organisation without licences."""
+        dashboard.reply(LICENCES, {"licenseCount": 1, "states": {}})
+        dashboard.reply(LICENCE_LIST, [licence()])
+        dashboard.reply(operation, REFUSED, status=403)
+
+        await collector.collect()
+
+        assert published.series("meraki_org_licenses") == {}
+        assert sum(published.series(ERRORS).values()) == 1
+        assert published.value(COLLECTION, org_id="1") == 0
+
 
 class TestLicenceWarning(OrganizationBehaviour):
     """docs/config.md: LICENSE_EXPIRATION_WARNING_DAYS."""
@@ -1095,8 +1110,7 @@ class TestFailures(OrganizationBehaviour):
     """An operation that fails must say nothing and must not stop the others."""
 
     @pytest.mark.parametrize(
-        "operation",
-        [name for name in FAMILIES if name not in {LICENCES, TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS}],
+        "operation", [name for name in FAMILIES if name not in {TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS}]
     )
     @pytest.mark.parametrize(("status", "body"), FAILURES)
     async def test_a_failure_is_counted_and_spares_the_rest(
@@ -1139,6 +1153,17 @@ class TestFailures(OrganizationBehaviour):
         assert published.series(FAMILIES[operation]) == {}
         assert published.series(ERRORS) == {}
         assert published.value(COLLECTION, org_id="1") == 1
+
+    async def test_a_run_that_collects_nothing_fails(self, collector, dashboard, published) -> None:
+        """The success time must not advance when every request failed (#509)."""
+        for operation in BODIES:
+            dashboard.reply(operation, REFUSED, status=403)
+
+        with pytest.raises(NothingCollectedError):
+            await collector.collect()
+
+        assert published.value(COLLECTION, org_id="1") == 0
+        assert published.series(SUCCESS) == {}
 
     async def test_an_organisation_that_keeps_failing_is_left_alone(
         self, collector, settings, dashboard, published
@@ -1260,6 +1285,18 @@ class TestSchedule(OrganizationBehaviour):
             spacing = min(settings.scheduler.failure_retry_seconds, interval)
             expected = spacing if name == group else interval * 0.9
             assert due == pytest.approx(expected, abs=20), name
+
+    async def test_a_failed_licence_list_is_retried_early(
+        self, collector, scheduler, settings, dashboard
+    ) -> None:
+        """The overview alone is not a run when the counts come from the list."""
+        dashboard.reply(LICENCES, {"licenseCount": 1, "states": {}})
+        dashboard.reply(LICENCE_LIST, REFUSED, status=403)
+
+        await collector.collect()
+
+        due = scheduler.seconds_until_due([EndpointGroupName.ORG_LICENSES])
+        assert due <= settings.scheduler.failure_retry_seconds
 
     @pytest.mark.parametrize("group", [name for name in GROUPS if name != "org_packet_captures"])
     async def test_series_live_as_long_as_their_group(
