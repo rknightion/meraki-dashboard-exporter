@@ -514,6 +514,15 @@ class TestApplications(ClientsBehaviour):
         assert request.query["clients"] == "k1"
         assert request.query["timespan"] == "3600"
 
+    async def test_punctuation_in_a_name(self, collector, dashboard, published) -> None:
+        """Current behaviour, unconfirmed: punctuation reads as one underscore."""
+        serve(dashboard, client())
+        dashboard.reply(APPS_OP, [apps(app("Video: Calls (HD)", 1, 0))])
+
+        await collector.collect()
+
+        assert published.series(APP_RECV) == {series(client_id="k1", type="video_calls_hd"): 1024}
+
     @pytest.mark.parametrize(
         ("allowed", "other", "expected"),
         [

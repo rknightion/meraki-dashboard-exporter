@@ -453,8 +453,14 @@ class PortCases:
     ) -> None:
         """docs/stability.md and #998: the superseded series goes in the same pass."""
         serve(dashboard)
+        # A second port, already in the state that the first one changes to.
+        other = port(
+            "2",
+            spanningTree={"statuses": ["Blocking"]},
+            securePort={"active": True, "authenticationStatus": "Authentication failure"},
+        )
         self.reply_ports(
-            dashboard, port(securePort={"active": True, "authenticationStatus": "Enabled"})
+            dashboard, port(securePort={"active": True, "authenticationStatus": "Enabled"}), other
         )
         await collector.collect()
         self.reply_ports(
@@ -467,17 +473,23 @@ class PortCases:
                 spanningTree={"statuses": ["Blocking"]},
                 securePort={"active": True, "authenticationStatus": "Authentication failure"},
             ),
+            other,
         )
         await inventory.invalidate()
 
         await collector.collect()
 
-        assert published.series(PORT_STATUS) == {series(port_id="1", link_speed="", duplex=""): 0}
-        (info,) = [dict(key) for key in published.series(PORT_INFO)]
-        assert info["port_name"] == "Renamed"
-        assert published.series(STP_STATE) == {series(port_id="1", state="Blocking"): 1}
+        assert published.series(PORT_STATUS) == {
+            series(port_id="1", link_speed="", duplex=""): 0,
+            series(port_id="2", link_speed="1 Gbps", duplex="full"): 1,
+        }
+        names = [dict(key) for key in published.series(PORT_INFO)]
+        assert sorted(item["port_name"] for item in names) == ["Renamed", "Uplink"]
+        assert published.series(STP_STATE) == {
+            series(port_id=item, state="Blocking"): 1 for item in ("1", "2")
+        }
         assert published.series(AUTH_STATUS) == {
-            series(port_id="1", status="Authentication failure"): 1
+            series(port_id=item, status="Authentication failure"): 1 for item in ("1", "2")
         }
 
     async def test_state_that_went_away(self, collector, dashboard, published, inventory) -> None:
@@ -1635,6 +1647,11 @@ class TestSchedule(Scheduled):
             assert dashboard.sent(operation) == [], operation
         assert published.value(PORTS_ACTIVE, org_id="1") == 25
         assert published.value(STP_PRIORITY, serial=SWITCH) == 4096
+        # Readiness waits for a first success of each group, so these count as done.
+        exporter = PublishedMetrics(REGISTRY)
+        succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
+        for group in ("ms_port_status", "ms_port_usage", "ms_packet_stats"):
+            assert exporter.value(succeeded, group=group), group
 
 
 class TestSwitchWithoutSwitchNetwork(Scheduled):
