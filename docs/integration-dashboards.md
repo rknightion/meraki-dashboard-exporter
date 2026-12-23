@@ -52,7 +52,7 @@ Pre-built Grafana dashboards (Grafana **v2 schema**, tabbed) live in the [`grafa
 The Prometheus dashboards use a `job` variable to select the scrape job and target native metric names. Their organisation selector lets one dashboard serve every organisation you monitor. Select only scrape jobs to avoid counting duplicate bridge data.
 
 ## Alerting
-Use PromQL rules with metrics such as `meraki_device_up` or `meraki_exporter_collection_errors_total` to trigger alerts.
+Use PromQL rules with metrics such as `meraki_device_up` or `io_m7kni_exporter_collector_errors_total` to trigger alerts.
 
 A curated set of ~15 starter alert rules — covering device down, API rate-limit
 exhaustion/429 storms, collector failure & backoff, cardinality shedding,

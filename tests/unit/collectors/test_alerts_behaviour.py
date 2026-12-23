@@ -382,7 +382,7 @@ class TestSensorAlerts(AlertsBehaviour):
         await collector.collect()
 
         assert published.series("meraki_sensor_alerts_count") == {}
-        assert published.series("meraki_exporter_collector_errors_total") == {}
+        assert published.series("io_m7kni_exporter_collector_errors_total") == {}
 
     async def test_an_empty_list_publishes_nothing(self, collector, published) -> None:
         """A network with no buckets has no count to publish."""
@@ -429,7 +429,7 @@ class TestFailures(AlertsBehaviour):
         assert {name: total(published, name) for name in ALERT_METRICS} == dict.fromkeys(
             ALERT_METRICS, 1
         )
-        assert total(published, "meraki_exporter_collector_errors_total") >= 1
+        assert total(published, "io_m7kni_exporter_collector_errors_total") >= 1
 
     async def test_a_first_failure_publishes_no_counts(
         self, collector, dashboard, published, failure
@@ -453,7 +453,7 @@ class TestFailures(AlertsBehaviour):
         with pytest.raises(Exception, match="Internal error"):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
     async def test_a_key_without_organizations_is_not_a_failure(
         self, collector, dashboard, published
@@ -464,7 +464,7 @@ class TestFailures(AlertsBehaviour):
         await collector.collect()
 
         assert dashboard.sent(ALERTS) == []
-        assert total(published, "meraki_exporter_collector_success_timestamp_seconds") > 0
+        assert total(published, "io_m7kni_exporter_collector_last_success_timestamp_seconds") > 0
 
 
 class TwoOrganizations(AlertsBehaviour):
@@ -553,7 +553,7 @@ class TestAllInBackoff(AlertsBehaviour):
         assert (raised.value.attempted, raised.value.failed) == (0, 0)
         assert raised.value.skipped_backoff == 1
         assert dashboard.sent(ALERTS) == dashboard.sent(SENSORS) == []
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
 
 class TestConfiguredOrganization(TwoOrganizations):
@@ -638,7 +638,7 @@ class TestWithoutInventory(AlertsBehaviour):
         await collector.collect()
 
         assert dashboard.sent(ALERTS) == []
-        assert total(published, "meraki_exporter_collector_errors_total") == 1
+        assert total(published, "io_m7kni_exporter_collector_errors_total") == 1
 
     async def test_the_configured_organization_is_fetched(
         self, collector, dashboard, settings
@@ -701,8 +701,18 @@ class TestLoad(AlertsBehaviour):
         await collector.collect()
 
         calls = "meraki_exporter_collector_api_calls_total"
-        assert published.value(calls, collector="AlertsCollector", endpoint=ALERTS) == 1
-        assert published.value(calls, collector="AlertsCollector", endpoint=SENSORS) == 2
+        assert (
+            published.value(
+                calls, io_m7kni_exporter_collector_name="AlertsCollector", endpoint=ALERTS
+            )
+            == 1
+        )
+        assert (
+            published.value(
+                calls, io_m7kni_exporter_collector_name="AlertsCollector", endpoint=SENSORS
+            )
+            == 2
+        )
 
 
 class Clock:

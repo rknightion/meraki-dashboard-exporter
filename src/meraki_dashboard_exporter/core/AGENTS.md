@@ -5,8 +5,12 @@
   `Gauge.labels()` raise for a missing labelname and silently loses the series.
 - Declare metrics with `parent._create_gauge(<MetricName enum>, ..., labelnames=[LabelName.X.value,
   ...])` in the collector's `_initialize_metrics()`.
-- Metric prefixes are two families: `meraki_*` for Meraki device and network data,
-  `meraki_exporter_*` for the exporter's own instrumentation (`CollectorMetricName`).
+- Metric prefixes: `meraki_*` for Meraki device and network data; for the exporter's own
+  instrumentation (`CollectorMetricName`) `io_m7kni_exporter_*` for the names every exporter shares,
+  `otel_sdk_exporter_*` for OTLP delivery, and `meraki_exporter_*` for the rest.
+- `constants/semconv.py` is generated from `telemetry/registry` by `just semconv` (needs Docker).
+  Define a new exporter metric there first. `tests/unit/test_telemetry_registry.py` fails when the
+  registry and the registered instruments differ.
 - `ConfigMetricName` is deliberately an empty enum. Configuration-change metrics live under
   `OrgMetricName`; it does not need populating.
 - `CollectorProtocol` is not in the module its name suggests: it is in `collector.py`.

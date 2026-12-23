@@ -150,8 +150,8 @@ class TestRealFirewallPath(BaseCollectorTest):
         assert set(first) <= set(allowed)
         assert (
             isolated_registry.get_sample_value(
-                "meraki_exporter_collector_errors_total",
-                {"collector": "DeviceCollector", "error_type": "timeout"},
+                "io_m7kni_exporter_collector_errors_total",
+                {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": "timeout"},
             )
             is None
         )
@@ -341,8 +341,8 @@ class TestRealFirewallPath(BaseCollectorTest):
         )
         assert (
             isolated_registry.get_sample_value(
-                "meraki_exporter_collector_errors_total",
-                {"collector": "DeviceCollector", "error_type": error_type},
+                "io_m7kni_exporter_collector_errors_total",
+                {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": error_type},
             )
             == 1
         )
@@ -374,10 +374,10 @@ class TestRealFirewallPath(BaseCollectorTest):
         errors = {
             sample.labels["error_type"]: sample.value
             for metric in isolated_registry.collect()
-            if metric.name == "meraki_exporter_collector_errors"
+            if metric.name == "io_m7kni_exporter_collector_errors"
             for sample in metric.samples
-            if sample.name == "meraki_exporter_collector_errors_total"
-            and sample.labels["collector"] == "DeviceCollector"
+            if sample.name == "io_m7kni_exporter_collector_errors_total"
+            and sample.labels["io_m7kni_exporter_collector_name"] == "DeviceCollector"
         }
         assert errors == {"api_server_error": 1}
         # The inner API logger and the outer sweep must both avoid error noise.
@@ -420,8 +420,8 @@ class TestRealFirewallPath(BaseCollectorTest):
         await collector.mr_collector.firewall.collect_ssid_firewall("org", "Org", networks)
         assert (
             isolated_registry.get_sample_value(
-                "meraki_exporter_collector_errors_total",
-                {"collector": "DeviceCollector", "error_type": "timeout"},
+                "io_m7kni_exporter_collector_errors_total",
+                {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": "timeout"},
             )
             == 1
         )

@@ -23,7 +23,6 @@ def _bare_manager(limit: int) -> CollectorManager:
     manager.collector_health = {}
     manager._collector_succeeded = set()
     manager._parallel_collections_active = MagicMock()
-    manager._collection_errors = MagicMock()
     manager._collector_failure_streak = MagicMock()
     manager._collection_utilization = MagicMock()
     manager._task_metrics = MagicMock()
@@ -121,7 +120,7 @@ async def test_racing_forced_runs_produce_one_duration_observation(
 
     count = registry.get_sample_value(
         f"{CollectorMetricName.COLLECTOR_DURATION_SECONDS.value}_count",
-        {"collector": "DeviceCollector"},
+        {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": ""},
     )
     assert count == 1
 
@@ -182,7 +181,7 @@ async def test_active_trace_produces_one_duration_observation(
 
     count = registry.get_sample_value(
         f"{CollectorMetricName.COLLECTOR_DURATION_SECONDS.value}_count",
-        {"collector": "DeviceCollector"},
+        {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": ""},
     )
     assert count == 1
 

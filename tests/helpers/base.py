@@ -146,15 +146,16 @@ class BaseCollectorTest:
 
         # Should have recorded duration
         metrics.assert_histogram_count(
-            "meraki_exporter_collector_duration_seconds",
+            "io_m7kni_exporter_collector_duration_seconds",
             1,
-            collector=collector_name,
+            io_m7kni_exporter_collector_name=collector_name,
+            error_type="",
         )
 
         # Should have set last success timestamp
         last_success = metrics.get_metric_value(
-            "meraki_exporter_collector_success_timestamp_seconds",
-            collector=collector_name,
+            "io_m7kni_exporter_collector_last_success_timestamp_seconds",
+            io_m7kni_exporter_collector_name=collector_name,
         )
         assert last_success is not None
         assert last_success > 0
@@ -181,8 +182,8 @@ class BaseCollectorTest:
         # strips a trailing `_total` from the family name), so the name passed
         # here must NOT include it (matching `assert_api_call_tracked` above).
         metrics.assert_counter_incremented(
-            "meraki_exporter_collector_errors",
-            collector=collector_name,
+            "io_m7kni_exporter_collector_errors",
+            io_m7kni_exporter_collector_name=collector_name,
             error_type=error_type,
         )
 
@@ -208,7 +209,7 @@ class BaseCollectorTest:
         metrics.assert_counter_value(
             "meraki_exporter_collector_api_calls",
             count,
-            collector=collector_name,
+            io_m7kni_exporter_collector_name=collector_name,
             endpoint=endpoint,
         )
 

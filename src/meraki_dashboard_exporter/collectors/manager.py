@@ -8,7 +8,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from opentelemetry import trace
-from prometheus_client import Counter, Gauge
+from prometheus_client import Gauge
 
 from ..core.async_utils import get_task_admission_metrics
 from ..core.constants.metrics_constants import CollectorMetricName
@@ -167,16 +167,6 @@ class CollectorManager:
             ],
         )
 
-        # Counter for collection errors by collector and phase
-        self._collection_errors = Counter(
-            CollectorMetricName.COLLECTION_ERRORS_TOTAL.value,
-            "Total number of collection errors by collector and phase",
-            labelnames=[
-                LabelName.COLLECTOR.value,
-                LabelName.ERROR_TYPE.value,
-            ],
-        )
-
         # Per-collector effective cadence (min solved interval of its enabled
         # gated groups) — the de-tiered replacement for the per-tier interval;
         # staleness alerts read `time() - success_timestamp > 3 x cadence` (#631).
@@ -192,7 +182,7 @@ class CollectorManager:
         # NB: no "collector_success_age_seconds" gauge here (F-039). It was set only
         # in post-run bookkeeping, so it froze at its last value when a collector
         # stopped running — defeating staleness detection. Use the query-time
-        # expression `time() - meraki_exporter_collector_success_timestamp_seconds`
+        # expression `time() - io_m7kni_exporter_collector_last_success_timestamp_seconds`
         # (owned by MetricCollector) for a freeze-proof staleness signal instead.
 
         # Gauge for collector failure streak
@@ -237,7 +227,7 @@ class CollectorManager:
         """Publish each collector's effective cadence gauge (post-resolve)."""
         for collector in self.collectors:
             self._collector_cadence.labels(
-                collector=collector.__class__.__name__,
+                **{LabelName.COLLECTOR.value: collector.__class__.__name__},
             ).set(collector.collector_cadence_seconds())
 
     def _initialize_collectors(self) -> None:
@@ -964,7 +954,7 @@ class CollectorManager:
 
             # Track active collection
             self._parallel_collections_active.labels(
-                collector=collector_name,
+                **{LabelName.COLLECTOR.value: collector_name},
             ).inc()
 
             # Track run
@@ -976,7 +966,7 @@ class CollectorManager:
             if force:
                 collector._force_run = True
             try:
-                async with asyncio.timeout_at(deadline):
+                async with asyncio.timeout_at(deadline) as run_deadline:
                     await collector.collect()
                 logger.debug("Collector completed successfully", collector=collector_name)
                 success = True
@@ -986,10 +976,10 @@ class CollectorManager:
                     collector=collector_name,
                     deadline_exceeded=True,
                 )
-                self._collection_errors.labels(
-                    collector=collector_name,
-                    error_type="TimeoutError",
-                ).inc()
+                # collect() records its own exceptions, but sees the deadline only as a
+                # cancellation, so that failure is recorded here.
+                if run_deadline.expired():
+                    collector.record_failed_run(time.time() - start_time, "TimeoutError")
                 # #647: reflect the failure on the collect.collector root span so
                 # root-level error panels/rates fire. We swallow (don't re-raise)
                 # so other collectors continue, but the span must not read OK.
@@ -1005,10 +995,6 @@ class CollectorManager:
                     error=str(e),
                     error_type=type(e).__name__,
                 )
-                self._collection_errors.labels(
-                    collector=collector_name,
-                    error_type=type(e).__name__,
-                ).inc()
                 # #647: mark the root span ERROR even though we swallow the
                 # exception to let other collectors continue.
                 self._mark_span_error(e)
@@ -1021,7 +1007,7 @@ class CollectorManager:
                 cadence = max(1.0, collector.collector_cadence_seconds())
                 utilization = actual_duration / cadence
                 self._collection_utilization.labels(
-                    collector=collector_name,
+                    **{LabelName.COLLECTOR.value: collector_name},
                 ).set(utilization)
                 if utilization > 0.8:
                     logger.warning(
@@ -1045,14 +1031,14 @@ class CollectorManager:
                         self.collector_health[collector_name]["total_failures"] += 1
 
                     # No success-age gauge emission (F-039): staleness is derived at
-                    # query time from meraki_exporter_collector_success_timestamp_seconds.
+                    # query time from io_m7kni_exporter_collector_last_success_timestamp_seconds.
                     self._collector_failure_streak.labels(
-                        collector=collector_name,
+                        **{LabelName.COLLECTOR.value: collector_name},
                     ).set(self.collector_health[collector_name]["failure_streak"])
 
                 # Decrement active collection counter
                 self._parallel_collections_active.labels(
-                    collector=collector_name,
+                    **{LabelName.COLLECTOR.value: collector_name},
                 ).dec()
 
     def get_scheduling_diagnostics(self) -> dict[str, Any]:

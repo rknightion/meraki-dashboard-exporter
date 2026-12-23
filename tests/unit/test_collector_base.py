@@ -92,7 +92,7 @@ class TestMetricCollector(BaseCollectorTest):
         """No pre-initialized zero-forever success_timestamp series (F-025).
 
         The performance-metric init used to pre-seed 6 collectors x 3 tiers = 18
-        meraki_exporter_collector_success_timestamp_seconds series at 0, but each
+        io_m7kni_exporter_collector_last_success_timestamp_seconds series at 0, but each
         collector runs in exactly one tier, so 12 stayed 0 forever and read as
         perpetually stale (breaking `time() - <timestamp>` staleness alerting).
         After init (before any collection runs) there must be NO such series.

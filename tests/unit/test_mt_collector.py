@@ -694,7 +694,7 @@ class TestMTSensorFailureAccounting(BaseCollectorTest):
     ):
         """RES-04/#511: a single org's sensor-collection failure increments the error counter.
 
-        `meraki_exporter_collector_errors_total` must increment even though the
+        `io_m7kni_exporter_collector_errors_total` must increment even though the
         cycle overall succeeds (the other org's sensors were collected) and
         therefore never raises `NothingCollectedError`.
         """

@@ -210,22 +210,11 @@ class MetricCollector(ABC):
                 span.set_attribute("collector.duration_seconds", duration)
                 span.set_status(trace.Status(trace.StatusCode.OK))
 
-                # Always try to record metrics (they should be initialized)
-                if MetricCollector._collector_duration is not None:
-                    # Record once, attaching trace context as an exemplar when active.
-                    add_exemplar(
-                        MetricCollector._collector_duration,
-                        value=duration,
-                        labels={
-                            "collector": collector_name,
-                        },
-                    )
-                else:
-                    logger.warning("Collector duration metric not initialized")
+                self._observe_duration(duration)
 
                 if MetricCollector._collector_last_success is not None:
                     MetricCollector._collector_last_success.labels(
-                        collector=collector_name,
+                        **{LabelName.COLLECTOR.value: collector_name},
                     ).set(time.time())
                 else:
                     logger.warning("Collector last success metric not initialized")
@@ -245,19 +234,7 @@ class MetricCollector(ABC):
                 span.set_status(trace.Status(trace.StatusCode.ERROR, str(e)))
                 span.record_exception(e)
 
-                # Always try to record metrics (they should be initialized)
-                if MetricCollector._collector_errors is not None:
-                    # Record once, attaching trace context as an exemplar when active.
-                    add_exemplar(
-                        MetricCollector._collector_errors,
-                        value=1,
-                        labels={
-                            "collector": collector_name,
-                            "error_type": type(e).__name__,
-                        },
-                    )
-                else:
-                    logger.warning("Collector errors metric not initialized")
+                self.record_failed_run(duration, type(e).__name__)
 
                 logger.error(
                     "Collector failed",
@@ -272,6 +249,53 @@ class MetricCollector(ABC):
                 # Also reached by a cancellation, which is how a timeout arrives.
                 if self.scheduler is not None:
                     self.scheduler.finish_run([g.name for g in groups], started_at=run_started_at)
+
+    def _observe_duration(self, duration: float, error_type: str = "") -> None:
+        """Record how long a run took, with an error type only when it failed.
+
+        An empty label value is the same as an absent label in Prometheus, and
+        the OTLP bridge leaves it out.
+        """
+        if MetricCollector._collector_duration is None:
+            logger.warning("Collector duration metric not initialized")
+            return
+        # Record once, attaching trace context as an exemplar when active.
+        add_exemplar(
+            MetricCollector._collector_duration,
+            value=duration,
+            labels={
+                LabelName.COLLECTOR.value: self.__class__.__name__,
+                LabelName.ERROR_TYPE.value: error_type,
+            },
+        )
+
+    def record_failed_run(self, duration: float, error_type: str) -> None:
+        """Count one failed run: its duration with the error type, and one error.
+
+        ``collect()`` calls this for an exception. ``CollectorManager`` calls it when the
+        run deadline cancels ``collect()``, which cannot tell that from a shutdown.
+
+        Parameters
+        ----------
+        duration : float
+            Seconds the run took before it failed.
+        error_type : str
+            Class name of the exception that ended the run.
+
+        """
+        self._observe_duration(duration, error_type)
+        if MetricCollector._collector_errors is None:
+            logger.warning("Collector errors metric not initialized")
+            return
+        # Record once, attaching trace context as an exemplar when active.
+        add_exemplar(
+            MetricCollector._collector_errors,
+            value=1,
+            labels={
+                LabelName.COLLECTOR.value: self.__class__.__name__,
+                LabelName.ERROR_TYPE.value: error_type,
+            },
+        )
 
     def _is_metric_disabled(self, name: str) -> bool:
         """Whether a metric family is disabled via ``cardinality.disabled_metrics``.
@@ -461,8 +485,8 @@ class MetricCollector(ABC):
                 MetricCollector._collector_api_calls,
                 value=1,
                 labels={
-                    "collector": self.__class__.__name__,
-                    "endpoint": endpoint,
+                    LabelName.COLLECTOR.value: self.__class__.__name__,
+                    LabelName.ENDPOINT.value: endpoint,
                 },
             )
         else:
@@ -483,8 +507,8 @@ class MetricCollector(ABC):
                 MetricCollector._collector_errors,
                 value=1,
                 labels={
-                    "collector": self.__class__.__name__,
-                    "error_type": category.value,
+                    LabelName.COLLECTOR.value: self.__class__.__name__,
+                    LabelName.ERROR_TYPE.value: category.value,
                 },
             )
 
@@ -734,12 +758,12 @@ class MetricCollector(ABC):
 
         if self._collector_smoothing_window is not None:
             self._collector_smoothing_window.labels(
-                collector=self.__class__.__name__,
+                **{LabelName.COLLECTOR.value: self.__class__.__name__},
             ).set(window)
 
         if self._collector_start_offset is not None:
             self._collector_start_offset.labels(
-                collector=self.__class__.__name__,
+                **{LabelName.COLLECTOR.value: self.__class__.__name__},
             ).set(offset)
 
     def _set_metric_value(
@@ -991,9 +1015,10 @@ class MetricCollector(ABC):
                 CollectorMetricName.COLLECTOR_DURATION_SECONDS.value,
                 (
                     "Per-run wall-clock time spent executing the admitted collector body; "
-                    "excludes per-collector lock and global-capacity admission wait"
+                    "excludes per-collector lock and global-capacity admission wait. A failed "
+                    "run carries error_type"
                 ),
-                labelnames=["collector"],
+                labelnames=[LabelName.COLLECTOR.value, LabelName.ERROR_TYPE.value],
                 buckets=tuple(buckets) if buckets else cls._DEFAULT_DURATION_BUCKETS,
                 registry=REGISTRY,
             )
@@ -1001,16 +1026,16 @@ class MetricCollector(ABC):
 
             errors_metric = Counter(
                 CollectorMetricName.COLLECTOR_ERRORS_TOTAL.value,
-                "Total number of collector errors",
-                labelnames=["collector", "error_type"],
+                "Errors a collector met, including errors that did not fail the whole run",
+                labelnames=[LabelName.COLLECTOR.value, LabelName.ERROR_TYPE.value],
                 registry=REGISTRY,
             )
             cls._collector_errors = errors_metric
 
             success_metric = Gauge(
-                CollectorMetricName.COLLECTOR_SUCCESS_TIMESTAMP_SECONDS.value,
-                "Unix timestamp of last successful collection",
-                labelnames=["collector"],
+                CollectorMetricName.COLLECTOR_LAST_SUCCESS_TIMESTAMP_SECONDS.value,
+                "Unix timestamp of last successful collection. Absent until the first success",
+                labelnames=[LabelName.COLLECTOR.value],
                 registry=REGISTRY,
             )
             cls._collector_last_success = success_metric
@@ -1018,7 +1043,7 @@ class MetricCollector(ABC):
             api_calls_metric = Counter(
                 CollectorMetricName.COLLECTOR_API_CALLS_TOTAL.value,
                 "Total number of API calls made by collectors",
-                labelnames=["collector", "endpoint"],
+                labelnames=[LabelName.COLLECTOR.value, LabelName.ENDPOINT.value],
                 registry=REGISTRY,
             )
             cls._collector_api_calls = api_calls_metric

@@ -18,6 +18,9 @@ groma:
       file: src/meraki_dashboard_exporter/core/constants/device_constants.py
     - scanner: python
       file: src/meraki_dashboard_exporter/core/constants/sensor_constants.py
+    - scanner: python
+      file: src/meraki_dashboard_exporter/core/constants/semconv.py
+      symbol: Metric
   technology: Python
 description: Metric-name enums and device, sensor and API constants
 ---

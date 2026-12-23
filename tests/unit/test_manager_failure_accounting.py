@@ -6,7 +6,7 @@ new ``NothingCollectedError``) must NOT be recorded as a success by
 ``CollectorManager`` -- ``failure_streak``/``total_failures`` advance,
 ``total_successes``/``last_success_time`` do not, the collector is not marked
 as having succeeded, ``is_ready`` stays False, and the
-``meraki_exporter_collector_success_timestamp_seconds`` series for that
+``io_m7kni_exporter_collector_last_success_timestamp_seconds`` series for that
 collector must never appear in the registry.
 """
 
@@ -134,12 +134,13 @@ class TestManagerFailureAccounting:
         assert manager.is_ready is False
 
         # The success-timestamp series must never have appeared in the registry.
-        success_metric_name = CollectorMetricName.COLLECTOR_SUCCESS_TIMESTAMP_SECONDS.value
+        success_metric_name = CollectorMetricName.COLLECTOR_LAST_SUCCESS_TIMESTAMP_SECONDS.value
         samples = [
             sample
             for metric in isolated_registry.collect()
             for sample in metric.samples
-            if sample.name == success_metric_name and sample.labels.get("collector") == name
+            if sample.name == success_metric_name
+            and sample.labels.get("io_m7kni_exporter_collector_name") == name
         ]
         assert samples == []
 
@@ -156,7 +157,40 @@ class TestManagerFailureAccounting:
             sample
             for metric in isolated_registry.collect()
             for sample in metric.samples
-            if sample.name == success_metric_name and sample.labels.get("collector") == name
+            if sample.name == success_metric_name
+            and sample.labels.get("io_m7kni_exporter_collector_name") == name
         ]
         assert len(samples_after) == 1
         assert samples_after[0].value > 0
+
+    async def test_failed_and_timed_out_runs_record_duration_and_error(
+        self, isolated_registry: CollectorRegistry
+    ) -> None:
+        """Every run has a duration, and only a failed one carries its error type."""
+        settings = _settings()
+        manager = _bare_manager(settings)
+        collector = _StubCollector(api=MagicMock(), settings=settings, registry=isolated_registry)
+        name = collector.__class__.__name__
+        _register_stub(manager, collector, name)
+
+        def count(metric: str, error_type: str) -> float | None:
+            return isolated_registry.get_sample_value(
+                metric, {"io_m7kni_exporter_collector_name": name, "error_type": error_type}
+            )
+
+        await manager.run_collector_once(collector)
+        collector.should_fail = False
+        await manager.run_collector_once(collector)
+
+        async def never_ends() -> None:
+            await asyncio.sleep(60)
+
+        collector._collect_impl = never_ends  # type: ignore[method-assign]
+        await manager._run_collector_with_timeout(collector, timeout=0.01)
+
+        durations = "io_m7kni_exporter_collector_duration_seconds_count"
+        errors = "io_m7kni_exporter_collector_errors_total"
+        assert count(durations, "") == 1
+        for error_type in ("NothingCollectedError", "TimeoutError"):
+            assert count(durations, error_type) == 1
+            assert count(errors, error_type) == 1

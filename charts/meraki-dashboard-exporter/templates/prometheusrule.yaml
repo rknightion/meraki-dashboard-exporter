@@ -30,15 +30,15 @@ spec:
           # Each collector runs at its own solved cadence (no tiers, #631); a
           # collector is stale once it hasn't succeeded within 3x that cadence.
           expr: >-
-            (time() - meraki_exporter_collector_success_timestamp_seconds)
-            > on(job, instance, collector) (3 * meraki_exporter_collector_cadence_seconds)
+            (time() - io_m7kni_exporter_collector_last_success_timestamp_seconds)
+            > on(job, instance, io_m7kni_exporter_collector_name) (3 * meraki_exporter_collector_cadence_seconds)
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: "Collector ({{ "{{ $labels.collector }}" }}) has not succeeded within 3x its cadence"
+            summary: "Collector ({{ "{{ $labels.io_m7kni_exporter_collector_name }}" }}) has not succeeded within 3x its cadence"
             description: >-
-              {{ "{{ $labels.collector }}" }} has had no successful collection in over
+              {{ "{{ $labels.io_m7kni_exporter_collector_name }}" }} has had no successful collection in over
               3x its effective cadence (meraki_exporter_collector_cadence_seconds).
               Its metrics are stale.
 
@@ -71,9 +71,9 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "{{ "{{ $labels.collector }}" }} has failed 3+ times in a row"
+            summary: "{{ "{{ $labels.io_m7kni_exporter_collector_name }}" }} has failed 3+ times in a row"
             description: >-
-              Collector {{ "{{ $labels.collector }}" }} has accumulated
+              Collector {{ "{{ $labels.io_m7kni_exporter_collector_name }}" }} has accumulated
               {{ "{{ $value }}" }} consecutive failures.
     {{- end }}
 
@@ -120,14 +120,14 @@ spec:
               minutes - all metrics for this org are stale.
 
         - alert: MerakiCollectorErrorsHigh
-          expr: sum by (collector) (increase(meraki_exporter_collector_errors_total[15m])) > 5
+          expr: sum by (io_m7kni_exporter_collector_name) (increase(io_m7kni_exporter_collector_errors_total[15m])) > 5
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "{{ "{{ $labels.collector }}" }} is generating repeated errors"
+            summary: "{{ "{{ $labels.io_m7kni_exporter_collector_name }}" }} is generating repeated errors"
             description: >-
-              Collector {{ "{{ $labels.collector }}" }} logged more than 5 errors
+              Collector {{ "{{ $labels.io_m7kni_exporter_collector_name }}" }} logged more than 5 errors
               in the last 15 minutes.
 
         - alert: MerakiCardinalityLimitReached

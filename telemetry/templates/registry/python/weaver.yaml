@@ -1,0 +1,15 @@
+whitespace_control:
+  trim_blocks: true
+  lstrip_blocks: true
+  keep_trailing_newline: true
+templates:
+  - template: semconv.py.j2
+    file_name: semconv.py
+    application_mode: single
+    filter: >-
+      .registry | {
+        metrics: (.metrics | sort_by(.name)),
+        dotted_attributes: (
+          [.metrics[].attributes[]? | .key | select(contains("."))] | unique
+        )
+      }

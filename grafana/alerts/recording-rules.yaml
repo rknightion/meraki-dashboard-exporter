@@ -43,11 +43,11 @@ groups:
           sum by (org_id) (meraki_device_up{job="meraki_dashboard"})
           / count by (org_id) (meraki_device_up{job="meraki_dashboard"})
 
-      # Per-collector error rate — smooths meraki_exporter_collector_errors_total (a Counter) into
+      # Per-collector error rate — smooths io_m7kni_exporter_collector_errors_total (a Counter) into
       # a rate so it's plottable directly and comparable across collectors with different
       # cadences, without every dashboard panel re-typing the same rate() wrapper.
       - record: meraki:collector_errors:rate5m
-        expr: sum by (collector) (rate(meraki_exporter_collector_errors_total{job="meraki_dashboard"}[5m]))
+        expr: sum by (io_m7kni_exporter_collector_name) (rate(io_m7kni_exporter_collector_errors_total{job="meraki_dashboard"}[5m]))
 
       # API request rate by HTTP status code — the fastest signal for "the Meraki API started
       # rejecting us" (429s, 400s) independent of the rate-limiter/scheduler internals covered by
@@ -67,8 +67,8 @@ groups:
       # input ("CollectorSlow") without re-deriving the quantile at alert-eval time.
       - record: meraki:collector_duration_seconds:p95
         expr: >-
-          histogram_quantile(0.95, sum by (collector, le)
-            (rate(meraki_exporter_collector_duration_seconds_bucket{job="meraki_dashboard"}[5m])))
+          histogram_quantile(0.95, sum by (io_m7kni_exporter_collector_name, le)
+            (rate(io_m7kni_exporter_collector_duration_seconds_bucket{job="meraki_dashboard"}[5m])))
 
   # Client data-log recording rules are not shipped; per-client events are emitted
   # (see docs/observability/otel.md), so add a Loki ruler group here if you need aggregates.

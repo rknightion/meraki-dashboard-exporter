@@ -1,0 +1,467 @@
+file_format: definition/2
+
+# The exporter's own metrics, except the shared ones in shared.yaml. The names are the published
+# Prometheus names, suffixes included, and the OTLP metrics bridge sends them unchanged with an
+# empty unit. The unit here documents the value. Define a new metric with a dotted name and no
+# suffix; the generator derives its Prometheus name.
+metrics:
+  - name: meraki_exporter_api_rate_limiter_throttled_total
+    instrument: counter
+    unit: "{request}"
+    stability: stable
+    brief: "Total number of client-side rate limiter waits"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: endpoint
+        requirement_level: required
+  - name: meraki_exporter_api_rate_limiter_tokens
+    instrument: gauge
+    unit: "{token}"
+    stability: stable
+    brief: "Estimated remaining tokens in client-side rate limiter bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_exporter_api_rate_limiter_wait_seconds
+    instrument: histogram
+    unit: "s"
+    stability: stable
+    brief: "Seconds spent waiting for client-side rate limiter"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: endpoint
+        requirement_level: required
+  - name: meraki_exporter_api_request_attempts_total
+    instrument: counter
+    unit: "{request}"
+    stability: stable
+    brief: "Total outbound Meraki API request attempts by operation and outcome, one per page of a paginated fetch."
+    attributes:
+      - ref: operation
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_exporter_api_requests_total
+    instrument: counter
+    unit: "{request}"
+    stability: stable
+    brief: "Total outbound Meraki API request attempts made by this exporter process, one per page of a paginated fetch."
+    attributes:
+      - ref: endpoint
+        requirement_level: required
+      - ref: method
+        requirement_level: required
+      - ref: status_code
+        requirement_level: required
+  - name: meraki_exporter_api_retry_total
+    instrument: counter
+    unit: "{retry}"
+    stability: stable
+    brief: "Total number of API retry attempts"
+    attributes:
+      - ref: endpoint
+        requirement_level: required
+      - ref: retry_reason
+        requirement_level: required
+  - name: meraki_exporter_build_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Exporter build information as a constant gauge (value always 1); the version and commit labels identify the running build. Local/dev builds without the APP_VERSION and GIT_COMMIT build-args report version='0.0.0+dev' and commit='unknown'."
+    attributes:
+      - ref: version
+        requirement_level: required
+      - ref: commit
+        requirement_level: required
+  - name: meraki_exporter_cardinality_analyzed_metrics
+    instrument: gauge
+    unit: "{metric}"
+    stability: stable
+    brief: "Number of metrics analyzed in last run"
+  - name: meraki_exporter_cardinality_duration_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Time taken to complete cardinality analysis"
+  - name: meraki_exporter_cardinality_exporter_series
+    instrument: gauge
+    unit: "{series}"
+    stability: stable
+    brief: "Exporter self-instrumentation series, excluding CardinalityMonitor self-observability"
+  - name: meraki_exporter_cardinality_exposed_series
+    instrument: gauge
+    unit: "{series}"
+    stability: stable
+    brief: "Total metric series exposed by the Prometheus scrape"
+  - name: meraki_exporter_cardinality_limit_reached_total
+    instrument: counter
+    unit: "{cleanup}"
+    stability: stable
+    brief: "Number of times a metric family exceeded its cardinality budget (cardinality.max_series_per_family). With action=warn (default) series are kept; with action=drop the oldest series in the family are shed."
+    attributes:
+      - ref: metric
+        requirement_level: required
+  - name: meraki_exporter_cardinality_product_series
+    instrument: gauge
+    unit: "{series}"
+    stability: stable
+    brief: "Product data series, excluding exporter self-instrumentation and CardinalityMonitor"
+  - name: meraki_exporter_cardinality_self_series
+    instrument: gauge
+    unit: "{series}"
+    stability: stable
+    brief: "CardinalityMonitor self-observability series included in the scrape"
+  - name: meraki_exporter_cardinality_warnings_total
+    instrument: counter
+    unit: "{warning}"
+    stability: stable
+    brief: "Number of cardinality warnings triggered"
+    attributes:
+      - ref: metric_name
+        requirement_level: required
+      - ref: severity
+        requirement_level: required
+  - name: meraki_exporter_client_dns_cache_expired
+    instrument: gauge
+    unit: "{entry}"
+    stability: stable
+    brief: "Number of expired entries in DNS cache"
+  - name: meraki_exporter_client_dns_cache_hit_ratio
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Ratio of reverse-DNS lookups served from cache (0..1), cumulative over process lifetime"
+  - name: meraki_exporter_client_dns_cache_total
+    instrument: gauge
+    unit: "{entry}"
+    stability: stable
+    brief: "Total number of entries in DNS cache"
+  - name: meraki_exporter_client_dns_cache_valid
+    instrument: gauge
+    unit: "{entry}"
+    stability: stable
+    brief: "Number of valid entries in DNS cache"
+  - name: meraki_exporter_client_dns_lookups_cached_total
+    instrument: counter
+    unit: "{lookup}"
+    stability: stable
+    brief: "Total number of DNS lookups served from cache"
+  - name: meraki_exporter_client_dns_lookups_failed_total
+    instrument: counter
+    unit: "{lookup}"
+    stability: stable
+    brief: "Total number of failed DNS lookups"
+  - name: meraki_exporter_client_dns_lookups_successful_total
+    instrument: counter
+    unit: "{lookup}"
+    stability: stable
+    brief: "Total number of successful DNS lookups"
+  - name: meraki_exporter_client_dns_lookups_timeout_total
+    instrument: counter
+    unit: "{lookup}"
+    stability: stable
+    brief: "Total reverse-DNS lookups that exceeded clients.dns_timeout"
+  - name: meraki_exporter_client_dns_lookups_total
+    instrument: counter
+    unit: "{lookup}"
+    stability: stable
+    brief: "Total number of DNS lookups performed"
+  - name: meraki_exporter_client_dns_queue_depth
+    instrument: gauge
+    unit: "{entry}"
+    stability: stable
+    brief: "Peak reverse-DNS producer backlog in the most recently started completed batch"
+  - name: meraki_exporter_client_dns_queue_wait_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Mean reverse-DNS work queue wait time in seconds over the process lifetime"
+  - name: meraki_exporter_client_dns_resolution_seconds_total
+    instrument: counter
+    unit: "s"
+    stability: stable
+    brief: "Cumulative seconds spent performing reverse-DNS lookups (excludes cache hits)"
+  - name: meraki_exporter_client_store_networks
+    instrument: gauge
+    unit: "{network}"
+    stability: stable
+    brief: "Total number of networks with clients"
+  - name: meraki_exporter_client_store_total
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Total number of clients in the store"
+  - name: meraki_exporter_clients_over_cap
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Clients excluded from metric emission in the most recent cycle because the per-network or global client cap was reached (0 = within caps)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_exporter_collection_errors_expired_total
+    instrument: counter
+    unit: "{series}"
+    stability: stable
+    brief: "Total number of metrics expired due to TTL"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_collection_profile_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Active collection profile (exactly one profile label has value 1)."
+    attributes:
+      - ref: profile
+        requirement_level: required
+  - name: meraki_exporter_collection_smoothing_window_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Configured smoothing window for collector runs"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_collection_utilization_ratio
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Fraction of the collector's cadence consumed by collector execution, excluding admission queue wait (0=instant, 1=full cadence)"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_collections_active
+    instrument: gauge
+    unit: "{collection}"
+    stability: stable
+    brief: "Number of parallel organization collections currently active"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_collector_api_calls_total
+    instrument: counter
+    unit: "{call}"
+    stability: stable
+    brief: "Total number of API calls made by collectors"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+      - ref: endpoint
+        requirement_level: required
+  - name: meraki_exporter_collector_cadence_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Effective cadence of a collector (smallest solved interval of its enabled endpoint groups)"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_collector_failure_streak
+    instrument: gauge
+    unit: "{failure}"
+    stability: stable
+    brief: "Consecutive failures for each collector since last success"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_collector_start_offset_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Configured collector start offset within smoothing window"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_cpu_usage_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "CPU utilization percent of the exporter process itself, sampled periodically (#277)."
+  - name: meraki_exporter_data_log_records_dropped_total
+    instrument: counter
+    unit: "{record}"
+    stability: stable
+    brief: "Data-log records dropped before entering the OTLP pipeline (emit raised), by event (#622). Best-effort: batch-queue overflow drops are logged by the SDK, not counted here."
+    attributes:
+      - ref: event
+        requirement_level: required
+  - name: meraki_exporter_data_log_records_emitted_total
+    instrument: counter
+    unit: "{record}"
+    stability: stable
+    brief: "Data-log records handed to the OTLP log pipeline, by event (#622)."
+    attributes:
+      - ref: event
+        requirement_level: required
+  - name: meraki_exporter_expiration_tracked_metrics
+    instrument: gauge
+    unit: "{series}"
+    stability: stable
+    brief: "Number of metrics currently tracked for expiration"
+    attributes:
+      - ref: io.m7kni.exporter.collector.name
+        requirement_level: required
+  - name: meraki_exporter_inventory_cache_size
+    instrument: gauge
+    unit: "{entry}"
+    stability: stable
+    brief: "Number of entries in inventory cache"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: cache_type
+        requirement_level: required
+  - name: meraki_exporter_memory_usage_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Resident memory (RSS) used by the exporter process itself, in bytes (#277)."
+  - name: meraki_exporter_org_collection_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Organization collection status (1=success, 0=failed or in backoff)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_exporter_otlp_metrics_last_success_timestamp_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Unix timestamp of the last successful OTLP metrics export. Absent until the first success."
+  - name: meraki_exporter_otlp_metrics_points_dropped_total
+    instrument: counter
+    unit: "{data_point}"
+    stability: stable
+    brief: "Metric data points dropped before export due to translation failures, best-effort."
+  - name: meraki_exporter_scheduler_budget_rps
+    instrument: gauge
+    unit: "{request}/s"
+    stability: stable
+    brief: "Configured API budget in requests/second (rate_limit_requests_per_second x rate_limit_shared_fraction; computed schedule input)"
+  - name: meraki_exporter_scheduler_budget_utilization_ratio
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Total estimated demand divided by the effective budget (computed schedule output, refreshed on each solver resolve)"
+  - name: meraki_exporter_scheduler_effective_budget_rps
+    instrument: gauge
+    unit: "{request}/s"
+    stability: stable
+    brief: "AIMD-adjusted effective API budget in requests/second (computed schedule input, lowered after 429 throttling and recovered additively)"
+  - name: meraki_exporter_scheduler_estimated_demand_rps
+    instrument: gauge
+    unit: "{request}/s"
+    stability: stable
+    brief: "Estimated steady-state API demand per endpoint group in requests/second (computed schedule output, refreshed on each solver resolve; not a measured rate)"
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_group_attempts_total
+    instrument: counter
+    unit: "{attempt}"
+    stability: stable
+    brief: "Total endpoint-group attempts admitted by the scheduler."
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_group_failures_total
+    instrument: counter
+    unit: "{attempt}"
+    stability: stable
+    brief: "Total endpoint-group failures attributed by owning collectors."
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_group_shed
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether an endpoint group is currently deferred by the over-budget policy."
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_group_skips_total
+    instrument: counter
+    unit: "{attempt}"
+    stability: stable
+    brief: "Total endpoint-group executions deferred by over-budget shedding."
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_group_success_timestamp_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Unix timestamp of the last successful endpoint-group fetch."
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_interval_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Solved collection interval per endpoint group in seconds (computed schedule output, refreshed on each solver resolve)"
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_over_budget
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether the selected scheduler profile exceeds its API budget after solving (1=yes)."
+  - name: meraki_exporter_scheduler_stretch_factor
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Solved interval divided by the group's volatility floor; 1.0 = unstretched (computed schedule output, refreshed on each solver resolve)"
+    attributes:
+      - ref: group
+        requirement_level: required
+  - name: meraki_exporter_scheduler_throttle_backoffs_total
+    instrument: counter
+    unit: "{backoff}"
+    stability: stable
+    brief: "Total AIMD multiplicative-decrease backoff events (#617): each increment is one 429/Retry-After-driven halving of the effective client-side rate budget, at most one per 30s cooldown window. Computed feedback signal, not a Meraki API metric."
+  - name: meraki_exporter_task_expired_before_start_total
+    instrument: counter
+    unit: "{task}"
+    stability: stable
+    brief: "Tasks whose admission deadline elapsed before execution began"
+    attributes:
+      - ref: phase
+        requirement_level: required
+  - name: meraki_exporter_task_queue_wait_seconds
+    instrument: histogram
+    unit: "s"
+    stability: stable
+    brief: "Seconds tasks wait for admission before execution starts"
+    attributes:
+      - ref: phase
+        requirement_level: required
+  - name: meraki_exporter_tasks_active
+    instrument: gauge
+    unit: "{task}"
+    stability: stable
+    brief: "Tasks admitted for execution"
+    attributes:
+      - ref: phase
+        requirement_level: required
+  - name: meraki_exporter_tasks_pending
+    instrument: gauge
+    unit: "{task}"
+    stability: stable
+    brief: "Tasks waiting for a bounded admission slot"
+    attributes:
+      - ref: phase
+        requirement_level: required
+  - name: meraki_exporter_total_series
+    instrument: gauge
+    unit: "{series}"
+    stability: stable
+    brief: "Total number of time series across all metrics"

@@ -1,0 +1,11 @@
+file_format: definition/2
+
+# Names defined elsewhere: the shared exporter names in rknightion/.github, and OpenTelemetry's
+# own exporter metrics for delivery by the OTLP metrics bridge.
+imports:
+  metrics:
+    - io.m7kni.exporter.collector.last_success.timestamp
+    - io.m7kni.exporter.collector.duration
+    - io.m7kni.exporter.collector.errors
+    - otel.sdk.exporter.metric_data_point.exported
+    - otel.sdk.exporter.operation.duration

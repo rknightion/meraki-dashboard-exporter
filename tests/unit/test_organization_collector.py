@@ -762,7 +762,7 @@ class TestOrganizationCollector(BaseCollectorTest):
     async def test_partial_subcollection_failure_increments_error_counter(self, collector, metrics):
         """RES-04/#511: a tolerated sub-collection failure increments the error counter.
 
-        `meraki_exporter_collector_errors_total` must increment so the failure
+        `io_m7kni_exporter_collector_errors_total` must increment so the failure
         is visible in metrics even though the org cycle itself still succeeds
         (F-040's resilience property is preserved - see the sibling test above).
         """

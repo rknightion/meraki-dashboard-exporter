@@ -60,7 +60,7 @@ async def process_in_batches_with_errors[T, R](
     on_error : Callable[[Exception], None] | None
         Optional sink invoked with each swallowed per-item exception (#621).
         Callers typically bind this to their collector's ``_track_error`` so
-        per-item batch failures surface in ``meraki_exporter_collector_errors_total``.
+        per-item batch failures surface in ``io_m7kni_exporter_collector_errors_total``.
         Control flow is unchanged — partial results are still returned.
     max_concurrency : int | None
         Maximum number of items in flight at once (#1000). When set, one

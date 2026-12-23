@@ -433,7 +433,7 @@ class TestFailures(ConfigBehaviourTest):
             # The providers are asked for only when single sign-on is known to be on.
             expected.add("getOrganizationSamlIdps")
         assert absent == expected
-        errors = published.series("meraki_exporter_collector_errors_total")
+        errors = published.series("io_m7kni_exporter_collector_errors_total")
         assert sum(errors.values()) >= 1
 
     @pytest.mark.parametrize("operation", FAMILIES)
@@ -460,7 +460,7 @@ class TestFailures(ConfigBehaviourTest):
         with pytest.raises(NothingCollectedError):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
     async def test_a_failed_organisation_list_fails_the_cycle(
         self, collector, dashboard, published
@@ -471,7 +471,7 @@ class TestFailures(ConfigBehaviourTest):
         with pytest.raises(APIError):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
 
 class TestOrganisations(ConfigBehaviourTest):

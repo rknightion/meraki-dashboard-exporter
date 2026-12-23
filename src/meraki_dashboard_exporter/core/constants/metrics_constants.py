@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from . import semconv
+
 
 class OrgMetricName(StrEnum):
     """Organization-level metric names."""
@@ -569,142 +571,166 @@ class InsightMetricName(StrEnum):
 class CollectorMetricName(StrEnum):
     """Collector infrastructure metric names for monitoring exporter performance.
 
-    Note: These metrics use the 'meraki_exporter_' prefix to distinguish them
-    from Meraki network data metrics (which use 'meraki_' prefix).
+    The names come from the telemetry registry (``telemetry/registry``) through the
+    generated ``semconv`` module. Names every exporter shares start with
+    ``io_m7kni_exporter_`` or ``otel_sdk_exporter_``. The exporter's other names
+    start with ``meraki_exporter_``, which keeps them apart from Meraki network
+    data (``meraki_``).
     """
 
     # Build information (constant info-gauge, value 1; version/commit labels)
-    BUILD_INFO = "meraki_exporter_build_info"
+    BUILD_INFO = semconv.PROM_MERAKI_EXPORTER_BUILD_INFO
 
     # Parallel collection metrics
-    PARALLEL_COLLECTIONS_ACTIVE = "meraki_exporter_collections_active"
-    COLLECTION_ERRORS_TOTAL = "meraki_exporter_collection_errors_total"
+    PARALLEL_COLLECTIONS_ACTIVE = semconv.PROM_MERAKI_EXPORTER_COLLECTIONS_ACTIVE
 
     # Inventory cache metrics
-    INVENTORY_CACHE_ENTRIES = "meraki_exporter_inventory_cache_size"
+    INVENTORY_CACHE_ENTRIES = semconv.PROM_MERAKI_EXPORTER_INVENTORY_CACHE_SIZE
 
     # API client metrics
-    API_REQUESTS_TOTAL = "meraki_exporter_api_requests_total"
-    EXPORTER_API_REQUEST_ATTEMPTS_TOTAL = "meraki_exporter_api_request_attempts_total"
-    API_RETRY_ATTEMPTS_TOTAL = "meraki_exporter_api_retry_total"
-    API_RATE_LIMITER_WAIT_SECONDS = "meraki_exporter_api_rate_limiter_wait_seconds"
-    API_RATE_LIMITER_THROTTLED_TOTAL = "meraki_exporter_api_rate_limiter_throttled_total"
-    API_RATE_LIMITER_TOKENS = "meraki_exporter_api_rate_limiter_tokens"
-    COLLECTOR_START_OFFSET_SECONDS = "meraki_exporter_collector_start_offset_seconds"
-    COLLECTION_SMOOTHING_WINDOW_SECONDS = "meraki_exporter_collection_smoothing_window_seconds"
+    API_REQUESTS_TOTAL = semconv.PROM_MERAKI_EXPORTER_API_REQUESTS_TOTAL
+    EXPORTER_API_REQUEST_ATTEMPTS_TOTAL = semconv.PROM_MERAKI_EXPORTER_API_REQUEST_ATTEMPTS_TOTAL
+    API_RETRY_ATTEMPTS_TOTAL = semconv.PROM_MERAKI_EXPORTER_API_RETRY_TOTAL
+    API_RATE_LIMITER_WAIT_SECONDS = semconv.PROM_MERAKI_EXPORTER_API_RATE_LIMITER_WAIT_SECONDS
+    API_RATE_LIMITER_THROTTLED_TOTAL = semconv.PROM_MERAKI_EXPORTER_API_RATE_LIMITER_THROTTLED_TOTAL
+    API_RATE_LIMITER_TOKENS = semconv.PROM_MERAKI_EXPORTER_API_RATE_LIMITER_TOKENS
+    COLLECTOR_START_OFFSET_SECONDS = semconv.PROM_MERAKI_EXPORTER_COLLECTOR_START_OFFSET_SECONDS
+    COLLECTION_SMOOTHING_WINDOW_SECONDS = (
+        semconv.PROM_MERAKI_EXPORTER_COLLECTION_SMOOTHING_WINDOW_SECONDS
+    )
     # Per-collector effective cadence = min solved interval of its enabled gated
     # groups. Staleness alerts read `time() - success_timestamp > 3 x cadence`
     # (#631, replaces the removed per-tier interval).
-    COLLECTOR_CADENCE_SECONDS = "meraki_exporter_collector_cadence_seconds"
+    COLLECTOR_CADENCE_SECONDS = semconv.PROM_MERAKI_EXPORTER_COLLECTOR_CADENCE_SECONDS
 
     # Per-org health metrics
-    EXPORTER_ORG_COLLECTION_STATUS = "meraki_exporter_org_collection_status"
+    EXPORTER_ORG_COLLECTION_STATUS = semconv.PROM_MERAKI_EXPORTER_ORG_COLLECTION_STATUS
 
     # Cardinality control metrics
     # Counter, labelled by metric family: increments each cleanup cycle a family
     # exceeds cardinality.max_series_per_family (#540). Replaces the pre-v1
     # per-collector shedding gauge `meraki_exporter_cardinality_limit_reached`
     # (same base name — a registered gauge would collide with this counter).
-    EXPORTER_CARDINALITY_LIMIT_REACHED_TOTAL = "meraki_exporter_cardinality_limit_reached_total"
-    CARDINALITY_WARNINGS_TOTAL = "meraki_exporter_cardinality_warnings_total"
-    CARDINALITY_TOTAL_SERIES = "meraki_exporter_total_series"
-    CARDINALITY_DURATION_SECONDS = "meraki_exporter_cardinality_duration_seconds"
+    EXPORTER_CARDINALITY_LIMIT_REACHED_TOTAL = (
+        semconv.PROM_MERAKI_EXPORTER_CARDINALITY_LIMIT_REACHED_TOTAL
+    )
+    CARDINALITY_WARNINGS_TOTAL = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_WARNINGS_TOTAL
+    CARDINALITY_TOTAL_SERIES = semconv.PROM_MERAKI_EXPORTER_TOTAL_SERIES
+    CARDINALITY_DURATION_SECONDS = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_DURATION_SECONDS
     # Gauge (per-cycle snapshot, not a monotonic counter) — must not end in `_total`.
-    CARDINALITY_ANALYZED_METRICS = "meraki_exporter_cardinality_analyzed_metrics"
-    CARDINALITY_PRODUCT_SERIES = "meraki_exporter_cardinality_product_series"
-    CARDINALITY_SELF_SERIES = "meraki_exporter_cardinality_self_series"
-    CARDINALITY_EXPOSED_SERIES = "meraki_exporter_cardinality_exposed_series"
-    CARDINALITY_EXPORTER_SERIES = "meraki_exporter_cardinality_exporter_series"
+    CARDINALITY_ANALYZED_METRICS = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_ANALYZED_METRICS
+    CARDINALITY_PRODUCT_SERIES = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_PRODUCT_SERIES
+    CARDINALITY_SELF_SERIES = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_SELF_SERIES
+    CARDINALITY_EXPOSED_SERIES = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_EXPOSED_SERIES
+    CARDINALITY_EXPORTER_SERIES = semconv.PROM_MERAKI_EXPORTER_CARDINALITY_EXPORTER_SERIES
 
     # Clients dropped from metric emission by the per-network/global client cap
     # (#533). Per-cycle snapshot gauge (0 = within caps), not a Counter.
-    CLIENTS_OVER_CAP = "meraki_exporter_clients_over_cap"
+    CLIENTS_OVER_CAP = semconv.PROM_MERAKI_EXPORTER_CLIENTS_OVER_CAP
 
     # DNS resolver + client-store instrumentation (#319). Exporter self-metrics
     # (`meraki_exporter_client_*`), owned/emitted by
     # ClientsCollector._update_cache_metrics. Global singletons -- no labels.
     # DNS_CACHE_TOTAL / CLIENT_STORE_TOTAL are pre-1.0 Gauges carrying a legacy
     # `_total` name (kept as-is; renaming them is a separate breaking change).
-    CLIENT_DNS_CACHE_TOTAL = "meraki_exporter_client_dns_cache_total"
-    CLIENT_DNS_CACHE_VALID = "meraki_exporter_client_dns_cache_valid"
-    CLIENT_DNS_CACHE_EXPIRED = "meraki_exporter_client_dns_cache_expired"
-    CLIENT_DNS_CACHE_HIT_RATIO = "meraki_exporter_client_dns_cache_hit_ratio"
-    CLIENT_DNS_LOOKUPS_TOTAL = "meraki_exporter_client_dns_lookups_total"
-    CLIENT_DNS_LOOKUPS_SUCCESSFUL_TOTAL = "meraki_exporter_client_dns_lookups_successful_total"
-    CLIENT_DNS_LOOKUPS_FAILED_TOTAL = "meraki_exporter_client_dns_lookups_failed_total"
-    CLIENT_DNS_LOOKUPS_CACHED_TOTAL = "meraki_exporter_client_dns_lookups_cached_total"
-    CLIENT_DNS_RESOLUTION_SECONDS_TOTAL = "meraki_exporter_client_dns_resolution_seconds_total"
-    CLIENT_DNS_QUEUE_DEPTH = "meraki_exporter_client_dns_queue_depth"
-    CLIENT_DNS_QUEUE_WAIT_SECONDS = "meraki_exporter_client_dns_queue_wait_seconds"
-    CLIENT_DNS_LOOKUPS_TIMEOUT_TOTAL = "meraki_exporter_client_dns_lookups_timeout_total"
-    CLIENT_STORE_TOTAL = "meraki_exporter_client_store_total"
-    CLIENT_STORE_NETWORKS = "meraki_exporter_client_store_networks"
+    CLIENT_DNS_CACHE_TOTAL = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_TOTAL
+    CLIENT_DNS_CACHE_VALID = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_VALID
+    CLIENT_DNS_CACHE_EXPIRED = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_EXPIRED
+    CLIENT_DNS_CACHE_HIT_RATIO = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_CACHE_HIT_RATIO
+    CLIENT_DNS_LOOKUPS_TOTAL = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_TOTAL
+    CLIENT_DNS_LOOKUPS_SUCCESSFUL_TOTAL = (
+        semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_SUCCESSFUL_TOTAL
+    )
+    CLIENT_DNS_LOOKUPS_FAILED_TOTAL = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_FAILED_TOTAL
+    CLIENT_DNS_LOOKUPS_CACHED_TOTAL = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_CACHED_TOTAL
+    CLIENT_DNS_RESOLUTION_SECONDS_TOTAL = (
+        semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_RESOLUTION_SECONDS_TOTAL
+    )
+    CLIENT_DNS_QUEUE_DEPTH = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_QUEUE_DEPTH
+    CLIENT_DNS_QUEUE_WAIT_SECONDS = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_QUEUE_WAIT_SECONDS
+    CLIENT_DNS_LOOKUPS_TIMEOUT_TOTAL = semconv.PROM_MERAKI_EXPORTER_CLIENT_DNS_LOOKUPS_TIMEOUT_TOTAL
+    CLIENT_STORE_TOTAL = semconv.PROM_MERAKI_EXPORTER_CLIENT_STORE_TOTAL
+    CLIENT_STORE_NETWORKS = semconv.PROM_MERAKI_EXPORTER_CLIENT_STORE_NETWORKS
 
     # Collection utilization metrics
-    EXPORTER_COLLECTION_UTILIZATION_RATIO = "meraki_exporter_collection_utilization_ratio"
+    EXPORTER_COLLECTION_UTILIZATION_RATIO = (
+        semconv.PROM_MERAKI_EXPORTER_COLLECTION_UTILIZATION_RATIO
+    )
 
     # Exporter process self-resource metrics (#277). Gauges sampled from
     # psutil.Process() by a lightweight periodic task in app.py lifespan.
-    EXPORTER_MEMORY_USAGE_BYTES = "meraki_exporter_memory_usage_bytes"
-    EXPORTER_CPU_USAGE_PERCENT = "meraki_exporter_cpu_usage_percent"
+    EXPORTER_MEMORY_USAGE_BYTES = semconv.PROM_MERAKI_EXPORTER_MEMORY_USAGE_BYTES
+    EXPORTER_CPU_USAGE_PERCENT = semconv.PROM_MERAKI_EXPORTER_CPU_USAGE_PERCENT
 
     # Metric expiration metrics (core/metric_expiration.py) — #532/MET-06
-    EXPIRED_METRICS_TOTAL = "meraki_exporter_collection_errors_expired_total"
-    EXPIRATION_TRACKED_METRICS = "meraki_exporter_expiration_tracked_metrics"
+    EXPIRED_METRICS_TOTAL = semconv.PROM_MERAKI_EXPORTER_COLLECTION_ERRORS_EXPIRED_TOTAL
+    EXPIRATION_TRACKED_METRICS = semconv.PROM_MERAKI_EXPORTER_EXPIRATION_TRACKED_METRICS
 
     # Per-collector performance metrics (owned by core/collector.py's
     # MetricCollector._initialize_performance_metrics and collectors/manager.py).
-    COLLECTOR_DURATION_SECONDS = "meraki_exporter_collector_duration_seconds"
-    COLLECTOR_ERRORS_TOTAL = "meraki_exporter_collector_errors_total"
-    COLLECTOR_SUCCESS_TIMESTAMP_SECONDS = "meraki_exporter_collector_success_timestamp_seconds"
-    COLLECTOR_API_CALLS_TOTAL = "meraki_exporter_collector_api_calls_total"
-    COLLECTOR_FAILURE_STREAK = "meraki_exporter_collector_failure_streak"
+    COLLECTOR_DURATION_SECONDS = semconv.PROM_IO_M7KNI_EXPORTER_COLLECTOR_DURATION_SECONDS
+    COLLECTOR_ERRORS_TOTAL = semconv.PROM_IO_M7KNI_EXPORTER_COLLECTOR_ERRORS_TOTAL
+    COLLECTOR_LAST_SUCCESS_TIMESTAMP_SECONDS = (
+        semconv.PROM_IO_M7KNI_EXPORTER_COLLECTOR_LAST_SUCCESS_TIMESTAMP_SECONDS
+    )
+    COLLECTOR_API_CALLS_TOTAL = semconv.PROM_MERAKI_EXPORTER_COLLECTOR_API_CALLS_TOTAL
+    COLLECTOR_FAILURE_STREAK = semconv.PROM_MERAKI_EXPORTER_COLLECTOR_FAILURE_STREAK
 
     # Bounded task admission and queue visibility (#710).
-    TASKS_PENDING = "meraki_exporter_tasks_pending"
-    TASKS_ACTIVE = "meraki_exporter_tasks_active"
-    TASK_QUEUE_WAIT_SECONDS = "meraki_exporter_task_queue_wait_seconds"
-    TASK_EXPIRED_BEFORE_START_TOTAL = "meraki_exporter_task_expired_before_start_total"
+    TASKS_PENDING = semconv.PROM_MERAKI_EXPORTER_TASKS_PENDING
+    TASKS_ACTIVE = semconv.PROM_MERAKI_EXPORTER_TASKS_ACTIVE
+    TASK_QUEUE_WAIT_SECONDS = semconv.PROM_MERAKI_EXPORTER_TASK_QUEUE_WAIT_SECONDS
+    TASK_EXPIRED_BEFORE_START_TOTAL = semconv.PROM_MERAKI_EXPORTER_TASK_EXPIRED_BEFORE_START_TOTAL
 
     # Adaptive budget-aware scheduler (#617). Computed-schedule outputs owned +
     # emitted by core/scheduler.py::EndpointScheduler.resolve(). Gauges labelled
     # by LabelName.GROUP (bounded, ~40 static groups) or unlabeled where noted.
-    SCHEDULER_ESTIMATED_DEMAND_RPS = "meraki_exporter_scheduler_estimated_demand_rps"
-    SCHEDULER_BUDGET_RPS = "meraki_exporter_scheduler_budget_rps"
-    SCHEDULER_EFFECTIVE_BUDGET_RPS = "meraki_exporter_scheduler_effective_budget_rps"
-    SCHEDULER_BUDGET_UTILIZATION_RATIO = "meraki_exporter_scheduler_budget_utilization_ratio"
-    SCHEDULER_INTERVAL_SECONDS = "meraki_exporter_scheduler_interval_seconds"
-    SCHEDULER_STRETCH_FACTOR = "meraki_exporter_scheduler_stretch_factor"
-    SCHEDULER_THROTTLE_BACKOFFS_TOTAL = "meraki_exporter_scheduler_throttle_backoffs_total"
-    SCHEDULER_OVER_BUDGET = "meraki_exporter_scheduler_over_budget"
-    SCHEDULER_GROUP_SUCCESS_TIMESTAMP_SECONDS = (
-        "meraki_exporter_scheduler_group_success_timestamp_seconds"
+    SCHEDULER_ESTIMATED_DEMAND_RPS = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_ESTIMATED_DEMAND_RPS
+    SCHEDULER_BUDGET_RPS = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_BUDGET_RPS
+    SCHEDULER_EFFECTIVE_BUDGET_RPS = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_EFFECTIVE_BUDGET_RPS
+    SCHEDULER_BUDGET_UTILIZATION_RATIO = (
+        semconv.PROM_MERAKI_EXPORTER_SCHEDULER_BUDGET_UTILIZATION_RATIO
     )
-    SCHEDULER_GROUP_ATTEMPTS_TOTAL = "meraki_exporter_scheduler_group_attempts_total"
-    SCHEDULER_GROUP_FAILURES_TOTAL = "meraki_exporter_scheduler_group_failures_total"
-    SCHEDULER_GROUP_SKIPS_TOTAL = "meraki_exporter_scheduler_group_skips_total"
-    SCHEDULER_GROUP_SHED = "meraki_exporter_scheduler_group_shed"
-    COLLECTION_PROFILE_INFO = "meraki_exporter_collection_profile_info"
+    SCHEDULER_INTERVAL_SECONDS = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_INTERVAL_SECONDS
+    SCHEDULER_STRETCH_FACTOR = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_STRETCH_FACTOR
+    SCHEDULER_THROTTLE_BACKOFFS_TOTAL = (
+        semconv.PROM_MERAKI_EXPORTER_SCHEDULER_THROTTLE_BACKOFFS_TOTAL
+    )
+    SCHEDULER_OVER_BUDGET = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_OVER_BUDGET
+    SCHEDULER_GROUP_SUCCESS_TIMESTAMP_SECONDS = (
+        semconv.PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SUCCESS_TIMESTAMP_SECONDS
+    )
+    SCHEDULER_GROUP_ATTEMPTS_TOTAL = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_ATTEMPTS_TOTAL
+    SCHEDULER_GROUP_FAILURES_TOTAL = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_FAILURES_TOTAL
+    SCHEDULER_GROUP_SKIPS_TOTAL = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SKIPS_TOTAL
+    SCHEDULER_GROUP_SHED = semconv.PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SHED
+    COLLECTION_PROFILE_INFO = semconv.PROM_MERAKI_EXPORTER_COLLECTION_PROFILE_INFO
 
     # OTel data-log emitter self-observability (#622). Counters labelled by
     # LabelName.EVENT (bounded by the built-in DataLogEvent set). Owned +
     # emitted by core/otel_data_logs.py::DataLogEmitter. EMITTED = records handed
     # to the OTLP log pipeline; DROPPED = best-effort pipeline-rejection signal
     # (see DataLogEmitter docstring for exactly what is counted).
-    DATA_LOG_RECORDS_EMITTED_TOTAL = "meraki_exporter_data_log_records_emitted_total"
-    DATA_LOG_RECORDS_DROPPED_TOTAL = "meraki_exporter_data_log_records_dropped_total"
+    DATA_LOG_RECORDS_EMITTED_TOTAL = semconv.PROM_MERAKI_EXPORTER_DATA_LOG_RECORDS_EMITTED_TOTAL
+    DATA_LOG_RECORDS_DROPPED_TOTAL = semconv.PROM_MERAKI_EXPORTER_DATA_LOG_RECORDS_DROPPED_TOTAL
 
     # Self-observability for the optional OTLP metrics bridge (#339/#313),
     # emitted by core/otel_metrics.py::OTelMetricsBridge (only registered when
-    # otel.metrics.enabled). EXPORTS = OTLP export attempts by status; POINTS
-    # EXPORTED/DROPPED = data points shipped / lost to translation failures;
+    # otel.metrics.enabled). Delivery uses OpenTelemetry's own exporter metrics.
+    # POINTS_DROPPED = data points lost to translation failures before an export;
     # LAST_SUCCESS_TIMESTAMP = heartbeat gauge for OTLP-only liveness alerting
     # (the parity gap-2 mitigation — always pushed regardless of include mode).
-    OTLP_METRICS_EXPORTS_TOTAL = "meraki_exporter_otlp_metrics_exports_total"
-    OTLP_METRICS_POINTS_EXPORTED_TOTAL = "meraki_exporter_otlp_metrics_points_exported_total"
-    OTLP_METRICS_POINTS_DROPPED_TOTAL = "meraki_exporter_otlp_metrics_points_dropped_total"
+    OTEL_SDK_EXPORTER_OPERATION_DURATION_SECONDS = (
+        semconv.PROM_OTEL_SDK_EXPORTER_OPERATION_DURATION_SECONDS
+    )
+    OTEL_SDK_EXPORTER_METRIC_DATA_POINT_EXPORTED_TOTAL = (
+        semconv.PROM_OTEL_SDK_EXPORTER_METRIC_DATA_POINT_EXPORTED_TOTAL
+    )
+    OTLP_METRICS_POINTS_DROPPED_TOTAL = (
+        semconv.PROM_MERAKI_EXPORTER_OTLP_METRICS_POINTS_DROPPED_TOTAL
+    )
     OTLP_METRICS_LAST_SUCCESS_TIMESTAMP = (
-        "meraki_exporter_otlp_metrics_last_success_timestamp_seconds"
+        semconv.PROM_MERAKI_EXPORTER_OTLP_METRICS_LAST_SUCCESS_TIMESTAMP_SECONDS
     )
 
 
