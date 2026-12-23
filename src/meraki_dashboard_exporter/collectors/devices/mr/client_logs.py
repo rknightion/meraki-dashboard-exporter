@@ -205,6 +205,11 @@ class MRClientLogsCollector(MRSubCollector):
         if want_signal_quality:
             await self._collect_signal_quality(emitter, org_id, org_name)
 
+    @with_error_handling(
+        operation="Collect MR client packet loss",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_packet_loss(
         self, emitter: DataLogEmitter, org_id: str, org_name: str
     ) -> None:
@@ -347,6 +352,11 @@ class MRClientLogsCollector(MRSubCollector):
                 ),
             )
 
+    @with_error_handling(
+        operation="Collect MR client signal quality logs",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_signal_quality(
         self,
         emitter: DataLogEmitter,
@@ -446,6 +456,9 @@ class MRClientLogsCollector(MRSubCollector):
                 continue
 
             network_clients = await self._fetch_network_wireless_clients(network_id)
+            if network_clients is None:
+                # The request failed: ask again on the next cycle, and go on with the others.
+                continue
             # Record right after the enumeration call: a network with no wireless
             # clients, or a run cut short by the collector timeout, must not be
             # enumerated again on the next cycle.
@@ -478,7 +491,12 @@ class MRClientLogsCollector(MRSubCollector):
         return targets
 
     @log_api_call("getNetworkClients")
-    async def _fetch_network_wireless_clients(self, network_id: str) -> list[dict[str, Any]]:
+    @with_error_handling(
+        operation="Fetch MR client list",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _fetch_network_wireless_clients(self, network_id: str) -> list[dict[str, Any]] | None:
         """Fetch a network's recently-active clients (the signal-quality universe).
 
         Parameters
@@ -488,8 +506,9 @@ class MRClientLogsCollector(MRSubCollector):
 
         Returns
         -------
-        list[dict[str, Any]]
-            Client rows (wired + wireless); the caller filters to wireless.
+        list[dict[str, Any]] | None
+            Client rows (wired + wireless); the caller filters to wireless. None when the
+            request failed.
 
         """
         with LogContext(network_id=network_id):
