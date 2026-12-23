@@ -6,7 +6,7 @@ import ipaddress
 from collections.abc import Callable
 from dataclasses import replace
 from math import ceil
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import structlog
 
@@ -21,7 +21,6 @@ from ..core.error_handling import (
     ErrorCategory,
     NothingCollectedError,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ..core.fanout_cursor import PacedKeys
@@ -621,9 +620,9 @@ class ClientsCollector(MetricCollector):
         # The cache is only used for hostname lookups, not for skipping API calls
         try:
             clients_data = await facade_for(self).call(
-                "getNetworkClients",
                 self.api.networks.getNetworkClients,
                 network_id,
+                expect=list,
                 timespan=3600,  # 1 hour as requested
                 perPage=5000,  # Maximum allowed
                 total_pages="all",
@@ -631,9 +630,6 @@ class ClientsCollector(MetricCollector):
             # Keep SDK exhausted-retry responses and malformed client rows in
             # this privacy-safe error path. Letting them escape would route
             # their server/client text through the generic decorators.
-            clients_data = validate_response_format(
-                clients_data, expected_type=list, operation="getNetworkClients"
-            )
             clients = [NetworkClient.model_validate(client) for client in clients_data]
         except Exception as e:
             return self._client_failure(
@@ -1411,22 +1407,14 @@ class ClientsCollector(MetricCollector):
             batch_ids = client_ids[i : i + batch_size]
 
             try:
-                usage_response = await facade_for(self).call(
-                    "getNetworkClientsApplicationUsage",
+                usage_data: list[dict[str, Any]] = await facade_for(self).call(
                     self.api.networks.getNetworkClientsApplicationUsage,
                     network_id,
+                    expect=list,
                     clients=",".join(batch_ids),
                     timespan=3600,  # 1 hour as requested
                     perPage=1000,
                     total_pages="all",
-                )
-                usage_data = cast(
-                    list[dict[str, Any]],
-                    validate_response_format(
-                        usage_response,
-                        expected_type=list,
-                        operation="getNetworkClientsApplicationUsage",
-                    ),
                 )
 
                 answered = True
@@ -1597,21 +1585,13 @@ class ClientsCollector(MetricCollector):
         answered = False
         for client in clients_to_query:
             try:
-                signal_response = await facade_for(self).call(
-                    "getNetworkWirelessSignalQualityHistory",
+                signal_data: list[dict[str, Any]] = await facade_for(self).call(
                     self.api.wireless.getNetworkWirelessSignalQualityHistory,
                     network_id,
+                    expect=list,
                     clientId=client.id,
                     timespan=300,  # 5 minutes as required
                     resolution=300,  # 5 minutes as required
-                )
-                signal_data = cast(
-                    list[dict[str, Any]],
-                    validate_response_format(
-                        signal_response,
-                        expected_type=list,
-                        operation="getNetworkWirelessSignalQualityHistory",
-                    ),
                 )
 
                 answered = True
