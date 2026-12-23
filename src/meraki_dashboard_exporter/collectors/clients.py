@@ -1201,11 +1201,14 @@ class ClientsCollector(MetricCollector):
                 )
 
             # Set usage metrics (as gauges - these are point-in-time measurements).
-            # The API returns Meraki KB, and no total. A null volume has no series.
+            # The API returns Meraki KB. It sends a total that its document does not list, so
+            # without one the total is the sum. A null volume has no series.
             usage = client.usage or {}
             sent_kb = usage.get("sent")
             recv_kb = usage.get("recv")
-            total_kb = sent_kb + recv_kb if sent_kb is not None and recv_kb is not None else None
+            total_kb = usage.get("total")
+            if total_kb is None and sent_kb is not None and recv_kb is not None:
+                total_kb = sent_kb + recv_kb
             for gauge, volume_kb, name in (
                 (self.client_usage_sent, sent_kb, ClientMetricName.CLIENT_USAGE_SENT_BYTES),
                 (self.client_usage_recv, recv_kb, ClientMetricName.CLIENT_USAGE_RECV_BYTES),

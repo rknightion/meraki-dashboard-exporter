@@ -257,7 +257,8 @@ without one no longer has `meraki_ms_ports_active` and `meraki_ms_ports_inactive
 
 ### Client metrics follow the documented responses
 
-- `meraki_client_usage_total_bytes` was always `0`. It is now what the client sent and received.
+- `meraki_client_usage_total_bytes` is what the client sent and received when Meraki sends no total. It
+  used to be `0` in that case.
 - A client count by SSID, VLAN or capability goes when its last client has gone. It used to keep its
   last value until its lifetime passed.
 - One null field no longer drops every client of the network. The reading that is null has no series,
