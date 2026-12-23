@@ -558,6 +558,16 @@ class TestEsims(MGBehaviour):
         assert published.value(ESIMS, org_id="1") == 0
         assert published.series(ESIM_INFO) == {}
 
+    async def test_unreported_active_flag(self, collector, dashboard, published) -> None:
+        """No flag is not inactive."""
+        serve(dashboard)
+        dashboard.reply(ESIMS_OP, items(esim(active=None, profiles=[])))
+
+        await collector.collect()
+
+        assert published.series(ESIM_ACTIVE) == {}
+        assert published.value(ESIM_INFO, eid=EID) == 1
+
     async def test_esim_without_a_device(self, collector, dashboard, published) -> None:
         """An eSIM need not be in a device or a network."""
         serve(dashboard)
