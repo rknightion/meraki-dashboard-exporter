@@ -261,7 +261,7 @@ class TestHealth(InsightBehaviourTest):
 class TestAvailability(InsightBehaviourTest):
     """docs/support-matrix.md: licensed, opt-in and quiet where it is not available."""
 
-    @pytest.mark.parametrize("status", [400, 404])
+    @pytest.mark.parametrize("status", [400, 402, 404])
     async def test_an_organisation_without_insight_is_quiet(
         self, status, collector, dashboard, published
     ) -> None:
