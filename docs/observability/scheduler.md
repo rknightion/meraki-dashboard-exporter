@@ -119,10 +119,17 @@ collector's series.
 
 The scheduler keeps one record for each group: when it was last attempted, how that attempt
 ended, and when it last succeeded. `should_run` opens an attempt when it returns `True`. The
-collector closes it with `mark_ran` (at least one fetch succeeded, so a partial success still
-advances the clock) or `mark_not_applicable` (there was nothing to fetch). When the run ends,
-`finish_run` counts any attempt still open as one failure. This includes a run that hit
-`collectors.collector_timeout`.
+collector closes it with `mark_ran` when that group's completion rule is met, or
+`mark_not_applicable` when there was nothing to fetch. When the run ends, `finish_run` counts any
+attempt still open as one failure. This includes a run that hit `collectors.collector_timeout`.
+
+Completion rules depend on the group. For client lists, one successful network request or a 402 or
+404 answer is enough. Client application usage and signal quality use the same answer rule for each
+network's local interval. For MG cellular configuration, both the band and serving-cell requests
+must succeed for an organisation to mark the group as run; a 402 or 404 leaves it unmarked. Another
+organisation can still mark the shared group as run. Insight application health requires each
+organisation's fan-out to finish and, if any health requests were made, at least one answer. Insight
+400, 402 and 404 responses count as answers without data.
 
 The sensor alert overview group also records success when there are no sensor networks to query.
 If the configuration collector receives an empty organisation list after opening its group, that
