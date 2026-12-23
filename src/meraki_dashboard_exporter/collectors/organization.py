@@ -43,7 +43,7 @@ from .organization_collectors import (
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry
+    from prometheus_client import CollectorRegistry, Gauge
 
     from ..core.config import Settings
     from ..core.metric_expiration import MetricExpirationManager
@@ -200,6 +200,8 @@ class OrganizationCollector(MetricCollector):
         # (network_id, network_name) pairs emitted last pass, per org, so a rename
         # or a removed network retires its meraki_network_info series in the same pass.
         self._last_network_info: dict[str, set[tuple[str, str]]] = {}
+        # Label sets of the last answer, per org and gauge (``_retire_absent_series``).
+        self._answered_series: dict[tuple[str, Gauge], set[frozenset[tuple[str, str]]]] = {}
 
         # Initialize sub-collectors
         self.api_usage_collector = APIUsageCollector(self)
@@ -512,6 +514,28 @@ class OrganizationCollector(MetricCollector):
             "so absence is queryable rather than a missing series",
             labelnames=[LabelName.ORG_ID],
         )
+
+    def _retire_absent_series(
+        self, org_id: str, metric: Gauge, current: list[dict[str, str]]
+    ) -> None:
+        """Drop the series that the last answer had and this one does not.
+
+        Call it once for each successful answer, with every label set of that answer.
+
+        Parameters
+        ----------
+        org_id : str
+            Organization ID.
+        metric : Gauge
+            The gauge that carries the series.
+        current : list[dict[str, str]]
+            The label sets in the current answer.
+
+        """
+        keep = {frozenset(labels.items()) for labels in current}
+        for labels in self._answered_series.get((org_id, metric), set()) - keep:
+            self._expire_metric_series(metric, dict(labels))
+        self._answered_series[org_id, metric] = keep
 
     def _track_error(self, category: ErrorCategory) -> None:
         """Count a failure, unless the endpoint is not available to the organisation.
@@ -1148,15 +1172,19 @@ class OrganizationCollector(MetricCollector):
             )
             return
 
-        if not counts:
-            logger.debug("No device-by-model counts returned", org_id=org_id)
-            return
-
         # Create org labels using helper
         org_data = {"id": org_id, "name": org_name}
 
         if self._devices_by_model_total:
-            for model_data in counts:
+            self._retire_absent_series(
+                org_id,
+                self._devices_by_model_total,
+                [
+                    create_org_labels(org_data, model=row.get("model", "Unknown"))
+                    for row in counts or []
+                ],
+            )
+            for model_data in counts or []:
                 model = model_data.get("model", "Unknown")
                 count = model_data.get("total", 0)
                 labels = create_org_labels(
@@ -1466,6 +1494,24 @@ class OrganizationCollector(MetricCollector):
         # Fetch succeeded — record the group ran so gating stretches from here.
         self._mark_group_ran(EndpointGroupName.ORG_APP_USAGE)
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.ORG_APP_USAGE)
+
+        for gauge in (
+            self._application_usage_total_mb,
+            self._application_usage_downstream_mb,
+            self._application_usage_upstream_mb,
+            self._application_usage_percentage,
+        ):
+            self._retire_absent_series(
+                org_id,
+                gauge,
+                [
+                    create_org_labels(
+                        {"id": org_id},
+                        category=self._sanitize_category_name(row.get("category", "Unknown")),
+                    )
+                    for row in response
+                ],
+            )
 
         # Process each category
         for category_data in response:

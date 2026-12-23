@@ -143,6 +143,8 @@ class EarlyAccessCollector(BaseOrganizationCollector):
         org_data = {"id": org_id, "name": org_name}
         has_beta_api = False
         emitted = 0
+        info_series: list[dict[str, str]] = []
+        scope_series: list[dict[str, str]] = []
 
         for row in raw:
             if not isinstance(row, dict):
@@ -176,6 +178,7 @@ class EarlyAccessCollector(BaseOrganizationCollector):
             # live only on this carrier (#534).
             info_labels = create_org_labels(org_data, feature=short_name, opt_in_id=opt_in_id)
             self._set_metric_value("_org_early_access_opt_in_info", info_labels, 1)
+            info_series.append(info_labels)
 
             # Scoped-network COUNT (0 = org-wide), by feature — never one series
             # per scoped network.
@@ -184,9 +187,18 @@ class EarlyAccessCollector(BaseOrganizationCollector):
             self._set_metric_value(
                 "_org_early_access_opt_in_scoped_networks", count_labels, scoped_count
             )
+            scope_series.append(count_labels)
 
             if short_name == _BETA_API_SHORTNAME:
                 has_beta_api = True
+
+        # An opt-in that was withdrawn is no longer active.
+        self.parent._retire_absent_series(
+            org_id, self.parent._org_early_access_opt_in_info, info_series
+        )
+        self.parent._retire_absent_series(
+            org_id, self.parent._org_early_access_opt_in_scoped_networks, scope_series
+        )
 
         # Emit for EVERY org (0 when absent) so absence is queryable, not missing.
         beta_labels = create_org_labels(org_data)

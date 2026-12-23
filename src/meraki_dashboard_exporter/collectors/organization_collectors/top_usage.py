@@ -207,13 +207,14 @@ class TopUsageCollector(BaseOrganizationCollector):
     ) -> None:
         """Publish one leaderboard from its (label value, row) pairs."""
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_TOP_USAGE)
-        for value, row in rows:
-            if not value:
-                continue
-            self._set_metric_value(
-                metric_name,
-                create_org_labels({"id": org_id}, **{label: str(value)}),
-                self._usage_total_bytes(row),
-                ttl_seconds=ttl,
-            )
+        board = [
+            (create_org_labels({"id": org_id}, **{label: str(value)}), self._usage_total_bytes(row))
+            for value, row in rows
+            if value
+        ]
+        self.parent._retire_absent_series(
+            org_id, getattr(self.parent, metric_name), [labels for labels, _ in board]
+        )
+        for labels, usage in board:
+            self._set_metric_value(metric_name, labels, usage, ttl_seconds=ttl)
         logger.debug("Collected org top usage", org_id=org_id, metric=metric_name, rows=len(rows))
