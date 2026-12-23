@@ -129,6 +129,23 @@ def codes(**counts: int) -> dict[str, Any]:
     return {"responseCodeCounts": {**known, **{key[1:]: value for key, value in counts.items()}}}
 
 
+def logged(operation: str | None, code: int = 200) -> dict[str, Any]:
+    """Return one row of the request log."""
+    return {
+        "adminId": "212406",
+        "method": "GET",
+        "host": "api.meraki.com",
+        "path": "/api/v1/organizations/1/networks",
+        "queryString": "",
+        "userAgent": "PostmanRuntime/7.6.0",
+        "ts": "2026-01-01T00:00:00Z",
+        "responseCode": code,
+        "sourceIp": "192.0.2.1",
+        "version": 1,
+        "operationId": operation,
+    }
+
+
 def overview(total: Any = 20, usage: Any = (1024.0, 768.0, 256.0)) -> dict[str, Any]:
     """Return the client overview, with usage in MiB."""
     whole, down, up = usage
@@ -261,7 +278,7 @@ BODIES: dict[str, Any] = {
     AVAILABILITIES: [availability()],
     HISTORY: [transition()],
     API_USAGE: codes(_200=5),
-    REQUEST_LOG: [{"operationId": "getOrganizationNetworks", "responseCode": 200}],
+    REQUEST_LOG: [logged("getOrganizationNetworks")],
     CLIENTS: overview(),
     MODELS: {"counts": [{"model": "MR56", "total": 1}]},
     CAPTURES: {"items": [], "meta": {"counts": {"items": {"total": 7, "remaining": 4}}}},
@@ -529,6 +546,11 @@ class TestAvailability(OrganizationBehaviour):
 class TestUsage(OrganizationBehaviour):
     """API requests, clients, packet captures and application categories."""
 
+    @staticmethod
+    def operations(published: PublishedMetrics) -> dict[Any, float]:
+        """Return the request counts by operation and code."""
+        return by(published, "meraki_org_api_requests_by_operation", "endpoint", "status_code")
+
     async def test_api_requests(self, collector, dashboard, published) -> None:
         """The trailing hour, in total and by code. A code that stops reads 0."""
         metric = "meraki_org_api_requests_by_status"
@@ -555,6 +577,78 @@ class TestUsage(OrganizationBehaviour):
         await self.next_run(collector)
 
         assert by(published, metric, "status_code") == {"404": 1}
+
+    async def test_requests_by_operation(self, collector, dashboard, published) -> None:
+        """The trailing hour by operation and code. A pair that leaves the log goes at once."""
+        metric = "meraki_org_api_requests_by_operation"
+        networks, devices = "getOrganizationNetworks", "getOrganizationDevices"
+        dashboard.reply(
+            REQUEST_LOG,
+            [*[logged(networks)] * 3, logged(networks, 429), logged(devices), logged(None)],
+        )
+        await collector.collect()
+        assert published.series(metric) == {
+            frozenset({("org_id", "1"), ("endpoint", name), ("status_code", code)}): count
+            for name, code, count in (
+                (networks, "200", 3),
+                (networks, "429", 1),
+                (devices, "200", 1),
+                ("other", "200", 1),
+            )
+        }
+        assert float(dashboard.sent(REQUEST_LOG)[0].query["timespan"]) == 3600
+
+        dashboard.reply(REQUEST_LOG, [logged(networks)])
+        await self.next_run(collector)
+
+        assert self.operations(published) == {(networks, "200"): 1}
+
+        dashboard.reply(REQUEST_LOG, [])
+        await self.next_run(collector)
+
+        assert published.series(metric) == {}
+
+    async def test_the_busiest_operations_are_named(self, collector, dashboard, published) -> None:
+        """Twenty names at most (#274). The rest are counted together, and a change of place moves."""
+        rows = [logged(f"getThing{rank}") for rank in range(1, 26) for _ in range(rank)]
+        named = {(f"getThing{rank}", "200"): rank for rank in range(6, 26)}
+        dashboard.reply(REQUEST_LOG, rows)
+        await collector.collect()
+        assert self.operations(published) == {**named, ("other", "200"): 1 + 2 + 3 + 4 + 5}
+
+        dashboard.reply(REQUEST_LOG, rows + [logged("getThing1")] * 30)
+        await self.next_run(collector)
+
+        del named["getThing6", "200"]
+        assert self.operations(published) == {
+            **named,
+            ("getThing1", "200"): 31,
+            ("other", "200"): 2 + 3 + 4 + 5 + 6,
+        }
+
+    async def test_the_whole_request_log_is_read(self, collector, dashboard, published) -> None:
+        """No page limit cuts the log, so an operation that is not in it was not used."""
+        dashboard.reply(REQUEST_LOG, pages=[[logged("getOrganizationNetworks")]] * 40)
+
+        await collector.collect()
+
+        assert len(dashboard.sent(REQUEST_LOG)) == 40
+        assert self.operations(published) == {("getOrganizationNetworks", "200"): 40}
+
+    async def test_a_log_that_breaks_off_changes_nothing(
+        self, collector, dashboard, published
+    ) -> None:
+        """A page that cannot be read says nothing about the operations that are missing."""
+        dashboard.reply(REQUEST_LOG, [logged("getOrganizationNetworks")] * 2)
+        await collector.collect()
+        dashboard.reply(
+            REQUEST_LOG, pages=[[logged("getOrganizationDevices")], {"errors": ["Unavailable"]}]
+        )
+        await self.next_run(collector)
+
+        assert len(dashboard.sent(REQUEST_LOG)) == 3
+        assert self.operations(published) == {("getOrganizationNetworks", "200"): 2}
+        assert sum(published.series(ERRORS).values()) == 1
 
     async def test_a_count_that_is_not_a_number(self, collector, dashboard, published) -> None:
         """The other codes and the total are still published (F-099)."""

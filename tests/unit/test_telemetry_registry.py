@@ -40,10 +40,6 @@ print("INSTRUMENTS " + json.dumps(found))
 """
 
 
-# Collected but never registered, so it is not published. The registry already describes it.
-_NOT_PUBLISHED = {"meraki_org_api_requests_by_operation"}
-
-
 def _registered() -> dict[str, tuple[str, str, set[str]]]:
     environment = {
         key: value for key, value in os.environ.items() if not key.startswith("MERAKI_EXPORTER_")
@@ -81,8 +77,7 @@ def test_registry_matches_the_registered_instruments() -> None:
     """A metric missing on either side, or with another type, help text or label, fails here."""
     registered = _registered()
 
-    assert set(registered) - set(METRICS) == set()
-    assert set(METRICS) - set(registered) <= _NOT_PUBLISHED
+    assert set(registered) ^ set(METRICS) == set()
     for name, (kind, text, labels) in registered.items():
         metric = METRICS[name]
         declared = {attribute.replace(".", "_") for attribute in metric.attributes}
