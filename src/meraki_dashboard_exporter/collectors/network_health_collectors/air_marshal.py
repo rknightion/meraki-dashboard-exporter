@@ -1,29 +1,10 @@
 """Air Marshal rogue AP / SSID-spoofing detection collector.
 
-NOTE (deviation from the original roadmap issue, refreshed for #612): as of
-the current cached OpenAPI spec snapshot (``spec/meraki-openapi.json.gz``),
-the ``getNetworkWirelessAirMarshal`` response shape still has no
-``types``/encryption fields to split out - it only documents ``ssid``,
-``bssids`` (each with ``bssid``/``contained``/``detectedBy``), ``channels``,
-``firstSeen``, ``lastSeen``, ``wiredMacs``, ``wiredVlans``, and
-``wiredLastSeen``. This collector therefore still emits bounded
-network-level counts and never labels by SSID/BSSID (both are
+``getNetworkWirelessAirMarshal`` returns one entry per foreign SSID with its ``bssids``
+(each with a ``contained`` flag), ``wiredMacs`` and ``types``, a list of the threat
+classifications ``rogue`` and ``spoof`` that is empty when none applies. This collector emits
+bounded network-level counts and never labels by SSID or BSSID (both are
 attacker-influenced and unbounded).
-
-#612 adds a threat-type breakdown (``MR_AIR_MARSHAL_BSSIDS_BY_THREAT_TYPE_COUNT``)
-that reads an entry-level threat/classification field *leniently*: it checks
-for ``type``/``threatType`` keys (neither is in the documented schema above)
-and buckets any observed value into the bounded label set
-``{rogue, spoof, other}`` (unrecognized values -> ``other``). Entries with
-neither key present are skipped for this metric only (the four original
-bounded counts above are unaffected and still always emitted).
-
-⚠ Phase-6 LIVE VERIFICATION (do before freezing): confirm against a live
-homelab MR whether any threat/classification field is actually present on
-the wire (it is undocumented in the OpenAPI spec) and, if so, its exact key
-name and value vocabulary. If the live response has no such field at all,
-the threat-type gauge will always emit all-zero counts and #612 should be
-treated as docstring-refresh-only (drop the gauge in a follow-up).
 """
 
 from __future__ import annotations
@@ -63,7 +44,7 @@ def _normalize_threat_type(raw: Any) -> str:
     Parameters
     ----------
     raw : Any
-        The raw value read from an entry's ``type``/``threatType`` field.
+        One value from an entry's ``types`` list.
 
     Returns
     -------
@@ -200,9 +181,8 @@ class AirMarshalCollector(BaseNetworkHealthCollector):
         bssids_total = 0
         contained_bssids_total = 0
         wired_detected_total = 0
-        # #612: bucketed by threat type; a row lacking a threat-type field
-        # entirely does not contribute to any bucket (lenient skip), but the
-        # three buckets are still always emitted below (defaulting to 0).
+        # #612: an entry's BSSIDs count under each of its threat types; an entry with
+        # none counts in no bucket, and the three buckets are still emitted below.
         threat_type_bssid_counts: dict[str, int] = dict.fromkeys(_THREAT_TYPE_VALUES, 0)
 
         for entry in entries:
@@ -213,16 +193,8 @@ class AirMarshalCollector(BaseNetworkHealthCollector):
             if entry.get("wiredMacs"):
                 wired_detected_total += 1
 
-            # ⚠ Phase-6: neither key is in the documented OpenAPI schema today
-            # (see module docstring) - this is a forward-leaning, lenient read
-            # in case a future API/firmware revision adds one of them.
-            raw_threat_type = entry.get("type")
-            if raw_threat_type is None:
-                raw_threat_type = entry.get("threatType")
-            if raw_threat_type is None:
-                continue
-            threat_type = _normalize_threat_type(raw_threat_type)
-            threat_type_bssid_counts[threat_type] += len(bssids)
+            for threat_type in {_normalize_threat_type(raw) for raw in entry.get("types") or []}:
+                threat_type_bssid_counts[threat_type] += len(bssids)
 
         labels = create_network_labels(network, org_id=org_id, org_name=org_name)
         # Per-series TTL from the group's solved interval (#617 §1f) — this
