@@ -6,6 +6,8 @@ tags:
   - migration
   - versioning
   - metrics
+kind: guide
+reader: operator
 ---
 
 # Upgrading
@@ -21,7 +23,7 @@ deprecation window in the [Metric Stability & Deprecation Policy](stability.md).
 ## How to upgrade
 
 The exporter ships as a Docker image and a Helm chart, both published per release (see the
-[Release Process](development/release-process.md)). Upgrading is a matter of moving to the new
+[Release Process](https://github.com/rknightion/meraki-dashboard-exporter/blob/main/contributing/release-process.md)). Upgrading is a matter of moving to the new
 image tag.
 
 1. **Read the [Changelog](changelog.md) first.** Every release's breaking changes, renames, and
@@ -435,7 +437,7 @@ per organization, and the [Configuration](config.md) reference for the `org_id` 
 
 Breaking metric and configuration changes are announced in the [Changelog](changelog.md), which
 is generated from Conventional Commits by release-please (see the [Release
-Process](development/release-process.md)).
+Process](https://github.com/rknightion/meraki-dashboard-exporter/blob/main/contributing/release-process.md)).
 
 The configuration refusals that arrived in 2.0.0 are listed under [Changes at 2.0](#changes-at-20)
 on this page; the 2.0.0 changelog entry does not carry them.

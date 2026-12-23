@@ -1,6 +1,8 @@
 ---
 title: Integration & Dashboards
 description: Connect Meraki Dashboard Exporter to Prometheus and Grafana, configure scraping, and import the supplied dashboards.
+kind: guide
+reader: operator
 ---
 
 # Integration & Dashboards

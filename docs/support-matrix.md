@@ -1,6 +1,8 @@
 ---
 title: Support Matrix
 description: Per-product-line collection coverage, tested hardware, and explicit non-goals
+kind: reference
+reader: operator
 ---
 
 # Support Matrix
@@ -32,7 +34,7 @@ current evidence record as of **2026-08-12**.
 
 **MX**, **MG**, and **MV** are not present in the homelab. A sanitised response from a real
 deployment can move a response envelope from spec-verified to community-reported; maintainers then
-add it to the recorded response corpus described in [Failure Harness](development/failure-harness.md).
+add it to the recorded response corpus described in [Failure Harness](https://github.com/rknightion/meraki-dashboard-exporter/blob/main/contributing/failure-harness.md).
 
 ## Per-product-line coverage
 

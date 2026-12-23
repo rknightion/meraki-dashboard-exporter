@@ -6,6 +6,8 @@ tags:
   - tracing
   - logs
   - observability
+kind: guide
+reader: operator
 ---
 
 # OpenTelemetry
@@ -282,8 +284,7 @@ to work identically against both paths:
 - **The `_created` series is omitted, not lost.** `/metrics` exposition includes a `_created`
   timestamp sample for every counter/histogram label-set; the bridge never pushes it as its own
   series. Instead `_translate_counter` and `_translate_histogram` consume each label-set's `_created`
-  sample as that data point's OTLP `start_time_unix_nano` (`core/otel_metrics.py` lines ~127-136 for
-  counters, ~211 for histograms), falling back to the bridge's own start time when no `_created`
+  sample as that data point's OTLP `start_time_unix_nano` (`core/otel_metrics.py`), falling back to the bridge's own start time when no `_created`
   sample exists for that label-set. So the information isn't dropped — it's relocated from a
   standalone Prometheus series into the OTLP data point's `start_time_unix_nano` field, which is
   exactly what that field is for.

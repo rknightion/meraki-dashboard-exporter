@@ -1,14 +1,9 @@
----
-title: Extending Collectors
-description: Add a Meraki metric collector, register its module, choose endpoint groups, and test its scheduled collection path.
----
-
 # Extending the Collector System
 
 Collectors gather metrics from the Meraki API. New collectors live in `src/meraki_dashboard_exporter/collectors/`. Always consult the relevant `AGENTS.md` in the target directory before making changes.
 
 ## Collector hierarchy and registration
-- **Main collectors** are auto-registered with the no-arg `@register_collector` decorator and each runs its own group-clocked loop, scheduled by `CollectorManager`/`ExporterApp._collector_loop`. There is no update-tier argument to the decorator — cadence is derived per collector from the endpoint groups it declares (see [Scheduler Architecture](observability/scheduler.md)).
+- **Main collectors** are auto-registered with the no-arg `@register_collector` decorator and each runs its own group-clocked loop, scheduled by `CollectorManager`/`ExporterApp._collector_loop`. There is no update-tier argument to the decorator — cadence is derived per collector from the endpoint groups it declares (see [Scheduler Architecture](../docs/observability/scheduler.md)).
 - **Registration is import-driven**: add your module to the import list in `src/meraki_dashboard_exporter/collectors/manager.py` so the decorator executes.
 - **Sub-collectors** are instantiated by a parent coordinator (manual registration in the parent `__init__`).
 

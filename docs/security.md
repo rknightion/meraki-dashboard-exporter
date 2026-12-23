@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Security Policy
 
 ## Supported Versions

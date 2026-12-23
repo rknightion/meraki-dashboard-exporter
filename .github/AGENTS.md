@@ -12,8 +12,7 @@ Keep every `rknightion/.github` reference in this repo on the same version; copy
 ## The required-check surface
 
 - `ci.yml`'s `ci-success` is the aggregate required check: `if: always()` plus an explicit
-  `contains(needs.*.result, 'failure'|'cancelled')` over `[test, docker-build-test,
-  helm-lint-kubeconform, ac-evidence, privacy-sweep, backlog-freeze, zizmor]`. **A new job that
+  `contains(needs.*.result, 'failure'|'cancelled')` over the jobs in its `needs:` list. **A new job that
   should gate merges has to be added to that `needs:` list**, or it runs and blocks nothing.
 - The repository ruleset separately requires actionlint, zizmor and dependency review. When you add
   an independent scanner, update the ruleset only after observing the check's exact live name.

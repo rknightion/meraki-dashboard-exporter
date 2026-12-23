@@ -76,13 +76,6 @@ Collectors = [
 [[site.nav]]
 Changelog = "changelog.md"
 
-[[site.nav]]
-Development = [
-    { "Extending Collectors" = "extending-collectors.md" },
-    { "Failure Harness" = "development/failure-harness.md" },
-    { "Release Process" = "development/release-process.md" },
-]
-
 [assets]
 social_image = "assets/social-card.png"
 social_image_alt = "Meraki Dashboard Exporter social preview card"

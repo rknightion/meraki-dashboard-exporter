@@ -1,6 +1,8 @@
 ---
 title: Getting Started
 description: Install Meraki Dashboard Exporter with Docker, configure API access, and verify your first Prometheus scrape.
+kind: guide
+reader: operator
 ---
 
 # Getting Started

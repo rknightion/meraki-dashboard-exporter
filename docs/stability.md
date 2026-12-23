@@ -6,6 +6,8 @@ tags:
   - metrics
   - stability
   - versioning
+kind: reference
+reader: user
 ---
 
 # Metric Stability & Deprecation Policy
@@ -51,7 +53,7 @@ a settled contract.
 | `meraki_alerts_*`, `meraki_sensor_alerts_*`, `meraki_network_health_alerts_*` | Active alert counts by severity/type/network |
 | `meraki_network_filter_*` | Live network-filter scope observability |
 | `meraki_webhook_*` | Webhook receiver counters and processing duration (present only when the receiver is enabled, but the contract for these names is stable) |
-| `io_m7kni_exporter_*` | Collector durations, errors and last success, under the names shared by every exporter from this author. These replaced `meraki_exporter_collector_*` names in a major release without a dual-publish window (see [Upgrading](upgrading.md#the-exporters-own-metrics-use-the-shared-exporter-names)) |
+| `io_m7kni_exporter_*` | Collector durations, errors and last success, under the names shared by every exporter from this author. These replaced some `meraki_exporter_collector_*` names in a major release without a dual-publish window (see [Upgrading](upgrading.md#the-exporters-own-metrics-use-the-shared-exporter-names)) |
 | `meraki_exporter_*` | Other exporter self-observability: scheduler, API client latency/counters, inventory cache, cardinality, metric expiration, `build_info` |
 | `meraki_client_*`, `meraki_clients_*` | Per-client metrics. Stable contract: the ID-only numeric series plus the `meraki_client_info` join shape (see [Name labels](#name-labels-are-not-part-of-numeric-series)) is stable within a major version. `meraki_client_info` additionally carries `ip` and `ip6` label keys (#764); their *values* are config-gated (`clients.ip_label_enabled` default on, `clients.ip6_label_enabled` default off) but the keys are always present, so the label set does not vary with configuration. These are opt-in and disabled by default (`MERAKI_EXPORTER_CLIENTS__ENABLED`), so whether the series are *present* is gated by config - that non-guarantee is the "Presence of optional subsystems" bullet under [What 1.0 does NOT promise](#what-10-does-not-promise), not an exception to the name/label/unit contract. |
 

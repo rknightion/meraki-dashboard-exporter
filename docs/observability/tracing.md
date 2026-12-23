@@ -5,6 +5,8 @@ tags:
   - opentelemetry
   - tracing
   - observability
+kind: reference
+reader: operator
 ---
 
 # Tracing

@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: user
+---
+
 # Complete Metrics Catalog
 
 This page provides a reference of Prometheus metrics exposed by the Meraki Dashboard Exporter.
