@@ -100,9 +100,7 @@ FAMILIES: dict[str, Family] = {
 def find(base: Path, patterns: tuple[str, ...]) -> list[str]:
     """Return the files under base that match, relative to the repository root."""
     return sorted({
-        str(path.resolve().relative_to(ROOT))
-        for pattern in patterns
-        for path in base.glob(pattern)
+        str(path.resolve().relative_to(ROOT)) for pattern in patterns for path in base.glob(pattern)
     })
 
 
