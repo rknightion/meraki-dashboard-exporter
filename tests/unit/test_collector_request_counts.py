@@ -95,7 +95,14 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
     ),
     (NetworkHealthCollector, {"getNetworkWirelessConnectionStats"}),
     (MTSensorCollector, {"getOrganizationSensorReadingsLatest"}),
-    (MTSensorAlertsCollector, {"getNetworkSensorRelationships"}),
+    (
+        MTSensorAlertsCollector,
+        {
+            "getNetworkSensorAlertsCurrentOverviewByMetric",
+            "getNetworkSensorAlertsProfiles",
+            "getNetworkSensorRelationships",
+        },
+    ),
 ]
 
 
@@ -149,6 +156,9 @@ def serve(dashboard: FakeDashboard) -> None:
         dashboard.reply(operation, [])
     dashboard.reply("getOrganizationAssuranceAlerts", [])
     dashboard.reply("getNetworkSensorAlertsOverviewByMetric", [])
+    dashboard.reply("getNetworkSensorAlertsCurrentOverviewByMetric", {"counts": {"door": 1}})
+    dashboard.reply("getNetworkSensorAlertsProfiles", [])
+    dashboard.reply("getNetworkSensorRelationships", [])
     dashboard.reply("getOrganizationLoginSecurity", {"enforceTwoFactorAuth": True})
     dashboard.reply("getOrganizationAdmins", [])
     dashboard.reply("getOrganizationConfigurationChanges", [])
