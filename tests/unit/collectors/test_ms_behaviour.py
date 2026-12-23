@@ -1206,6 +1206,33 @@ class TestNetworkSettings(MSBehaviour):
         assert dashboard.most_at_once <= 2
 
 
+class TestWithoutSwitches(MSBehaviour):
+    """An organisation that has no switch."""
+
+    @pytest.mark.parametrize(
+        "devices", [[], [device(SENSOR, "MT10", "sensor")], [device(SENSOR, "CW9166I", "wireless")]]
+    )
+    async def test_no_switch_request_is_sent(
+        self, collector, dashboard, published, devices: list[dict[str, Any]]
+    ) -> None:
+        """A switch operation there costs a request and can only answer nothing."""
+        serve(dashboard, devices)
+
+        await collector.collect()
+
+        assert [request for operation in FAMILIES_OF for request in dashboard.sent(operation)] == []
+
+    async def test_catalyst_switch_is_a_switch(self, collector, dashboard, published) -> None:
+        """productType names it, since the model does not start with MS."""
+        serve(dashboard, [device(model="C9300-24P")])
+
+        await collector.collect()
+
+        for metrics in FAMILIES_OF.values():
+            for metric in metrics:
+                assert published.series(metric), metric
+
+
 class TestPowerSupplies(MSBehaviour):
     """getOrganizationDevicesPowerModulesStatusesByDevice."""
 
