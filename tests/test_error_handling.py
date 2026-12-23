@@ -693,7 +693,7 @@ class TestPerFetchDeadline:
         assert instance.tracked_errors == []
 
     def test_only_whole_org_coordinators_opt_out(self) -> None:
-        """Only coordinators that sweep a whole organisation omit the fetch deadline."""
+        """Only methods that sweep a whole organisation omit the fetch deadline."""
         source_root = Path(__file__).resolve().parents[1] / "src"
         expected = {
             ("meraki_dashboard_exporter/collectors/device.py", "_collect_org_devices"),
@@ -711,6 +711,15 @@ class TestPerFetchDeadline:
             (
                 "meraki_dashboard_exporter/collectors/devices/mr/client_logs.py",
                 "_collect_signal_quality",
+            ),
+            # One request for each wireless network, and one for each batch of access points.
+            (
+                "meraki_dashboard_exporter/collectors/devices/mr/clients.py",
+                "collect_connection_stats",
+            ),
+            (
+                "meraki_dashboard_exporter/collectors/devices/mr/performance.py",
+                "collect_cpu_load",
             ),
             (
                 "meraki_dashboard_exporter/collectors/network_health.py",
