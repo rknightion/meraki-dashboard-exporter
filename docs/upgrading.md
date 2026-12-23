@@ -60,6 +60,13 @@ The help text for totals that ignore the network filter now says so. Their value
 are unchanged. See [Network Filter](deployment-operations.md#network-filter) for the scope of these
 totals.
 
+## Collector failure and backoff signals
+
+If every client-list request fails, the clients collector now records a failed run instead of a
+success. A run skipped because the organisation is in backoff also records a failure. Configuration,
+Insight and MT sensor collection now respect global organisation backoff. Check your collector
+failure alerts and investigate the underlying API error if they fire. See [Per-org backoff](troubleshooting.md#per-org-backoff-repeated-collection-skips-for-one-organization).
+
 ## Changes after 4.1.2
 
 ### The exporter's own metrics use the shared exporter names
