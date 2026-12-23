@@ -215,7 +215,10 @@ class MXVpnCollector(SubCollectorMixin):
                         peer_network_id = peer.get("publicIp", "unknown")
                         peer_type = "third_party"
 
-                    reachability = peer.get("reachability", "")
+                    reachability = peer.get("reachability")
+                    if not reachability:
+                        # Not reported is not unreachable.
+                        continue
                     peer_labels = {
                         LabelName.ORG_ID: org_id,
                         LabelName.NETWORK_ID: network_id,

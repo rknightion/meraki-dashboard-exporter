@@ -152,23 +152,25 @@ class MXHACollector(SubCollectorMixin):
                 org_name=org_name,
             )
 
-            self.parent._set_metric(
-                self._mx_ha_enabled,
-                network_labels,
-                1.0 if row.enabled else 0.0,
-                MXMetricName.MX_HA_ENABLED.value,
-                ttl_seconds=ttl_seconds,
-            )
-            emitted += 1
+            # A row without the flag or the mode does not say that HA is off.
+            if row.enabled is not None:
+                self.parent._set_metric(
+                    self._mx_ha_enabled,
+                    network_labels,
+                    1.0 if row.enabled else 0.0,
+                    MXMetricName.MX_HA_ENABLED.value,
+                    ttl_seconds=ttl_seconds,
+                )
+                emitted += 1
 
-            mode = row.mode
-            mode_labels = create_labels(
-                org_id=org_id,
-                network_id=network_id,
-                mode=mode,
-            )
-            self._states.set(self._mx_ha_mode, (network_id,), mode_labels, ttl_seconds)
-            emitted += 1
+            if row.mode:
+                mode_labels = create_labels(
+                    org_id=org_id,
+                    network_id=network_id,
+                    mode=row.mode,
+                )
+                self._states.set(self._mx_ha_mode, (network_id,), mode_labels, ttl_seconds)
+                emitted += 1
 
             for designation in row.designations:
                 serial = designation.serial
