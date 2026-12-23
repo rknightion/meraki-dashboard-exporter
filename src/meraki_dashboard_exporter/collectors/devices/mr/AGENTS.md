@@ -18,12 +18,10 @@ Only `MRCollector` extends `BaseDeviceCollector`. Every submodule is a plain cla
 `parent`/`api`/`settings` attributes and a hand-rolled `_initialize_metrics()`, and none mixes in
 `SubCollectorMixin`.
 
-## Gauge re-exports
+## Gauges live on the submodules
 
-`MRCollector.__init__` re-exposes every submodule gauge as its own attribute (for example
-`self._ap_clients = self.clients._ap_clients`) for call sites that still reach
-`mr_collector._some_metric` directly. Adding a gauge that anything outside its submodule reads means
-adding the matching re-export line in `collector.py`.
+`MRCollector` holds no copies of its submodules' gauges. Reach one through its owner, for example
+`mr_collector.clients._ap_clients`.
 
 ## Per-device path is nearly empty
 
