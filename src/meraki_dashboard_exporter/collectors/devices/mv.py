@@ -299,7 +299,8 @@ class MVCollector(BaseDeviceCollector):
         true live value set, until verified) normalizes to ``"other"`` so
         cardinality stays bounded regardless.
         """
-        allowed = {"complete", "onboarding", "failed", "settingUp"}
+        # "pending onboarding" is the example in the API document.
+        allowed = {"complete", "onboarding", "pending onboarding", "failed", "settingUp"}
         return status if status in allowed else "other"
 
     async def collect(self, device: dict[str, Any]) -> None:
