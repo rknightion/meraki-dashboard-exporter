@@ -5,6 +5,47 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.0.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.1.2...v5.0.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* use the shared exporter names for collector and OTLP delivery metrics ([#1406](https://github.com/rknightion/meraki-dashboard-exporter/issues/1406))
+
+### Features
+
+* use the shared exporter names for collector and OTLP delivery metrics ([#1406](https://github.com/rknightion/meraki-dashboard-exporter/issues/1406)) ([9415c07](https://github.com/rknightion/meraki-dashboard-exporter/commit/9415c07bf78641432dab0dee9550cedb9bed669f))
+
+
+### Bug Fixes
+
+* **collectors:** correct small faults the behaviour tests found ([#1430](https://github.com/rknightion/meraki-dashboard-exporter/issues/1430)) ([badc7fd](https://github.com/rknightion/meraki-dashboard-exporter/commit/badc7fd7b6f76a72340850e1890e16519b1ff132))
+* **collectors:** count each Meraki request once and analyse cardinality off the event loop ([#1422](https://github.com/rknightion/meraki-dashboard-exporter/issues/1422)) ([4c567fc](https://github.com/rknightion/meraki-dashboard-exporter/commit/4c567fc9d6be3d070c81217c8a1f9c9c9b518675))
+* **collectors:** report failed Meraki requests instead of zeros and stale values ([#1401](https://github.com/rknightion/meraki-dashboard-exporter/issues/1401)) ([f202f37](https://github.com/rknightion/meraki-dashboard-exporter/commit/f202f37ff212aee7668d698451ffa2f637433e4f))
+* **dashboards:** show names in legends and keep joins working across an upgrade ([#1421](https://github.com/rknightion/meraki-dashboard-exporter/issues/1421)) ([abac7df](https://github.com/rknightion/meraki-dashboard-exporter/commit/abac7df90f1090f885b5a1787ec9e94c055432a4))
+* **image:** patch BusyBox and SQLite and rerun the package upgrade per commit ([#1387](https://github.com/rknightion/meraki-dashboard-exporter/issues/1387)) ([13af690](https://github.com/rknightion/meraki-dashboard-exporter/commit/13af6906e5ad2c76f4b031ba2467b6c2eac57d8d))
+* **ms:** read switch port usage from one place and on one clock ([#1405](https://github.com/rknightion/meraki-dashboard-exporter/issues/1405)) ([f1f56fd](https://github.com/rknightion/meraki-dashboard-exporter/commit/f1f56fddf749e4f8e4ba8e62597b418f9831b900))
+* **scheduler:** keep one record for each endpoint-group attempt ([#1399](https://github.com/rknightion/meraki-dashboard-exporter/issues/1399)) ([95f6bf4](https://github.com/rknightion/meraki-dashboard-exporter/commit/95f6bf413f78dd3415330f71de798be2a1e8fe67))
+
+
+### Code Refactoring
+
+* **collectors:** make the inventory a required part of a collector ([#1414](https://github.com/rknightion/meraki-dashboard-exporter/issues/1414)) ([8e78b22](https://github.com/rknightion/meraki-dashboard-exporter/commit/8e78b220de276e78982e5ef45d91b5de9facb097))
+* delete code that only tests call ([#1395](https://github.com/rknightion/meraki-dashboard-exporter/issues/1395)) ([c4b9892](https://github.com/rknightion/meraki-dashboard-exporter/commit/c4b9892f48b24d1d56ac4055dab6adc38ffa6fb7))
+* **telemetry:** generate the Meraki metric names from the registry ([#1424](https://github.com/rknightion/meraki-dashboard-exporter/issues/1424)) ([2705a90](https://github.com/rknightion/meraki-dashboard-exporter/commit/2705a9018e8a94c10d531ec071b8ea2b61ca3e9a))
+
+
+### Documentation
+
+* give every page a kind and reader and run the docs check ([#1420](https://github.com/rknightion/meraki-dashboard-exporter/issues/1420)) ([cf98efe](https://github.com/rknightion/meraki-dashboard-exporter/commit/cf98efec5b944bdd352f092d5eb902f8380311bf))
+* refresh documentation for changes since 6760c8edc701 ([#1398](https://github.com/rknightion/meraki-dashboard-exporter/issues/1398)) ([ec7ee6d](https://github.com/rknightion/meraki-dashboard-exporter/commit/ec7ee6d4782043fa7d1e4492d0999faeb55ee21d))
+* refresh documentation for changes since 72077175ee9f ([#1426](https://github.com/rknightion/meraki-dashboard-exporter/issues/1426)) ([0aff543](https://github.com/rknightion/meraki-dashboard-exporter/commit/0aff5430d26ffecf400ef375144a87f3cfc2f31a))
+* refresh documentation for changes since 9a10489bf45c ([#1413](https://github.com/rknightion/meraki-dashboard-exporter/issues/1413)) ([c3c0512](https://github.com/rknightion/meraki-dashboard-exporter/commit/c3c0512df5d8578108e9072aa1d17c26b8ee93bb))
+* refresh documentation for changes since c3c0512df5d8 ([#1419](https://github.com/rknightion/meraki-dashboard-exporter/issues/1419)) ([7207717](https://github.com/rknightion/meraki-dashboard-exporter/commit/72077175ee9fe507f80994debe4d8d34888ab479))
+* refresh documentation for changes since db74ab0ec763 ([#1409](https://github.com/rknightion/meraki-dashboard-exporter/issues/1409)) ([9a10489](https://github.com/rknightion/meraki-dashboard-exporter/commit/9a10489bf45cba3a1cd53c337f7b92eab3c4ec6a))
+* refresh documentation for changes since ec7ee6d47820 ([#1404](https://github.com/rknightion/meraki-dashboard-exporter/issues/1404)) ([db74ab0](https://github.com/rknightion/meraki-dashboard-exporter/commit/db74ab0ec763fd322231e13810afa45fbfac785f))
+* refresh documentation for changes since v4.1.2 ([#1391](https://github.com/rknightion/meraki-dashboard-exporter/issues/1391)) ([6760c8e](https://github.com/rknightion/meraki-dashboard-exporter/commit/6760c8edc701d4ce52670a5898d4f19cfad890d7))
+
 ## [4.1.2](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.1.1...v4.1.2) (2026-12-22)
 
 
