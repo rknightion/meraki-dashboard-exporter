@@ -95,10 +95,10 @@ decision to normal collection rather than leaving an unbounded startup task.
 Each collector owns a fixed set of endpoint groups and runs its own asyncio loop
 (`ExporterApp._collector_loop` in `app.py`):
 
-1. Run the collector once (`CollectorManager.run_collector_once`). Internally, each of the
-   collector's fetches is gated by `EndpointScheduler.should_run(group)`, which is due once
+1. Run the collector once (`CollectorManager.run_collector_once`). Many of the
+   collector's fetches are gated by `EndpointScheduler.should_run(group)`, which is due once
    `interval × 0.9` has elapsed since that group's last **success** (a 10% tolerance so wake-time
-   jitter can't cause a skipped beat).
+   jitter can't cause a skipped beat). Some fan-outs also use per-device or per-network gates.
 2. Sleep until the earliest-due of the collector's own enabled groups
    (`EndpointScheduler.seconds_until_due`), capped at one scheduler resolve period so a re-solve,
    an AIMD adjustment, or a newly-enabled group is picked up promptly. A spurious early wake is a
@@ -130,6 +130,12 @@ must succeed for an organisation to mark the group as run; a 402 or 404 leaves i
 organisation can still mark the shared group as run. Insight application health requires each
 organisation's fan-out to finish and, if any health requests were made, at least one answer. Insight
 400, 402 and 404 responses count as answers without data.
+
+For MV analytics, the exporter paces each camera independently. If all three zone, recent
+count and quality/retention requests fail for a camera, it retries that camera on a later device
+collection. If any request succeeds, including with an empty response, the camera waits for the
+group interval before all three requests are attempted again. MV Sense has a separate per-camera
+interval and a failed Sense request consumes that interval.
 
 The sensor alert overview group also records success when there are no sensor networks to query.
 If the configuration collector receives an empty organisation list after opening its group, that
