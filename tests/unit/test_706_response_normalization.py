@@ -38,6 +38,17 @@ def test_exhausted_retry_fetches_use_response_normalizer(
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function_name
     )
 
+    if function_name == "collect_for_network":
+        assert any(
+            isinstance(node, ast.Call)
+            and ast.unparse(node.func) == "facade_for(self).call"
+            and node.args
+            and ast.unparse(node.args[0]) == "self.api.switch.getNetworkSwitchStacks"
+            and any(kw.arg == "expect" and ast.unparse(kw.value) == "list" for kw in node.keywords)
+            for node in ast.walk(function)
+        ), "Stack responses must use the facade's list normalizer"
+        return
+
     normalizers = [
         node
         for node in ast.walk(function)

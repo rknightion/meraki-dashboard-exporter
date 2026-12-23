@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ...core.api_facade import facade_for
 from ...core.async_utils import ManagedTaskGroup
 from ...core.constants.metrics_constants import MSMetricName
-from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
@@ -108,14 +108,8 @@ class MSStackCollector(SubCollectorMixin):
 
         with LogContext(org_id=org_id, network_id=network_id):
             stacks = await facade_for(self).call(
-                "getNetworkSwitchStacks",
-                self.api.switch.getNetworkSwitchStacks,
-                network_id,
+                self.api.switch.getNetworkSwitchStacks, network_id, expect=list
             )
-
-        stacks = validate_response_format(
-            stacks, expected_type=list, operation="getNetworkSwitchStacks"
-        )
 
         logger.debug(
             "Fetched switch stacks for network",
