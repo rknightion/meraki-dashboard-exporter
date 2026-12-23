@@ -21,7 +21,7 @@ from prometheus_client import Gauge
 from ..api.client import AsyncMerakiClient
 from ..core.api_facade import facade_for
 from ..core.constants.metrics_constants import CollectorMetricName, NetworkMetricName
-from ..core.error_handling import validate_response_format
+from ..core.error_handling import ErrorCategory, categorize_error, validate_response_format
 from ..core.network_filter import NetworkFilter
 from ..core.scheduler import OrgShape
 
@@ -959,6 +959,14 @@ class OrganizationInventory:
 
         return filtered_networks
 
+    @staticmethod
+    def _is_unsupported(error: Exception) -> bool:
+        """Tell an organization without this licensing model from a failed request (#516)."""
+        return (
+            getattr(error, "status", None) == 400
+            or categorize_error(error) is ErrorCategory.API_NOT_AVAILABLE
+        )
+
     async def get_licenses_overview(
         self,
         org_id: str,
@@ -979,10 +987,9 @@ class OrganizationInventory:
         -------
         dict[str, Any] | None
             License overview data for the organization, or ``None`` if the
-            fetch failed (distinct from a legitimately empty ``{}`` response
-            — see F-100). Callers must treat ``None`` as "fetch failed, skip
-            this cycle" rather than falling through to per-device licensing
-            handling.
+            organization does not support it (400, 402 or 404), which is
+            distinct from a legitimately empty ``{}`` response (F-100). Any
+            other failure is raised, so that the caller can count it.
 
         """
         current_time = time.time()
@@ -1040,13 +1047,13 @@ class OrganizationInventory:
                 )
 
                 return overview
-            except Exception:
-                # Return None (not {}) on error, don't cache errors, so callers
-                # can distinguish "fetch failed" from "legitimately empty
-                # overview" (F-100) instead of misrouting to the per-device
-                # licensing branch.
+            except Exception as error:
+                # None (not {}) keeps "not supported" apart from an empty
+                # overview (F-100). Errors are never cached.
+                if not self._is_unsupported(error):
+                    raise
                 logger.debug(
-                    "Failed to fetch licenses overview (may not be supported)",
+                    "Licenses overview is not supported by this organization",
                     org_id=org_id,
                 )
                 return None
@@ -1074,7 +1081,9 @@ class OrganizationInventory:
         -------
         list[dict[str, Any]] | None
             Per-device license list for the organization, or ``None`` if the
-            fetch failed (distinct from a legitimately empty ``[]`` list).
+            organization does not support it (400, 402 or 404), which is
+            distinct from a legitimately empty ``[]`` list. Any other failure
+            is raised, so that the caller can count it.
 
         """
         current_time = time.time()
@@ -1134,12 +1143,13 @@ class OrganizationInventory:
                 )
 
                 return licenses
-            except Exception:
-                # Return None (not []) on error, don't cache errors, so
-                # callers can distinguish "fetch failed" from "legitimately
-                # empty license list".
+            except Exception as error:
+                # None (not []) keeps "not supported" apart from an empty
+                # list. Errors are never cached.
+                if not self._is_unsupported(error):
+                    raise
                 logger.debug(
-                    "Failed to fetch licenses (may not be supported)",
+                    "The license list is not supported by this organization",
                     org_id=org_id,
                 )
                 return None

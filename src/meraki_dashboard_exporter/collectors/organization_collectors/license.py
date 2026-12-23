@@ -44,9 +44,8 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         dict[str, Any] | None
-            Licenses overview data, or ``None`` when the fetch failed, so that a
-            transient failure can be told from a legitimately empty overview
-            (F-100).
+            Licenses overview data, or ``None`` when the organization does not
+            support it, which differs from an empty overview (F-100).
 
         """
         return await self.inventory.get_licenses_overview(org_id)
@@ -68,7 +67,7 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         list[dict[str, Any]] | None
-            List of licenses, or ``None`` when the fetch failed.
+            List of licenses, or ``None`` when the organization does not support it.
 
         """
         return await self.inventory.get_licenses(org_id)
@@ -93,10 +92,10 @@ class LicenseCollector(BaseOrganizationCollector):
         -------
         bool
             ``True`` on success and on a skipped cycle. The inventory answers
-            ``None`` for a licence fetch that failed or that the organisation's
-            licensing model does not support (#516), and that skips the cycle.
-            The ``with_error_handling`` decorator returns the category of any
-            other error, which ``OrgHealthTracker`` counts (F-172).
+            ``None`` for a licence request that the organisation's licensing
+            model does not support (#516), and that skips the cycle. The
+            ``with_error_handling`` decorator returns the category of any
+            error, which ``OrgHealthTracker`` counts (F-172).
 
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_LICENSES):
@@ -105,21 +104,16 @@ class LicenseCollector(BaseOrganizationCollector):
         with LogContext(org_id=org_id, org_name=org_name):
             overview = await self._fetch_licenses_overview(org_id)
 
-        # A None overview means the fetch itself failed (e.g. transient
-        # 429/500) - distinct from a legitimately empty {} response.
-        # Skip this cycle rather than misrouting to the per-device
-        # getOrganizationLicenses call, which co-term orgs don't support
-        # (F-100).
+        # A None overview means the organization does not support it, which is
+        # distinct from a legitimately empty {} response. Skip this cycle rather
+        # than misrouting to the per-device getOrganizationLicenses call (F-100).
         if overview is None:
             logger.debug(
-                "Licenses overview fetch failed; skipping license metrics this cycle",
+                "Licenses overview not supported; skipping license metrics this cycle",
                 org_id=org_id,
                 org_name=org_name,
             )
             return True
-
-        # Overview fetch succeeded — record the group ran so gating stretches.
-        self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
 
         # Check if this is co-termination or per-device licensing
         if overview.get("licensedDeviceCounts"):
@@ -157,7 +151,7 @@ class LicenseCollector(BaseOrganizationCollector):
 
             if licenses is None:
                 logger.debug(
-                    "Licenses fetch failed; skipping license metrics this cycle",
+                    "License list not supported; skipping license metrics this cycle",
                     org_id=org_id,
                     org_name=org_name,
                 )
@@ -166,6 +160,8 @@ class LicenseCollector(BaseOrganizationCollector):
             else:
                 logger.warning("No license data available", org_id=org_id)
 
+        # Marked only here: a failed list fetch raises, and is then retried early.
+        self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
         return True
 
     def _process_per_device_licenses(
