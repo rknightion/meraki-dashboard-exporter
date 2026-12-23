@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
+from meraki_dashboard_exporter.collectors.steps import StepResult
 from meraki_dashboard_exporter.core.error_handling import ErrorCategory
 from meraki_dashboard_exporter.core.org_health import (
     SOURCE_DEVICE,
@@ -79,34 +80,37 @@ class _HTTPError(Exception):
 async def test_api_usage_auth_error_reaches_the_organization_coordinator() -> None:
     """A delegated 401 retains its category instead of becoming a False/unknown result."""
     collector = object.__new__(OrganizationCollector)
-    attempted = [
-        "_collect_api_metrics",
+    direct = [
         "_collect_network_metrics",
         "_collect_device_metrics",
         "_collect_device_counts_by_model",
         "_collect_device_availability_metrics",
-        "_collect_device_availability_changes_metrics",
-        "_collect_firmware_metrics",
-        "_collect_license_metrics",
-        "_collect_client_overview",
         "_collect_packet_capture_metrics",
         "_collect_application_usage_metrics",
         "_collect_config_templates",
         "_collect_adaptive_policy",
-        "_collect_top_usage_metrics",
-        "_collect_webhook_logs_metrics",
-        "_collect_firmware_compliance_metrics",
-        "_collect_early_access_metrics",
     ]
-    for name in attempted:
-        setattr(collector, name, AsyncMock(return_value=True))
-    collector._collect_api_metrics.side_effect = _HTTPError(401)
+    for name in direct:
+        setattr(collector, name, AsyncMock(return_value=StepResult()))
+    for name in (
+        "api_usage_collector",
+        "device_availability_history_collector",
+        "firmware_collector",
+        "license_collector",
+        "client_overview_collector",
+        "top_usage_collector",
+        "webhook_logs_collector",
+        "early_access_collector",
+    ):
+        setattr(collector, name, MagicMock(collect=AsyncMock(return_value=StepResult())))
+    collector.firmware_collector.collect_compliance = AsyncMock(return_value=StepResult())
+    collector.api_usage_collector.collect.side_effect = _HTTPError(401)
     collector._track_error = MagicMock()  # type: ignore[method-assign]
 
     failed, succeeded, categories = await collector._run_org_sub_collections("org-1", "Org")
 
     assert "api_metrics" in failed
-    assert succeeded == len(attempted) - 1
+    assert succeeded == 16
     assert categories == [ErrorCategory.API_AUTH_ERROR]
 
 

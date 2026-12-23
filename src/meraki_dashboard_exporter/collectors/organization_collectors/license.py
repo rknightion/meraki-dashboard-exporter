@@ -13,6 +13,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -75,11 +76,10 @@ class LicenseCollector(BaseOrganizationCollector):
 
     @with_error_handling(
         operation="Collect license metrics",
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
-        return_error_category=True,
     )
-    async def collect(self, org_id: str, org_name: str) -> bool | ErrorCategory:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect license metrics.
 
         Parameters
@@ -89,18 +89,9 @@ class LicenseCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success and on a skipped cycle. The inventory answers
-            ``None`` for a licence request that the organisation's licensing
-            model does not support (#516), and that skips the cycle. The
-            ``with_error_handling`` decorator returns the category of any
-            error, which ``OrgHealthTracker`` counts (F-172).
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_LICENSES):
-            return True
+            return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
             overview = await self._fetch_licenses_overview(org_id)
@@ -114,7 +105,7 @@ class LicenseCollector(BaseOrganizationCollector):
                 org_id=org_id,
                 org_name=org_name,
             )
-            return True
+            return StepResult()
 
         # Check if this is co-termination or per-device licensing
         if overview.get("licensedDeviceCounts"):
@@ -163,7 +154,7 @@ class LicenseCollector(BaseOrganizationCollector):
 
         # Marked only here: a failed list fetch raises, and is then retried early.
         self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
-        return True
+        return StepResult()
 
     def _process_per_device_licenses(
         self, org_id: str, org_name: str, licenses: list[dict[str, Any]]

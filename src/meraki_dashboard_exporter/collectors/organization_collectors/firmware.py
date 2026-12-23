@@ -18,6 +18,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -91,11 +92,10 @@ class FirmwareCollector(BaseOrganizationCollector):
 
     @with_error_handling(
         operation="Collect firmware upgrade metrics",
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
-        return_error_category=True,
     )
-    async def collect(self, org_id: str, org_name: str) -> bool | ErrorCategory:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect firmware upgrade metrics.
 
         Parameters
@@ -105,19 +105,9 @@ class FirmwareCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success or when the endpoint is unavailable for this
-            org (404). On a real (non-404) failure the error is re-raised so
-            the ``with_error_handling`` decorator can retry rate limits and
-            then swallow it (returning ``None``); the parent coordinator treats
-            any non-``True`` result as a failure so it is counted by
-            ``OrgHealthTracker`` (F-172).
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_FIRMWARE):
-            return True
+            return StepResult()
 
         try:
             with LogContext(org_id=org_id, org_name=org_name):
@@ -135,7 +125,7 @@ class FirmwareCollector(BaseOrganizationCollector):
             # Always process (even with an empty list) so bounded label combos that
             # disappear this cycle get explicitly zeroed rather than left stale.
             self._process_firmware_upgrades(org_id, org_name, list(scoped_upgrades))
-            return True
+            return StepResult()
 
         except Exception as e:
             if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
@@ -144,8 +134,8 @@ class FirmwareCollector(BaseOrganizationCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
-            raise  # Let decorator handle non-404 errors (retry + swallow)
+                return StepResult()
+            raise
 
     def _process_firmware_upgrades(
         self,
@@ -281,11 +271,10 @@ class FirmwareCollector(BaseOrganizationCollector):
 
     @with_error_handling(
         operation="Collect firmware compliance metrics",
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
-        return_error_category=True,
     )
-    async def collect_compliance(self, org_id: str, org_name: str) -> bool | ErrorCategory:
+    async def collect_compliance(self, org_id: str, org_name: str) -> StepResult:
         """Collect firmware compliance metrics (#611).
 
         Emits two things:
@@ -306,14 +295,6 @@ class FirmwareCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success or when the by-device endpoint is unavailable
-            for this org (404); on a real failure the error is re-raised so the
-            decorator can retry then swallow it. The coordinator treats any
-            non-``True`` result as a failure (F-172).
-
         """
         try:
             # Device firmware info rides cached inventory (zero API cost) and is
@@ -322,7 +303,7 @@ class FirmwareCollector(BaseOrganizationCollector):
 
             # Per-network up-to-date derives from the by-device endpoint (gated).
             if not self.parent._should_run_group(EndpointGroupName.ORG_FIRMWARE_COMPLIANCE):
-                return True
+                return StepResult()
 
             with LogContext(org_id=org_id, org_name=org_name):
                 by_device = await self._fetch_firmware_upgrades_by_device(org_id)
@@ -330,7 +311,7 @@ class FirmwareCollector(BaseOrganizationCollector):
 
             self.parent._mark_group_ran(EndpointGroupName.ORG_FIRMWARE_COMPLIANCE)
             self._process_firmware_compliance(org_id, org_name, by_device, devices)
-            return True
+            return StepResult()
 
         except Exception as e:
             if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
@@ -339,8 +320,8 @@ class FirmwareCollector(BaseOrganizationCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
-            raise  # Let decorator handle non-404 errors (retry + swallow)
+                return StepResult()
+            raise
 
     async def _emit_device_firmware_info(self, org_id: str, org_name: str) -> None:
         """Emit the per-device firmware info join carrier from cached inventory.

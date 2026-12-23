@@ -16,6 +16,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
@@ -81,10 +82,10 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
 
     @with_error_handling(
         operation="Collect device availability change history metrics",
-        continue_on_error=True,
+        continue_on_error=False,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
-    async def collect(self, org_id: str, org_name: str) -> bool:
+    async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect device availability change history metrics.
 
         Parameters
@@ -94,19 +95,9 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
         org_name : str
             Organization name.
 
-        Returns
-        -------
-        bool
-            ``True`` on success or when the endpoint is unavailable for this
-            org (404). On a real (non-404) failure the error is re-raised so
-            the ``with_error_handling`` decorator can retry rate limits and
-            then swallow it (returning ``None``); the parent coordinator treats
-            any non-``True`` result as a failure so it is counted by
-            ``OrgHealthTracker`` (F-172).
-
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_AVAILABILITY_HISTORY):
-            return True
+            return StepResult()
 
         try:
             with LogContext(org_id=org_id, org_name=org_name):
@@ -124,7 +115,7 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
             # Always process (even with an empty list) so bounded label combos that
             # disappear this cycle get explicitly zeroed rather than left stale.
             self._process_availability_changes(org_id, org_name, list(scoped_events))
-            return True
+            return StepResult()
 
         except Exception as e:
             if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
@@ -133,8 +124,8 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
                     org_id=org_id,
                     org_name=org_name,
                 )
-                return True
-            raise  # Let decorator handle non-404 errors (retry + swallow)
+                return StepResult()
+            raise
 
     def _process_availability_changes(
         self,

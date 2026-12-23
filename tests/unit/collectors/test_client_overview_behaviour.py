@@ -161,9 +161,9 @@ class TestAnswers(OverviewBehaviour):
         serve(dashboard, overview())
         dashboard.reply(OVERVIEW_OP, {"errors": [text]}, status=status)
 
-        result = await collector._collect_client_overview("1", "Org")
+        result = await collector.client_overview_collector.collect("1", "Org")
 
-        assert (result not in {True, ErrorCategory.API_NOT_AVAILABLE}) is failed
+        assert (result.category not in {None, ErrorCategory.API_NOT_AVAILABLE}) is failed
 
 
 class TestSchedule(OverviewBehaviour):
