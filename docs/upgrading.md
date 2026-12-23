@@ -85,6 +85,24 @@ These also behave differently:
 - `meraki_exporter_otlp_metrics_last_success_timestamp_seconds` is absent until the first successful
   export. It used to read `0`.
 
+### The collector API call counter counts each call once
+
+`meraki_exporter_collector_api_calls_total` now goes up by one for each Meraki API call, under that
+call's own operation name in `endpoint`.
+
+- Its rate drops for operations that were counted twice, such as
+  `getOrganizationSummaryTopClientsByUsage`, and for per-network appliance calls that were counted
+  when they were not due.
+- Reading devices or licences from the inventory cache no longer counts. A cache miss counts against
+  the collector whose run caused it, so `getOrganizations`, `getOrganizationNetworks` and
+  `getOrganizationDevicesAvailabilities` now appear.
+- Some calls that were left out or counted under another name now have their own series, such as
+  `getOrganizationSamlIdps`.
+
+A paginated or retried call still counts once. `meraki_exporter_api_requests_total` counts every page
+and retry, and has not changed. The supplied dashboards and alerts do not read the collector counter.
+Check your own queries and thresholds.
+
 ## Changes after 3.0.0
 
 ### Switch port collection with a custom SDK

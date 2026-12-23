@@ -1796,5 +1796,4 @@ class DeviceCollector(MetricCollector):
             List of devices or None on error.
 
         """
-        self._track_api_call("getOrganizationDevices")
         return await self.inventory.get_devices(org_id)

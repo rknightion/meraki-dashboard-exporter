@@ -7,6 +7,7 @@ import copy
 import functools
 import inspect
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +27,12 @@ from .metrics import LabelName
 _FACADE_RETRY_BASE_SECONDS = 10.0
 _FACADE_RETRY_MAX_SECONDS = 60.0
 _FACADE_RETRY_JITTER_RATIO = 0.2
+
+# Counts a call for the collector run in progress. It covers the shared inventory, which belongs to
+# no collector: a cache miss counts against the collector whose run caused it, a cache hit does not.
+run_call_counter: ContextVar[Callable[[str], None] | None] = ContextVar(
+    "run_call_counter", default=None
+)
 
 
 class FacadeRateLimitExhaustedError(RetryableAPIError):
@@ -55,6 +62,9 @@ class MerakiApiFacade:
     ``meraki_exporter_api_request_attempts_total`` records every SDK attempt,
     using ``status=exception`` when no HTTP response exists. Each facade-owned
     429 retry increments ``meraki_exporter_api_retry_total`` exactly once.
+
+    ``meraki_exporter_collector_api_calls_total`` is counted here and nowhere else: one per
+    ``call()``, whatever the number of pages or retries.
     """
 
     _attempts_total: Counter | None = None
@@ -65,10 +75,12 @@ class MerakiApiFacade:
         *,
         settings: Any | None = None,
         rate_limiter: Any | None = None,
+        count_call: Callable[[str], None] | None = None,
     ) -> None:
-        """Bind the facade to the settings and limiter of its owner."""
+        """Bind the facade to the settings, limiter and call counter of its owner."""
         self._settings = settings
         self._rate_limiter = rate_limiter
+        self._count_call = count_call
         self._ensure_metrics()
 
     @classmethod
@@ -126,6 +138,8 @@ class MerakiApiFacade:
                 raise FacadeRateLimiterUnavailableError(
                     f"{operation} cannot run without an organization rate limiter"
                 )
+            if self._count_call is not None:
+                self._count_call(operation)
             plan = _capture_page_plan(fn, args, kwargs)
             if plan is None:
                 return await self._paced_attempts(
@@ -248,19 +262,25 @@ class MerakiApiFacade:
 
 
 def facade_for(owner: Any) -> MerakiApiFacade:
-    """Create a facade bound to a collector/service and its inherited limiter."""
+    """Create a facade bound to a collector/service, its inherited limiter and call counter."""
     owner_vars = vars(owner)
     current = owner_vars.get("collector") or owner
     settings = None
     limiter = None
+    count_call = None
     seen: set[int] = set()
     while current is not None and id(current) not in seen:
         seen.add(id(current))
         current_vars = vars(current)
         settings = settings or current_vars.get("settings")
         limiter = limiter or current_vars.get("rate_limiter")
+        count_call = count_call or getattr(current, "_track_api_call", None)
         current = current_vars.get("parent")
-    return MerakiApiFacade(settings=settings, rate_limiter=limiter)
+    return MerakiApiFacade(
+        settings=settings,
+        rate_limiter=limiter,
+        count_call=count_call or run_call_counter.get(),
+    )
 
 
 @dataclass(frozen=True)

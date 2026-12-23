@@ -231,7 +231,7 @@ The exporter tracks its own performance:
 # Collection duration (a histogram); error_type is empty for a successful run
 io_m7kni_exporter_collector_duration_seconds_sum{error_type="",io_m7kni_exporter_collector_name="OrganizationCollector"} 2.5
 
-# API calls made
+# API calls made, one for each call whatever its pages or retries; a cache hit counts nothing
 meraki_exporter_collector_api_calls_total{endpoint="getOrganizationDevices",io_m7kni_exporter_collector_name="DeviceCollector"} 145
 
 # Errors a collector met, by type; absent until the first one

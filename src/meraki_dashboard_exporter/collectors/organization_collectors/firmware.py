@@ -266,7 +266,6 @@ class FirmwareCollector(BaseOrganizationCollector):
             Per-device firmware upgrade status entries.
 
         """
-        self._track_api_call("getOrganizationFirmwareUpgradesByDevice")
         response = await facade_for(self).call(
             "getOrganizationFirmwareUpgradesByDevice",
             self.api.organizations.getOrganizationFirmwareUpgradesByDevice,
