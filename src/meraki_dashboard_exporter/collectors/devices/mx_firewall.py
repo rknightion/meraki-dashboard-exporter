@@ -32,6 +32,8 @@ from ...core.scheduler import EndpointGroupName
 from ..subcollector_mixin import StateSeries, SubCollectorMixin
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from meraki import DashboardAPI
 
     from ...core.config import Settings
@@ -182,6 +184,16 @@ class MXFirewallCollector(SubCollectorMixin):
             self._last_vlan_config_collection, network_id, EndpointGroupName.MX_VLAN_CONFIG
         )
 
+    def _mark_answered(
+        self, group: EndpointGroupName, failures: Sequence[ErrorCategory | None]
+    ) -> None:
+        """Record a successful fetch of the group when at least one request was answered.
+
+        A 402 or 404 is an answer: there is nothing to ask for.
+        """
+        if any(f in {None, ErrorCategory.API_NOT_AVAILABLE} for f in failures):
+            self.parent._mark_group_ran(group)
+
     async def _deployment_mode(self, network_id: str) -> str | None:
         """Return the network's appliance deploymentMode, refreshed per mx_appliance_settings.
 
@@ -220,6 +232,7 @@ class MXFirewallCollector(SubCollectorMixin):
                 error_type=type(e).__name__,
             )
             return self._deployment_modes.get(network_id)
+        self.parent._mark_group_ran(EndpointGroupName.MX_APPLIANCE_SETTINGS)
         if mode:
             self._deployment_modes[network_id] = mode
         return self._deployment_modes.get(network_id)
@@ -401,6 +414,7 @@ class MXFirewallCollector(SubCollectorMixin):
                 await self._collect_l3_rules(org_id, network_id, base_labels, ttl_seconds),
                 await self._collect_l7_rules(org_id, network_id, base_labels, ttl_seconds),
             ]
+            self._mark_answered(EndpointGroupName.MX_FIREWALL_CONFIG, failures)
             if not any(failures):
                 self._mark_firewall_rules_collected(network_id)
         else:
@@ -550,6 +564,7 @@ class MXFirewallCollector(SubCollectorMixin):
             await self._collect_intrusion_settings(org_id, network_id, base_labels, ttl_seconds)
         )
 
+        self._mark_answered(EndpointGroupName.MX_SECURITY_CONFIG, failures)
         if not any(failures):
             self._mark_security_config_collected(network_id)
 
@@ -754,6 +769,7 @@ class MXFirewallCollector(SubCollectorMixin):
             await self._collect_one_to_one_nat(org_id, network_id, base_labels, ttl_seconds),
             await self._collect_one_to_many_nat(org_id, network_id, base_labels, ttl_seconds),
         ]
+        self._mark_answered(EndpointGroupName.MX_NAT_CONFIG, failures)
         if not any(failures):
             self._mark_nat_config_collected(network_id)
 
@@ -900,8 +916,11 @@ class MXFirewallCollector(SubCollectorMixin):
         }
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VLAN_CONFIG)
 
-        await self._collect_vlans(org_id, network_id, base_labels, ttl_seconds)
-        await self._collect_static_routes(org_id, network_id, base_labels, ttl_seconds)
+        failures = [
+            await self._collect_vlans(org_id, network_id, base_labels, ttl_seconds),
+            await self._collect_static_routes(org_id, network_id, base_labels, ttl_seconds),
+        ]
+        self._mark_answered(EndpointGroupName.MX_VLAN_CONFIG, failures)
 
     @log_api_call("getNetworkApplianceVlans")
     @with_error_handling(
