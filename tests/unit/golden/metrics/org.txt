@@ -25,6 +25,9 @@ meraki_org_adaptive_policy_groups gauge
 meraki_org_adaptive_policy_policies gauge
   help: Number of adaptive policies in the organization
   labels: org_id
+meraki_org_api_requests_by_operation gauge
+  help: API requests by Meraki operation and HTTP status code in the last hour
+  labels: endpoint,org_id,status_code
 meraki_org_api_requests_by_status gauge
   help: API requests by HTTP status code in the last hour
   labels: org_id,status_code

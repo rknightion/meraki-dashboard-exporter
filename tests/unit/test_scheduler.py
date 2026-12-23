@@ -93,6 +93,7 @@ EXPECTED_GROUP_NAMES = [
     "org_top_usage",
     "org_webhook_logs",
     "org_firmware_compliance",
+    "org_early_access",
     "mt_alert_profiles",
     "mt_relationships",
     "mv_sense_config",

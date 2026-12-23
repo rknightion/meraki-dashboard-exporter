@@ -195,6 +195,7 @@ class APIUsageCollector(BaseOrganizationCollector):
         by_operation = self._aggregate_requests_by_operation(entries)
 
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_API_USAGE)
+        series: list[dict[str, str]] = []
         for (operation, status_code), count in by_operation.items():
             labels = create_org_labels(
                 org_data,
@@ -202,6 +203,10 @@ class APIUsageCollector(BaseOrganizationCollector):
                 status_code=status_code,
             )
             self._set_metric_value("_api_requests_by_operation", labels, count, ttl_seconds=ttl)
+            series.append(labels)
+
+        # The log is read to its last page, or the fetch raises and nothing is dropped.
+        self.parent._expire_absent_series(self.parent._api_requests_by_operation, (org_id,), series)
 
         logger.debug(
             "Collected API requests by operation",
@@ -360,7 +365,7 @@ class APIUsageCollector(BaseOrganizationCollector):
             # A 404 means the endpoint is not available for this org -- expected,
             # not a health failure. Any other error is a real failure that must
             # be surfaced to OrgHealthTracker via the parent (F-172).
-            if "404" in str(e):
+            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
                 logger.debug(
                     "API usage endpoint not available for organization",
                     org_id=org_id,
@@ -372,4 +377,6 @@ class APIUsageCollector(BaseOrganizationCollector):
                 org_id=org_id,
                 org_name=org_name,
             )
-            return categorize_error(e)
+            category = categorize_error(e)
+            self._track_error(category)
+            return category

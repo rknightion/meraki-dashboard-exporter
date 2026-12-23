@@ -158,6 +158,12 @@ class OrganizationCollector(MetricCollector):
             floor_seconds=900,
             cost_fn=lambda shape: 1.0,
         ),
+        EndpointGroup(
+            name=EndpointGroupName.ORG_EARLY_ACCESS,
+            priority=4,
+            floor_seconds=900,
+            cost_fn=lambda shape: 1.0,
+        ),
     )
 
     def __init__(
@@ -255,6 +261,12 @@ class OrganizationCollector(MetricCollector):
             OrgMetricName.ORG_API_REQUESTS_BY_STATUS,
             "API requests by HTTP status code in the last hour",
             labelnames=[LabelName.ORG_ID, LabelName.STATUS_CODE],
+        )
+
+        self._api_requests_by_operation = self._create_gauge(
+            OrgMetricName.ORG_API_REQUESTS_BY_OPERATION,
+            "API requests by Meraki operation and HTTP status code in the last hour",
+            labelnames=[LabelName.ORG_ID, LabelName.ENDPOINT, LabelName.STATUS_CODE],
         )
 
         # Network metrics
@@ -785,13 +797,15 @@ class OrganizationCollector(MetricCollector):
                 categories.append(exc.category)
                 failed.append(name)
             except Exception as exc:
+                category = categorize_error(exc)
+                if category is ErrorCategory.API_NOT_AVAILABLE:
+                    return
                 logger.exception(
                     "Sub-collection failed for organization",
                     org_id=org_id,
                     org_name=org_name,
                     sub_collection=name,
                 )
-                category = categorize_error(exc)
                 self._track_error(category)
                 categories.append(category)
                 failed.append(name)
@@ -929,10 +943,7 @@ class OrganizationCollector(MetricCollector):
         org_data = {"id": org_id, "name": org_name}
         org_labels = create_org_labels(org_data)
 
-        if self._networks_total:
-            self._networks_total.labels(**org_labels).set(total_networks)
-        else:
-            logger.error("_networks_total metric not initialized")
+        self._set_metric(self._networks_total, org_labels, total_networks)
 
         # Emit the network_id -> network_name join backbone (#534 NI-1). One
         # series (value 1) per NetworkFilter-allowed network, straight from the
@@ -1131,30 +1142,22 @@ class OrganizationCollector(MetricCollector):
             )
             return
 
-        if not counts:
-            logger.debug("No device-by-model counts returned", org_id=org_id)
-            return
-
         # Create org labels using helper
         org_data = {"id": org_id, "name": org_name}
 
         if self._devices_by_model_total:
-            for model_data in counts:
-                model = model_data.get("model", "Unknown")
-                count = model_data.get("total", 0)
-                labels = create_org_labels(
-                    org_data,
-                    model=model,
-                )
-                # Route through _set_metric so models that drop out of the
-                # fleet expire instead of freezing at their last count.
-                self._set_metric(
-                    self._devices_by_model_total,
-                    labels,
-                    count,
-                    OrgMetricName.ORG_DEVICES_BY_MODEL.value,
-                    ttl_seconds=ttl,
-                )
+            self._publish_readings(
+                self._devices_by_model_total,
+                (org_id,),
+                [
+                    (
+                        create_org_labels(org_data, model=row.get("model", "Unknown")),
+                        row.get("total"),
+                    )
+                    for row in counts or []
+                ],
+                ttl_seconds=ttl,
+            )
         else:
             logger.error("_devices_by_model_total metric not initialized")
 
@@ -1316,30 +1319,25 @@ class OrganizationCollector(MetricCollector):
             )
 
         # Fetch succeeded — record the group ran so gating stretches from here.
-        # (These two gauges use direct .set(), not _set_metric, so no per-series
-        # TTL applies — they never enter expiration tracking.)
         self._mark_group_ran(EndpointGroupName.ORG_PACKET_CAPTURES)
+        ttl = self._group_ttl_seconds(EndpointGroupName.ORG_PACKET_CAPTURES)
 
         # Extract meta counts
         if isinstance(response, dict) and "meta" in response and "counts" in response["meta"]:
             counts = response["meta"]["counts"].get("items", {})
-            total = counts.get("total", 0)
-            remaining = counts.get("remaining", 0)
+            total = counts.get("total")
+            remaining = counts.get("remaining")
 
             # Set metrics
             # Create org labels using helper
             org_data = {"id": org_id, "name": org_name}
             org_labels = create_org_labels(org_data)
 
-            if self._packetcaptures_total:
-                self._packetcaptures_total.labels(**org_labels).set(total)
-            else:
-                logger.error("_packetcaptures_total metric not initialized")
-
-            if self._packetcaptures_remaining:
-                self._packetcaptures_remaining.labels(**org_labels).set(remaining)
-            else:
-                logger.error("_packetcaptures_remaining metric not initialized")
+            for gauge, figure in (
+                (self._packetcaptures_total, total),
+                (self._packetcaptures_remaining, remaining),
+            ):
+                self._publish_readings(gauge, (org_id,), [(org_labels, figure)], ttl_seconds=ttl)
 
             logger.debug(
                 "Collected packet capture metrics",
@@ -1450,62 +1448,34 @@ class OrganizationCollector(MetricCollector):
         self._mark_group_ran(EndpointGroupName.ORG_APP_USAGE)
         ttl_seconds = self._group_ttl_seconds(EndpointGroupName.ORG_APP_USAGE)
 
-        # Process each category
-        for category_data in response:
-            category = category_data.get("category", "Unknown")
-            sanitized_category = self._sanitize_category_name(category)
-
-            # API values are in Meraki MB; convert to bytes (x MERAKI_MB_BYTES) so the gauges
-            # (renamed meraki_org_application_usage_*_bytes, issue #531) carry
-            # base-unit values.
-            total_mb = category_data.get("total", 0) * MERAKI_MB_BYTES
-            downstream_mb = category_data.get("downstream", 0) * MERAKI_MB_BYTES
-            upstream_mb = category_data.get("upstream", 0) * MERAKI_MB_BYTES
-            percentage = category_data.get("percentage", 0)
-
-            # Set metrics
-            # Create org labels using helper
-            org_data = {"id": org_id, "name": org_name}
-            labels = create_org_labels(
-                org_data,
-                category=sanitized_category,
+        # API values are in Meraki MB; convert to bytes (x MERAKI_MB_BYTES) so the gauges
+        # (renamed meraki_org_application_usage_*_bytes, issue #531) carry
+        # base-unit values. A figure that Meraki leaves out stays unpublished.
+        labelled = [
+            (
+                create_org_labels(
+                    {"id": org_id, "name": org_name},
+                    category=self._sanitize_category_name(row.get("category", "Unknown")),
+                ),
+                row,
             )
-
-            if self._application_usage_total_mb:
-                self._set_metric(
-                    self._application_usage_total_mb,
-                    labels,
-                    total_mb,
-                    OrgMetricName.ORG_APPLICATION_USAGE_TOTAL_BYTES.value,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            if self._application_usage_downstream_mb:
-                self._set_metric(
-                    self._application_usage_downstream_mb,
-                    labels,
-                    downstream_mb,
-                    OrgMetricName.ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES.value,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            if self._application_usage_upstream_mb:
-                self._set_metric(
-                    self._application_usage_upstream_mb,
-                    labels,
-                    upstream_mb,
-                    OrgMetricName.ORG_APPLICATION_USAGE_UPSTREAM_BYTES.value,
-                    ttl_seconds=ttl_seconds,
-                )
-
-            if self._application_usage_percentage:
-                self._set_metric(
-                    self._application_usage_percentage,
-                    labels,
-                    percentage,
-                    OrgMetricName.ORG_APPLICATION_USAGE_PERCENT.value,
-                    ttl_seconds=ttl_seconds,
-                )
+            for row in response
+        ]
+        for gauge, field, factor in (
+            (self._application_usage_total_mb, "total", MERAKI_MB_BYTES),
+            (self._application_usage_downstream_mb, "downstream", MERAKI_MB_BYTES),
+            (self._application_usage_upstream_mb, "upstream", MERAKI_MB_BYTES),
+            (self._application_usage_percentage, "percentage", 1),
+        ):
+            self._publish_readings(
+                gauge,
+                (org_id,),
+                [
+                    (labels, None if row.get(field) is None else row[field] * factor)
+                    for labels, row in labelled
+                ],
+                ttl_seconds=ttl_seconds,
+            )
 
         logger.debug(
             "Collected application usage metrics",
@@ -1544,6 +1514,11 @@ class OrganizationCollector(MetricCollector):
             ),
         )
 
+    @with_error_handling(
+        operation="Collect config templates",
+        continue_on_error=False,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_config_templates(self, org_id: str, org_name: str) -> None:
         """Collect config-template count and template-binding metrics (#297).
 
@@ -1622,6 +1597,11 @@ class OrganizationCollector(MetricCollector):
             ),
         )
 
+    @with_error_handling(
+        operation="Collect adaptive policy metrics",
+        continue_on_error=False,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _collect_adaptive_policy(self, org_id: str, org_name: str) -> None:
         """Collect adaptive-policy overview counts (#298).
 
@@ -1644,7 +1624,10 @@ class OrganizationCollector(MetricCollector):
             with LogContext(org_id=org_id, org_name=org_name):
                 overview = await self._fetch_adaptive_policy_overview(org_id)
         except Exception as e:
-            if "404" in str(e) or "400" in str(e):
+            if (
+                categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE
+                or getattr(e, "status", None) == 400
+            ):
                 logger.debug(
                     "Adaptive policy overview not available (org not licensed)",
                     org_id=org_id,
@@ -1658,27 +1641,12 @@ class OrganizationCollector(MetricCollector):
 
         counts = overview.get("counts", {}) if isinstance(overview, dict) else {}
         labels = create_org_labels({"id": org_id, "name": org_name})
-        self._set_metric(
-            self._org_adaptive_policy_groups,
-            labels,
-            counts.get("groups") or 0,
-            OrgMetricName.ORG_ADAPTIVE_POLICY_GROUPS.value,
-            ttl_seconds=ttl,
-        )
-        self._set_metric(
-            self._org_adaptive_policy_acls,
-            labels,
-            counts.get("customAcls") or 0,
-            OrgMetricName.ORG_ADAPTIVE_POLICY_ACLS.value,
-            ttl_seconds=ttl,
-        )
-        self._set_metric(
-            self._org_adaptive_policy_policies,
-            labels,
-            counts.get("policies") or 0,
-            OrgMetricName.ORG_ADAPTIVE_POLICY_POLICIES.value,
-            ttl_seconds=ttl,
-        )
+        for gauge, field in (
+            (self._org_adaptive_policy_groups, "groups"),
+            (self._org_adaptive_policy_acls, "customAcls"),
+            (self._org_adaptive_policy_policies, "policies"),
+        ):
+            self._publish_readings(gauge, (org_id,), [(labels, counts.get(field))], ttl_seconds=ttl)
         logger.debug(
             "Collected adaptive policy metrics",
             org_id=org_id,

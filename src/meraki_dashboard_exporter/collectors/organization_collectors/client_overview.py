@@ -200,8 +200,12 @@ class ClientOverviewCollector(BaseOrganizationCollector):
                     ("_usage_upstream_kb", upstream_bytes),
                 ):
                     # A missing field is no reading, not a zero.
-                    if value is not None:
-                        self._set_metric_value(gauge, org_labels, value, ttl_seconds=ttl)
+                    self.parent._publish_readings(
+                        getattr(self.parent, gauge),
+                        (org_id,),
+                        [(org_labels, value)],
+                        ttl_seconds=ttl,
+                    )
 
             else:
                 logger.warning("No client overview data available", org_id=org_id)
@@ -229,4 +233,5 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             )
             # A real (non-404) failure must be surfaced to OrgHealthTracker via
             # the parent (F-172).
+            self._track_error(category)
             return category

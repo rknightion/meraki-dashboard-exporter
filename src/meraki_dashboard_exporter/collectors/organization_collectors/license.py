@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -44,9 +45,8 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         dict[str, Any] | None
-            Licenses overview data, or ``None`` when the fetch failed, so that a
-            transient failure can be told from a legitimately empty overview
-            (F-100).
+            Licenses overview data, or ``None`` when the organization does not
+            support it, which differs from an empty overview (F-100).
 
         """
         return await self.inventory.get_licenses_overview(org_id)
@@ -68,7 +68,7 @@ class LicenseCollector(BaseOrganizationCollector):
         Returns
         -------
         list[dict[str, Any]] | None
-            List of licenses, or ``None`` when the fetch failed.
+            List of licenses, or ``None`` when the organization does not support it.
 
         """
         return await self.inventory.get_licenses(org_id)
@@ -93,10 +93,10 @@ class LicenseCollector(BaseOrganizationCollector):
         -------
         bool
             ``True`` on success and on a skipped cycle. The inventory answers
-            ``None`` for a licence fetch that failed or that the organisation's
-            licensing model does not support (#516), and that skips the cycle.
-            The ``with_error_handling`` decorator returns the category of any
-            other error, which ``OrgHealthTracker`` counts (F-172).
+            ``None`` for a licence request that the organisation's licensing
+            model does not support (#516), and that skips the cycle. The
+            ``with_error_handling`` decorator returns the category of any
+            error, which ``OrgHealthTracker`` counts (F-172).
 
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_LICENSES):
@@ -105,21 +105,16 @@ class LicenseCollector(BaseOrganizationCollector):
         with LogContext(org_id=org_id, org_name=org_name):
             overview = await self._fetch_licenses_overview(org_id)
 
-        # A None overview means the fetch itself failed (e.g. transient
-        # 429/500) - distinct from a legitimately empty {} response.
-        # Skip this cycle rather than misrouting to the per-device
-        # getOrganizationLicenses call, which co-term orgs don't support
-        # (F-100).
+        # A None overview means the organization does not support it, which is
+        # distinct from a legitimately empty {} response. Skip this cycle rather
+        # than misrouting to the per-device getOrganizationLicenses call (F-100).
         if overview is None:
             logger.debug(
-                "Licenses overview fetch failed; skipping license metrics this cycle",
+                "Licenses overview not supported; skipping license metrics this cycle",
                 org_id=org_id,
                 org_name=org_name,
             )
             return True
-
-        # Overview fetch succeeded — record the group ran so gating stretches.
-        self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
 
         # Check if this is co-termination or per-device licensing
         if overview.get("licensedDeviceCounts"):
@@ -157,15 +152,17 @@ class LicenseCollector(BaseOrganizationCollector):
 
             if licenses is None:
                 logger.debug(
-                    "Licenses fetch failed; skipping license metrics this cycle",
+                    "License list not supported; skipping license metrics this cycle",
                     org_id=org_id,
                     org_name=org_name,
                 )
-            elif licenses:
-                self._process_per_device_licenses(org_id, org_name, licenses)
             else:
-                logger.warning("No license data available", org_id=org_id)
+                if not licenses:
+                    logger.warning("No license data available", org_id=org_id)
+                self._process_per_device_licenses(org_id, org_name, licenses)
 
+        # Marked only here: a failed list fetch raises, and is then retried early.
+        self.parent._mark_group_ran(EndpointGroupName.ORG_LICENSES)
         return True
 
     def _process_per_device_licenses(
@@ -183,8 +180,6 @@ class LicenseCollector(BaseOrganizationCollector):
             List of licenses.
 
         """
-        ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_LICENSES)
-
         # Count licenses by type and status
         license_counts: dict[tuple[str, str], int] = {}
         expiring_counts: dict[str, int] = {}
@@ -214,38 +209,45 @@ class LicenseCollector(BaseOrganizationCollector):
                     ):
                         expiring_counts[license_type] = expiring_counts.get(license_type, 0) + 1
 
-        # Set total license metrics
-        for (license_type, status), count in license_counts.items():
-            # Create org labels using helper
-            org_data = {"id": org_id, "name": org_name}
-            labels = create_org_labels(
-                org_data,
-                license_type=license_type,
-                status=status,
-            )
-            self._set_metric_value(
-                "_licenses_total",
-                labels,
-                count,
-                ttl_seconds=ttl,
-            )
+        org_data = {"id": org_id, "name": org_name}
+        # Every type gets an expiring count, 0 when none is about to expire.
+        self._publish(
+            org_id,
+            [
+                (create_org_labels(org_data, license_type=license_type, status=status), count)
+                for (license_type, status), count in license_counts.items()
+            ],
+            [
+                (
+                    create_org_labels(org_data, license_type=license_type),
+                    expiring_counts.get(license_type, 0),
+                )
+                for license_type in {license_type for license_type, _ in license_counts}
+            ],
+        )
 
-        # Set expiring license metrics
-        # Set counts for all license types (0 if not expiring)
-        all_types = {lt for lt, _ in license_counts.keys()}
-        for license_type in all_types:
-            count = expiring_counts.get(license_type, 0)
-            # Create org labels using helper
-            org_data = {"id": org_id, "name": org_name}
-            labels = create_org_labels(
-                org_data,
-                license_type=license_type,
-            )
-            self._set_metric_value(
-                "_licenses_expiring",
-                labels,
-                count,
-                ttl_seconds=ttl,
+    def _publish(
+        self,
+        org_id: str,
+        totals: Sequence[tuple[dict[str, str], float | None]],
+        expiring: Sequence[tuple[dict[str, str], float | None]],
+    ) -> None:
+        """Publish the current licence counts and drop the ones that are gone.
+
+        Parameters
+        ----------
+        org_id : str
+            Organization ID.
+        totals : Sequence[tuple[dict[str, str], float | None]]
+            Labels and count for each license type and status.
+        expiring : Sequence[tuple[dict[str, str], float | None]]
+            Labels and count for each license type.
+
+        """
+        ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_LICENSES)
+        for name, series in (("_licenses_total", totals), ("_licenses_expiring", expiring)):
+            self.parent._publish_readings(
+                getattr(self.parent, name), (org_id,), series, ttl_seconds=ttl
             )
 
     def _process_licensing_states(self, org_id: str, org_name: str, states: dict[str, Any]) -> None:
@@ -270,29 +272,32 @@ class LicenseCollector(BaseOrganizationCollector):
 
         """
         org_data = {"id": org_id, "name": org_name}
-        ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_LICENSES)
 
         # One `_licenses_total` series per state, keyed by the aggregate
         # sentinel license_type since states carry no per-type breakdown.
-        for state_name, state_data in states.items():
-            count = self._extract_state_count(state_data)
-            if count is None:
-                continue
-            labels = create_org_labels(
-                org_data,
-                license_type=_AGGREGATE_LICENSE_TYPE,
-                status=state_name,
+        totals = [
+            (
+                create_org_labels(
+                    org_data, license_type=_AGGREGATE_LICENSE_TYPE, status=state_name
+                ),
+                count,
             )
-            self._set_metric_value("_licenses_total", labels, count, ttl_seconds=ttl)
+            for state_name, state_data in states.items()
+            if (count := self._extract_state_count(state_data)) is not None
+        ]
 
         # Expiring gauge sourced from states.expiring.count (Meraki's own
         # expiring bucket), mirroring the co-term/per-device expiring metric.
-        expiring_count = self._extract_state_count(states.get("expiring"))
-        labels = create_org_labels(
-            org_data,
-            license_type=_AGGREGATE_LICENSE_TYPE,
+        self._publish(
+            org_id,
+            totals,
+            [
+                (
+                    create_org_labels(org_data, license_type=_AGGREGATE_LICENSE_TYPE),
+                    self._extract_state_count(states.get("expiring")) or 0,
+                )
+            ],
         )
-        self._set_metric_value("_licenses_expiring", labels, expiring_count or 0, ttl_seconds=ttl)
 
     @staticmethod
     def _extract_state_count(state_data: Any) -> int | None:
@@ -385,82 +390,27 @@ class LicenseCollector(BaseOrganizationCollector):
             Licensing overview data.
 
         """
-        # Extract data from overview
-        ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_LICENSES)
+        org_data = {"id": org_id, "name": org_name}
         status = overview.get("status", "Unknown")
-        expiration_date = overview.get("expirationDate")
-        licensed_device_counts = overview.get("licensedDeviceCounts", {})
-
-        # Set total licenses metric for each device type in co-termination model
-        if licensed_device_counts:
-            # Process each device type in the licensed device counts
-            for device_type, count in licensed_device_counts.items():
-                # Create org labels using helper
-                org_data = {"id": org_id, "name": org_name}
-                labels = create_org_labels(
-                    org_data,
-                    license_type=device_type,
-                    status=status,
-                )
-                self._set_metric_value(
-                    "_licenses_total",
-                    labels,
-                    count,
-                    ttl_seconds=ttl,
-                )
-        else:
-            logger.warning(
-                "No licensed device counts in overview",
-                org_id=org_id,
-                org_name=org_name,
-            )
+        counts = overview["licensedDeviceCounts"]
+        totals = [
+            (create_org_labels(org_data, license_type=device_type, status=status), count)
+            for device_type, count in counts.items()
+        ]
 
         # Check if expiring soon. Evaluate regardless of overall co-term
         # `status` - gating on status == "OK" meant an org reported in any
         # other status (e.g. "EXPIRED") never had its expiring gauge
         # updated, leaving it stale or absent (F-097).
-        if expiration_date:
-            now = datetime.now(UTC)
-            exp_dt = self._parse_meraki_date(expiration_date)
-            if exp_dt:
-                days_until_expiry = (exp_dt - now).days
-
-                # For co-termination, all licenses expire together
-                # Set expiring metric for each device type if within the configured warning window
-                if licensed_device_counts:
-                    for device_type, count in licensed_device_counts.items():
-                        if (
-                            days_until_expiry
-                            <= self.settings.monitoring.license_expiration_warning_days
-                        ):
-                            # Create org labels using helper
-                            org_data = {"id": org_id, "name": org_name}
-                            labels = create_org_labels(
-                                org_data,
-                                license_type=device_type,
-                            )
-                            self._set_metric_value(
-                                "_licenses_expiring",
-                                labels,
-                                count,
-                                ttl_seconds=ttl,
-                            )
-                        else:
-                            # Create org labels using helper
-                            org_data = {"id": org_id, "name": org_name}
-                            labels = create_org_labels(
-                                org_data,
-                                license_type=device_type,
-                            )
-                            self._set_metric_value(
-                                "_licenses_expiring",
-                                labels,
-                                0,
-                                ttl_seconds=ttl,
-                            )
-            else:
-                logger.warning(
-                    "Could not parse expiration date",
-                    org_id=org_id,
-                    expiration_date=expiration_date,
-                )
+        expiring: list[tuple[dict[str, str], float | None]] = []
+        expiration_date = overview.get("expirationDate")
+        exp_dt = self._parse_meraki_date(expiration_date) if expiration_date else None
+        if exp_dt:
+            # For co-termination, all licenses expire together
+            days_until_expiry = (exp_dt - datetime.now(UTC)).days
+            soon = days_until_expiry <= self.settings.monitoring.license_expiration_warning_days
+            expiring = [
+                (create_org_labels(org_data, license_type=device_type), count if soon else 0)
+                for device_type, count in counts.items()
+            ]
+        self._publish(org_id, totals, expiring)

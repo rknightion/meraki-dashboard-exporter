@@ -337,11 +337,8 @@ async def test_failed_fetch_does_not_refresh_cache_timestamp(
     fetcher.reset_mock()
     fetcher.side_effect = RuntimeError("upstream failed")
 
-    if method_name in {"get_licenses_overview", "get_licenses"}:
-        assert await _fetch_cache(inventory, method_name, force_refresh=True) is None
-    else:
-        with pytest.raises(RuntimeError, match="upstream failed"):
-            await _fetch_cache(inventory, method_name, force_refresh=True)
+    with pytest.raises(RuntimeError, match="upstream failed"):
+        await _fetch_cache(inventory, method_name, force_refresh=True)
 
     updated_timestamp = getattr(inventory, timestamp_store)
     if isinstance(updated_timestamp, dict):

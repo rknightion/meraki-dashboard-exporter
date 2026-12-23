@@ -10,8 +10,8 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 
 ## Summary
 
-- **Total metrics:** 375
-- **Gauges:** 336
+- **Total metrics:** 376
+- **Gauges:** 337
 - **Counters:** 33
 - **Histograms:** 5
 - **Info metrics:** 1
@@ -444,6 +444,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_org_adaptive_policy_acls` | gauge | `org_id` | Number of adaptive policy custom ACLs in the organization |  |
 | `meraki_org_adaptive_policy_groups` | gauge | `org_id` | Number of adaptive policy groups in the organization |  |
 | `meraki_org_adaptive_policy_policies` | gauge | `org_id` | Number of adaptive policies in the organization |  |
+| `meraki_org_api_requests_by_operation` | gauge | `org_id`, `endpoint`, `status_code` | API requests by Meraki operation and HTTP status code in the last hour |  |
 | `meraki_org_api_requests_by_status` | gauge | `org_id`, `status_code` | API requests by HTTP status code in the last hour |  |
 | `meraki_org_api_requests_count` | gauge | `org_id` | Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter |  |
 | `meraki_org_application_usage_downstream_bytes` | gauge | `org_id`, `category` | Downstream application usage in bytes by category over the trailing 1-day window |  |

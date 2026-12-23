@@ -31,6 +31,7 @@ field-verified pre-launch.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -41,6 +42,7 @@ from ..core.collector import MetricCollector
 from ..core.constants import InsightMetricName, ProductType
 from ..core.error_handling import (
     ErrorCategory,
+    NothingCollectedError,
     validate_response_format,
     with_error_handling,
 )
@@ -99,7 +101,7 @@ class InsightHealthBucket(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     startTs: str | None = None
-    endTs: str | None = None
+    endTs: datetime | None = None
     wanLatencyMs: float | None = None
     lanLatencyMs: float | None = None
     wanLossPercent: float | None = None
@@ -216,6 +218,8 @@ class InsightCollector(MetricCollector):
         # more often than the 3600s applications floor) can fan out without a
         # redundant getOrganizationInsightApplications call.
         self._app_cache: dict[str, list[InsightApplication]] = {}
+        # Last info labels per (organization, application), so a rename replaces the old series.
+        self._info_labels: dict[tuple[str, str], dict[str, str]] = {}
 
     def _initialize_metrics(self) -> None:
         """Initialize Prometheus metrics for Insight application health."""
@@ -301,12 +305,21 @@ class InsightCollector(MetricCollector):
             return
 
         health_complete = True
+        apps_answered: list[str] = []
+        health_asked: list[str] = []
+        health_answered: list[str] = []
         for org in organizations:
             org_id = org["id"]
             org_name = org.get("name", org_id)
             with LogContext(org_id=org_id, org_name=org_name):
                 completed = await self._collect_org(
-                    org_id, org_name, apps_due=apps_due, health_due=health_due
+                    org_id,
+                    org_name,
+                    apps_due=apps_due,
+                    health_due=health_due,
+                    apps_answered=apps_answered,
+                    health_asked=health_asked,
+                    health_answered=health_answered,
                 )
             # `with_error_handling` returns None when it swallowed an exception or
             # the deadline; only an explicit True means the org finished.
@@ -315,11 +328,22 @@ class InsightCollector(MetricCollector):
 
         # Advance the scheduler's last-ran clock for each group that was due. The
         # health group is marked only when every organization's fan-out finished,
-        # so a cut-short run is recorded as a failure and retried (#980).
-        if apps_due:
+        # so a cut-short run is recorded as a failure and retried (#980). The same
+        # holds for a fan-out in which every request failed.
+        if apps_due and apps_answered:
             self._mark_group_ran(EndpointGroupName.INSIGHT_APPLICATIONS)
-        if health_due and health_complete:
+        if health_due and health_complete and (health_answered or not health_asked):
             self._mark_group_ran(EndpointGroupName.INSIGHT_APP_HEALTH)
+
+        # A failed request is logged and counted where it happens. A run in which
+        # none succeeded must not move the success time (#509).
+        failed = bool(health_asked) or not health_complete
+        if failed and not apps_answered and not health_answered:
+            raise NothingCollectedError(
+                self.__class__.__name__,
+                attempted=len(organizations),
+                failed=len(organizations),
+            )
 
     @with_error_handling(
         operation="Collect Insight applications",
@@ -334,6 +358,9 @@ class InsightCollector(MetricCollector):
         *,
         apps_due: bool,
         health_due: bool,
+        apps_answered: list[str],
+        health_asked: list[str],
+        health_answered: list[str],
     ) -> bool:
         """Collect Insight metrics for one organization.
 
@@ -348,6 +375,12 @@ class InsightCollector(MetricCollector):
         health_due : bool
             Whether the per-network application-health group is due (and
             enabled) this heartbeat.
+        apps_answered : list[str]
+            Gains the organization id when Meraki answers the application request.
+        health_asked : list[str]
+            Gains the network id of each health request.
+        health_answered : list[str]
+            Gains the network id of each health request that Meraki answered.
 
         Returns
         -------
@@ -363,6 +396,7 @@ class InsightCollector(MetricCollector):
         # group is due, or when the cache is cold (needed to fan out health).
         if apps_due or org_id not in self._app_cache:
             raw_apps = await self._fetch_applications(org_id)
+            apps_answered.append(org_id)
             if raw_apps is None:
                 logger.debug(
                     "Insight applications unavailable for organization; skipping",
@@ -376,7 +410,9 @@ class InsightCollector(MetricCollector):
 
         selected = self._app_cache.get(org_id, [])
         if health_due and selected:
-            await self._collect_application_health(org_id, org_name, selected)
+            await self._collect_application_health(
+                org_id, org_name, selected, health_asked, health_answered
+            )
         return True
 
     def _select_applications(
@@ -439,23 +475,31 @@ class InsightCollector(MetricCollector):
             ttl_seconds=ttl,
         )
         for app in selected:
+            labels = create_labels(org_id=org_id, application_id=app.applicationId, name=app.name)
+            key = (org_id, cast(str, app.applicationId))
+            previous = self._info_labels.get(key)
+            if previous is not None and previous != labels:
+                self._expire_metric_series(
+                    self._application_info,
+                    previous,
+                    InsightMetricName.INSIGHT_APPLICATION_INFO.value,
+                )
             self._set_metric(
                 self._application_info,
-                create_labels(
-                    org_id=org_id,
-                    application_id=app.applicationId,
-                    name=app.name,
-                ),
+                labels,
                 1,
                 InsightMetricName.INSIGHT_APPLICATION_INFO.value,
                 ttl_seconds=ttl,
             )
+            self._info_labels[key] = labels
 
     async def _collect_application_health(
         self,
         org_id: str,
         org_name: str,
         selected: list[InsightApplication],
+        asked: list[str],
+        answered: list[str],
     ) -> None:
         """Fan out per-(network × application) health collection.
 
@@ -467,6 +511,10 @@ class InsightCollector(MetricCollector):
             Organization name.
         selected : list[InsightApplication]
             The (post-cap) monitored applications to query per network.
+        asked : list[str]
+            Gains the network id of each request.
+        answered : list[str]
+            Gains the network id of each request that Meraki answered.
 
         """
         # Insight data exists only for appliance networks; use the same selector as
@@ -490,8 +538,9 @@ class InsightCollector(MetricCollector):
             for network in networks:
                 network_id = network["id"]
                 for app in selected:
+                    asked.append(network_id)
                     await group.create_task(
-                        self._collect_app_health(org_id, network_id, app, ttl),
+                        self._collect_app_health(org_id, network_id, app, ttl, answered),
                         name=f"{network_id}:{app.applicationId}",
                     )
 
@@ -506,6 +555,7 @@ class InsightCollector(MetricCollector):
         network_id: str,
         app: InsightApplication,
         ttl: float | None,
+        answered: list[str],
     ) -> None:
         """Fetch and emit health for one (network, application) pair.
 
@@ -519,10 +569,13 @@ class InsightCollector(MetricCollector):
             The monitored application.
         ttl : float | None
             Per-series TTL for the INSIGHT_APP_HEALTH group.
+        answered : list[str]
+            Gains the network id when Meraki answers, also when it has no Insight data.
 
         """
         application_id = cast(str, app.applicationId)
         raw = await self._fetch_application_health(network_id, application_id)
+        answered.append(network_id)
         if raw is None:
             return
         buckets = [InsightHealthBucket.model_validate(b) for b in raw]
@@ -533,18 +586,17 @@ class InsightCollector(MetricCollector):
                 network_id=network_id,
                 application_id=application_id,
             )
-            return
-        self._emit_health(org_id, network_id, application_id, bucket, ttl)
+        self._emit_health(org_id, network_id, application_id, bucket or InsightHealthBucket(), ttl)
 
     @staticmethod
     def _newest_complete_bucket(
         buckets: list[InsightHealthBucket],
     ) -> InsightHealthBucket | None:
-        """Return the newest bucket carrying data, or ``None``.
+        """Return the newest finished bucket carrying data, or ``None``.
 
-        Buckets are returned chronologically; the trailing bucket may be an
-        incomplete/empty in-progress window, so the newest bucket with at least
-        one emittable value is selected.
+        A bucket that ends in the future is still filling. The API reference does
+        not give the order of the rows, so the end time decides. A row without an
+        end time counts as the oldest.
 
         Parameters
         ----------
@@ -557,10 +609,15 @@ class InsightCollector(MetricCollector):
             The newest complete bucket, or ``None`` when none carry data.
 
         """
-        for bucket in reversed(buckets):
-            if bucket.has_data:
-                return bucket
-        return None
+        now = datetime.now(UTC)
+        oldest = datetime.min.replace(tzinfo=UTC)
+        ended = [
+            (bucket.endTs.astimezone(UTC) if bucket.endTs else oldest, bucket)
+            for bucket in buckets
+            if bucket.has_data
+        ]
+        finished = [item for item in ended if item[0] <= now]
+        return max(finished, key=lambda item: item[0])[1] if finished else None
 
     def _emit_health(
         self,
@@ -581,7 +638,7 @@ class InsightCollector(MetricCollector):
         application_id : str
             Monitored-application ID.
         bucket : InsightHealthBucket
-            The selected complete bucket.
+            The selected complete bucket, or an empty one when there is none.
         ttl : float | None
             Per-series TTL for the INSIGHT_APP_HEALTH group.
 
@@ -592,53 +649,45 @@ class InsightCollector(MetricCollector):
             application_id=application_id,
         )
 
-        def _emit(metric: Gauge, name: str, value: float | None) -> None:
-            if value is None:
-                return
-            self._set_metric(metric, labels, value, name, ttl_seconds=ttl)
+        def _emit(metric: Gauge, value: float | None) -> None:
+            self._publish_readings(
+                metric, (org_id, network_id, application_id), [(labels, value)], ttl_seconds=ttl
+            )
 
         # Latency/response-duration: API milliseconds -> seconds.
         _emit(
             self._wan_latency,
-            InsightMetricName.INSIGHT_APPLICATION_WAN_LATENCY_SECONDS.value,
             None if bucket.wanLatencyMs is None else bucket.wanLatencyMs / 1000,
         )
         _emit(
             self._lan_latency,
-            InsightMetricName.INSIGHT_APPLICATION_LAN_LATENCY_SECONDS.value,
             None if bucket.lanLatencyMs is None else bucket.lanLatencyMs / 1000,
         )
         _emit(
             self._response_duration,
-            InsightMetricName.INSIGHT_APPLICATION_RESPONSE_DURATION_SECONDS.value,
             None if bucket.responseDuration is None else bucket.responseDuration / 1000,
         )
         # Loss: percent, as-is.
         _emit(
             self._wan_loss,
-            InsightMetricName.INSIGHT_APPLICATION_WAN_LOSS_PERCENT.value,
             bucket.wanLossPercent,
         )
         _emit(
             self._lan_loss,
-            InsightMetricName.INSIGHT_APPLICATION_LAN_LOSS_PERCENT.value,
             bucket.lanLossPercent,
         )
         # Throughput: API decimal kilobytes/second -> bytes/second (×1000).
         _emit(
             self._sent_bytes_per_second,
-            InsightMetricName.INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND.value,
             None if bucket.sent is None else bucket.sent * 1000,
         )
         _emit(
             self._recv_bytes_per_second,
-            InsightMetricName.INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND.value,
             None if bucket.recv is None else bucket.recv * 1000,
         )
         # Windowed client count.
         _emit(
             self._clients_count,
-            InsightMetricName.INSIGHT_APPLICATION_CLIENTS_COUNT.value,
             None if bucket.numClients is None else float(bucket.numClients),
         )
 
@@ -735,7 +784,7 @@ class InsightCollector(MetricCollector):
 
     @staticmethod
     def _is_license_absent(error: Exception) -> bool:
-        """Whether an error indicates Insight is unavailable for the org (400/404).
+        """Whether an error indicates Insight is unavailable for the org (400/402/404).
 
         Prefers the structured HTTP status (``meraki.APIError.status``) and
         falls back to a substring check for non-APIError exceptions.
@@ -748,11 +797,11 @@ class InsightCollector(MetricCollector):
         Returns
         -------
         bool
-            True when the error is a 400/404 "not available" response.
+            True when the error is a 400/402/404 "not available" response.
 
         """
         status = getattr(error, "status", None)
         if status is not None:
-            return status in {400, 404}
+            return status in {400, 402, 404}
         msg = str(error)
         return "400" in msg or "404" in msg

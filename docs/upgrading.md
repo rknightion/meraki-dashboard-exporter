@@ -105,6 +105,54 @@ A paginated or retried call still counts once. `meraki_exporter_api_requests_tot
 and retry, and has not changed. The supplied dashboards and alerts do not read the collector counter.
 Check your own queries and thresholds.
 
+### Organisation metrics follow the latest answer
+
+- A device model, application category, licence state, Early Access opt-in or leaderboard row that is
+  no longer in Meraki's answer now goes absent at once. It used to keep its last value until it
+  expired.
+- A usage, count or adaptive policy figure that Meraki leaves out is now absent, also when an earlier
+  answer had it. It used to read `0`.
+- When one of the three top usage requests fails, the other two leaderboards are still published.
+- `meraki_org_top_client_usage_total_bytes` and `meraki_org_webhook_deliveries_count` now leave out
+  the networks that the network filter excludes, and so do the webhook delivery log records.
+  Deliveries that name no network still count.
+- `meraki_org_networks`, `meraki_org_packetcaptures` and `meraki_org_packetcaptures_remaining` now
+  expire like every other series.
+
+### API requests are published by operation
+
+The new gauge `meraki_org_api_requests_by_operation` counts the API requests of the last hour by Meraki
+operation (`endpoint`) and HTTP status code (`status_code`), for every application that uses the
+organisation's API. The exporter already read this log and did not publish it, so it sends no extra
+requests. The 20 busiest operations are named and the rest are counted as `other`. A series goes absent
+when its operation is no longer in the log, or no longer among the 20.
+
+### Early Access opt-ins follow the scheduler
+
+The Early Access request used to be sent on every organisation run, in every collection profile. It now
+has the endpoint group `org_early_access`, with an interval of 900 seconds and the priority of
+configuration data. The `availability` and `standard` profiles no longer collect it, so
+`meraki_org_has_beta_api` and the supplied alert `MerakiOrgHasBetaAPIRiskFlag` need the `full` profile.
+
+### Organisation failures are reported
+
+An endpoint that answers 402 or 404 no longer adds to `io_m7kni_exporter_collector_errors_total` or
+sets `meraki_exporter_org_collection_status` to `0`. The counter now also covers a failed API usage or
+client overview request, and a configuration template or adaptive policy answer that cannot be read.
+
+A failed licence request used to look like a success. It now counts as an error and sets the status to
+`0`. A run in which every request was refused used to move the last success time, and now fails. An
+organisation without the licensing model (400, 402 or 404) is still left out quietly.
+
+### Meraki Insight series follow the documented buckets
+
+- Application health now comes from the most recent complete five-minute bucket. The bucket that is
+  still filling is ignored. A reading that the bucket does not have goes absent at once.
+- A renamed application keeps one info series, with its new name.
+- An organisation without an Insight licence adds no collector errors.
+- A run that cannot read any application list now fails, and health that could not be read is tried
+  again early.
+
 ## Changes after 3.0.0
 
 ### Switch port collection with a custom SDK

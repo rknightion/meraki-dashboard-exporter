@@ -25,10 +25,10 @@ dropping transitions. The value in force is readable as
 
 ## Which sub-collectors filter response rows
 
-`firmware.py` and `device_availability_history.py` resolve
-`self.inventory.get_allowed_network_ids(org_id)` and skip rows whose network id falls outside it. The
-rest return org-scoped aggregates with no per-network breakdown, so the allow-list has nothing to
-apply to - `top_usage.py` says so explicitly in its module docstring. Adding a sub-collector whose
+`firmware.py`, `device_availability_history.py`, `webhooks.py` and the client leaderboard in
+`top_usage.py` resolve `self.inventory.get_allowed_network_ids(org_id)` and skip rows whose network id
+falls outside it. The rest return org-scoped aggregates with no per-network breakdown, so the
+allow-list has nothing to apply to. Adding a sub-collector whose
 response carries network-keyed rows means adding the filter.
 
 ## Inventory caching reaches licences too
@@ -41,9 +41,12 @@ response carries network-keyed rows means adding the filter.
 `collect()` fetches the overview first. If `overview["licensedDeviceCounts"]` is present the org is
 on **co-termination** licensing and `_process_licensing_overview` emits one
 `_licenses_total`/`_licenses_expiring` pair per device type, all sharing one expiration date.
-Otherwise it is **per-device** licensing: fetch the full `getOrganizationLicenses` list with
-`total_pages="all"`, count by `(licenseType, state)`, and flag licences expiring within 30 days
-individually. `_parse_meraki_date` handles both ISO and Meraki's human-readable
+If the overview has `states` instead, those counts are published with `license_type="All"` and no
+list is fetched, because a subscription organization answers 400 to the list. Only an overview with
+neither fetches the full `getOrganizationLicenses` list with `total_pages="all"`, counts by
+`(licenseType, state)` and flags licences inside the configured warning window individually. The
+inventory answers `None` when an organization does not support a licence request (400, 402 or 404)
+and raises on any other failure. `_parse_meraki_date` handles both ISO and Meraki's human-readable
 `"Mar 13, 2027 UTC"` form.
 
 ## Stale-zero guard (client_overview.py)
@@ -56,6 +59,13 @@ zero org emits real zeros. Metrics that look "stuck" here are the guard working.
 
 `client_overview.py` also wraps its raw dict with `validate_response_format` so an SDK
 exhausted-retry error shape raises instead of poisoning that cache with zeros.
+
+## Rows that leave an answer
+
+Publish each gauge of a successful answer with
+`parent._publish_readings(gauge, (org_id,), [(labels, value), ...], ttl_seconds=ttl)`, with `None` for a
+figure that Meraki left out. A series without a reading in the answer then goes at once instead of
+keeping its last value until it expires. `parent._expire_absent_series` is the part that only drops.
 
 ## Fixed request parameters
 

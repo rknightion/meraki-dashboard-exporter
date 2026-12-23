@@ -24,7 +24,7 @@ Each collector owns one or more scheduler endpoint groups and runs its own group
 | `MTSensorAlertsCollector` | Collector for network-wide currently-alerting MT sensor counts. | 3 |  |
 | `MTSensorCollector` | Collector for fast-moving sensor metrics (MT devices). | 25 |  |
 | `NetworkHealthCollector` | Collector for medium-moving network health metrics. | 11 |  |
-| `OrganizationCollector` | Collector for organization-level metrics. | 39 |  |
+| `OrganizationCollector` | Collector for organization-level metrics. | 40 |  |
 
 ## Coordinator Relationships
 
