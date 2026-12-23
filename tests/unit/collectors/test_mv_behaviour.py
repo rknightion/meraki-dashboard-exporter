@@ -252,6 +252,17 @@ class TestAnalytics(MVBehaviour):
 
         assert published.value(ZONE_INFO, zone_id="7", zone_name="Door") == 1
 
+    async def test_zone_without_a_label(self, collector, dashboard, published) -> None:
+        """An unnamed zone keeps its series, with no name. Current behaviour, unconfirmed."""
+        serve(dashboard)
+        unnamed = zone()
+        del unnamed["label"]
+        dashboard.reply(ZONES_OP, [unnamed])
+
+        await collector.collect()
+
+        assert published.value(ZONE_INFO, zone_name="") == 1
+
     async def test_people_are_asked_for(self, collector, dashboard) -> None:
         """ObjectType is person or vehicle, and defaults to person."""
         serve(dashboard)
