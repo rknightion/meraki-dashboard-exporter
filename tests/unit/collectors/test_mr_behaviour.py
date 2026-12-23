@@ -1335,8 +1335,8 @@ class TestSsidFirewall(WirelessBehaviour):
     @staticmethod
     def limit(settings: Settings, rate_limiter: Any, calls: int) -> None:
         """Allow this many calls in one run: half the fetch deadline at the current rate."""
-        settings.api.per_fetch_deadline_seconds = 2
-        rate_limiter.effective_rate_per_second.return_value = float(calls)
+        settings.api.per_fetch_deadline_seconds = 120
+        rate_limiter.effective_rate_per_second.return_value = calls / 60
 
     @pytest.fixture
     def clock(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
@@ -1488,8 +1488,8 @@ class TestSignalQuality(WirelessBehaviour):
         self, collector, dashboard, published, settings, rate_limiter, clock
     ) -> None:
         """#996: each run asks for a few, never the same one twice, then the oldest first."""
-        settings.api.per_fetch_deadline_seconds = 2
-        rate_limiter.effective_rate_per_second.return_value = 2.0
+        settings.api.per_fetch_deadline_seconds = 120
+        rate_limiter.effective_rate_per_second.return_value = 2 / 60
         fleet = [device(f"Q2XX-0000-000{number}") for number in range(1, 6)]
         serve(dashboard, *fleet)
         dashboard.reply(SIGNAL, [signal_row(-61, 33)])
