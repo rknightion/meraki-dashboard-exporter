@@ -24,12 +24,8 @@ with a live `NetworkFilter(settings.network_filter)` and shared by every collect
   escape hatch for two callers: internal recursive resolution of `allowed_ids` on a cache miss, and
   `CollectorManager._validate_network_filter()` comparing the full and resolved sets at startup. Do
   not add a collector call site.
-- Device reads go through `get_devices` / `get_device_availabilities` too. The sanctioned
-  direct-SDK device sites are the sensor-only `getOrganizationDevices` fetch in
-  `collectors/devices/mt.py::_fetch_sensor_devices` (`productTypes=[ProductType.SENSOR]`),
-  `core/api_helpers.py::APIHelper._fetch_devices_direct` (reapplies `NetworkFilter` itself), and the
-  inventory-unavailable availability fallbacks in `collectors/device.py` and
-  `collectors/organization.py`. Do not add another.
+- Device reads go through `get_devices` / `get_device_availabilities` too. No collector fetches
+  either list itself; do not add one that does.
 - The general TTL is fixed for every reader (no per-collector TTL wiring); availabilities and licences have their own TTL constants. `_is_expired()` adds +/-10% jitter.
 - `invalidate(org_id=None)` clears everything; pass an `org_id` after a config change rather than on
   a collection tick. `warm_cache(org_ids=None)` pre-populates orgs, networks and devices so the
