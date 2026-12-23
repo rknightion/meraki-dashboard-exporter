@@ -542,6 +542,19 @@ class TestUplinkStatuses(MXBehaviour):
             (OTHER, "wan1"),
         }
 
+    async def test_changed_status_has_one_series(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """An uplink has one status."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(STATUSES_OP, [uplinks({"interface": "wan1", "status": "failed"})])
+
+        await collect_later()
+
+        assert published.value(UPLINK_INFO, interface="wan1") == 1
+        assert published.value(UPLINK_INFO, interface="wan1", status="failed") == 1
+
     @pytest.mark.parametrize(
         ("signal", "rsrp", "rsrq"),
         [
@@ -861,6 +874,19 @@ class TestHighAvailability(MXBehaviour):
 
         assert {dict(key)["serial"] for key in published.series(HA_ROLE)} == {APPLIANCE}
 
+    async def test_changed_mode_has_one_series(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """A network has one mode."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(HA_OP, [redundancy(mode="active-active")])
+
+        await collect_later()
+
+        assert published.value(HA_MODE) == 1
+        assert published.value(HA_MODE, mode="active-active") == 1
+
     async def test_all_pages(self, collector, dashboard, published) -> None:
         """The operation pages."""
         serve(dashboard, networks=("N_1", "N_2"))
@@ -1017,6 +1043,18 @@ class TestVpnConfig(MXBehaviour):
         active = {dict(k)["mode"] for k, v in published.series(VPN_MODE).items() if v == 1}
         assert active == {mode}
 
+    async def test_changed_mode(self, collector, dashboard, published, collect_later) -> None:
+        """Only the present mode is 1."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(VPN_CONFIG_OP, site_vpn("hub", 0))
+
+        await collect_later()
+
+        active = {dict(k)["mode"] for k, v in published.series(VPN_MODE).items() if v == 1}
+        assert active == {"hub"}
+        assert published.value(VPN_HUBS) == 0
+
 
 class TestFirewallRules(MXBehaviour):
     """getNetworkApplianceFirewallL3FirewallRules and L7."""
@@ -1095,6 +1133,21 @@ class TestSecurityConfig(MXBehaviour):
         assert published.series(IDS_RULESET) == {
             frozenset({**NETWORK, "ruleset": "balanced"}.items()): 1
         }
+
+    async def test_changed_intrusion_settings(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """Only the present mode and ruleset are 1."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(IDS_OP, intrusion("detection", "security"))
+
+        await collect_later()
+
+        modes = {dict(k)["mode"] for k, v in published.series(IDS_MODE).items() if v == 1}
+        rulesets = {dict(k)["ruleset"] for k, v in published.series(IDS_RULESET).items() if v == 1}
+        assert modes == {"detection"}
+        assert rulesets == {"security"}
 
 
 class TestNatAndRouting(MXBehaviour):
