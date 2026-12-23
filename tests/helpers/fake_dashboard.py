@@ -215,9 +215,10 @@ class PublishedMetrics:
     def series(self, name: str) -> dict[frozenset[tuple[str, str]], float]:
         """Return every series of a published metric, keyed by its full set of labels.
 
-        Histogram parts are read as ``<name>_count``, ``<name>_sum`` and ``<name>_bucket``.
+        Histogram parts are read as ``<name>_count``, ``<name>_sum`` and ``<name>_bucket``, and an
+        info metric as ``<name>_info``.
         """
-        base = re.sub(r"_(count|sum|bucket)\Z", "", name)
+        base = re.sub(r"_(count|sum|bucket|info)\Z", "", name)
         assert name in PUBLISHED or base in PUBLISHED, (
             f"{name} is not on the published metrics page"
         )
