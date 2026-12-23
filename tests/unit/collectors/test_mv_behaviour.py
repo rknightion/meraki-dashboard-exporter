@@ -285,6 +285,19 @@ class TestAnalytics(MVBehaviour):
         assert published.value(PEOPLE, zone_id="0") is None
         assert published.value(PEOPLE, zone_id="1") == 3
 
+    async def test_renamed_zone_has_one_name(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """An info series maps an id to one name, so the join stays one to one."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(ZONES_OP, [zone(label="Entrance")])
+
+        await collect_later()
+
+        assert published.value(ZONE_INFO, zone_id="0") == 1
+        assert published.value(ZONE_INFO, zone_name="Entrance") == 1
+
     async def test_removed_zone_leaves_the_count(
         self, collector, dashboard, published, collect_later
     ) -> None:
@@ -380,6 +393,19 @@ class TestQualityAndRetention(MVBehaviour):
         assert published.value(QUALITY, quality="None") is None
         assert published.series(ERRORS) == {}
 
+    async def test_changed_settings_have_one_series(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """The info series describes the present configuration."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(QUALITY_OP, quality(quality="High", resolution="1920x1080"))
+
+        await collect_later()
+
+        assert published.value(QUALITY, serial=CAMERA) == 1
+        assert published.value(QUALITY, quality="High", resolution="1920x1080") == 1
+
 
 class TestSense(MVBehaviour):
     """getDeviceCameraSense."""
@@ -432,6 +458,20 @@ class TestOnboarding(MVBehaviour):
             frozenset({**labels, "serial": CAMERA, "status": "complete"}.items()): 1,
             frozenset({**labels, "serial": OTHER, "status": "other"}.items()): 1,
         }
+
+    async def test_changed_status_has_one_series(
+        self, collector, dashboard, published, collect_later
+    ) -> None:
+        """Only the current status stays."""
+        serve(dashboard)
+        dashboard.reply(ONBOARDING_OP, [onboarding("failed")])
+        await collector.collect()
+        dashboard.reply(ONBOARDING_OP, [onboarding()])
+
+        await collect_later()
+
+        current = {dict(k)["status"]: v for k, v in published.series(ONBOARDING).items() if v}
+        assert current == {"complete": 1}
 
     async def test_rows_without_a_serial_or_status(self, collector, dashboard, published) -> None:
         """A row that names no camera is dropped; one without a status reads other.
