@@ -657,6 +657,32 @@ class TestPortsPerSwitch(PortCases, PerSwitch):
         (request,) = dashboard.sent(SWITCH_OP)
         assert request.query["timespan"] == "3600"
 
+    async def test_missing_reading(self, collector, dashboard, published) -> None:
+        """No reading is not a zero, and it does not cost the next port."""
+        serve(dashboard)
+        self.reply_ports(
+            dashboard,
+            port(poe=None, usageInKb=None, trafficInKbps=None, clientCount=None),
+            port("2", poe={"isAllocated": True}, powerUsageInWh=None),
+            port(
+                "3",
+                usageInKb={"total": None, "sent": 1, "recv": None},
+                trafficInKbps={"total": None, "sent": 8.0, "recv": None},
+                clientCount=4,
+                poe={"isAllocated": True},
+                powerUsageInWh=1.0,
+            ),
+        )
+
+        await collector.collect()
+
+        assert published.series(USAGE_BYTES) == {series(port_id="3", direction="tx"): 1024}
+        assert published.series(TRAFFIC) == {series(port_id="3", direction="tx"): 1000}
+        assert published.series(CLIENT_COUNT) == {series(port_id="3"): 4}
+        assert published.value(PORT_ENERGY, port_id="2") is None
+        assert published.value(PORT_ENERGY, port_id="3") == 3600
+        assert published.series(ERRORS) == {}
+
     async def test_one_failed_switch(self, collector, dashboard, published) -> None:
         """The other switch is still read, and the failure is counted."""
         serve(dashboard, [device(), device(OTHER)])
@@ -853,6 +879,28 @@ class TestPackets(MSBehaviour):
         (request,) = dashboard.sent(PACKETS_OP)
         assert request.query["timespan"] == "300"
 
+    async def test_missing_counter(self, collector, dashboard, published) -> None:
+        """No reading is not a zero, and it does not cost the next port."""
+        serve(dashboard)
+        partial = {"desc": "Total", "total": 30, "sent": None, "ratePerSec": {"recv": 1}}
+        dashboard.reply(
+            PACKETS_OP,
+            [
+                {"portId": "1", "packets": None},
+                {"portId": "2", "packets": [{**packet(), "ratePerSec": None}]},
+                {"portId": "3", "packets": [partial]},
+            ],
+        )
+
+        await collector.collect()
+
+        assert published.value("meraki_ms_port_packets_count", port_id="2", direction="sent") == 20
+        assert published.value("meraki_ms_port_packets_count", port_id="3") == 30
+        assert published.series("meraki_ms_port_packets_rate") == {
+            series(port_id="3", direction="recv"): 1
+        }
+        assert published.series(ERRORS) == {}
+
     async def test_one_failed_switch(self, collector, dashboard, published) -> None:
         """The other switch is still read, and the failure is counted."""
         serve(dashboard, [device(), device(OTHER)])
@@ -898,6 +946,36 @@ class TestOverview(MSBehaviour):
         # The operation refuses less than 12 hours.
         (request,) = dashboard.sent(OVERVIEW_OP)
         assert request.query["timespan"] == "43200"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {},
+            {"counts": None},
+            {"counts": {"byStatus": None}},
+            {"counts": {"byStatus": {"active": None, "inactive": {"total": None}}}},
+            {
+                "counts": {
+                    "byStatus": {
+                        "active": {"byMediaAndLinkSpeed": {"rj45": {"total": None}, "sfp": None}},
+                        "inactive": {"byMedia": None},
+                    }
+                }
+            },
+        ],
+    )
+    async def test_missing_counts(
+        self, collector, dashboard, published, body: dict[str, Any]
+    ) -> None:
+        """No count is not a count of zero ports."""
+        serve(dashboard)
+        dashboard.reply(OVERVIEW_OP, body)
+
+        await collector.collect()
+
+        for metric in FAMILIES_OF[OVERVIEW_OP]:
+            assert published.series(metric) == {}, metric
+        assert published.series(ERRORS) == {}
 
     async def test_power_draw_is_the_newest(self, collector, dashboard, published) -> None:
         """The operation returns "a newest-first list of intervals", in watts."""
@@ -1042,6 +1120,24 @@ class TestNetworkSettings(MSBehaviour):
         assert published.value(STACK_MEMBERS, stack_id="8") == 2
         assert published.value(STACK_MEMBER, serial=SWITCH, role="primary") == 1
         assert published.value(STACK_MEMBER, serial=OTHER, role="member") == 1
+
+    async def test_null_lists(self, collector, dashboard, published) -> None:
+        """A null list holds nothing, and it does not cost the next entry."""
+        serve(dashboard)
+        answer = stp((4096, [SWITCH]))
+        answer["stpBridgePriority"].insert(0, {"stpPriority": 8192, "switches": None})
+        dashboard.reply(STP_OP, answer)
+        dashboard.reply(
+            STACKS_OP,
+            [{"id": "9", "serials": None, "members": None}, stack(member(SWITCH, "active"))],
+        )
+
+        await collector.collect()
+
+        assert published.value(STP_PRIORITY, serial=SWITCH) == 4096
+        assert published.value(STACK_MEMBERS, stack_id="9") == 0
+        assert published.value(STACK_MEMBERS, stack_id="8") == 1
+        assert published.series(ERRORS) == {}
 
     async def test_changed_membership(self, collector, dashboard, published, inventory) -> None:
         """A port, a stack member or a stack that left has no series, and nobody has two roles."""
