@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
@@ -57,7 +57,7 @@ class _PowerModeRow(BaseModel):
     serial: str | None = None
     model: str | None = None
     network: dict[str, Any] | None = None
-    events: list[_PowerModeEvent] = Field(default_factory=list)
+    events: list[_PowerModeEvent] | None = None
 
 
 class MRPerformanceCollector(MRSubCollector):
@@ -469,7 +469,7 @@ class MRPerformanceCollector(MRSubCollector):
                 device_info = device_lookup.get(serial, {"serial": serial})
 
                 # Get device data from API response and merge with lookup
-                network_info = device_status.get("network", {})
+                network_info = device_status.get("network") or {}
                 device_info["networkId"] = network_info.get("id", "")
                 device_info["networkName"] = network_info.get(
                     "name", device_info.get("networkId", "")
@@ -489,7 +489,8 @@ class MRPerformanceCollector(MRSubCollector):
                 device_labels = create_device_labels(device_info, org_id=org_id, org_name=org_name)
 
                 # Power mode information - using P3.2 pattern
-                power_mode = device_status.get("power", {}).get("mode")
+                power = device_status.get("power") or {}
+                power_mode = power.get("mode")
                 if power_mode:
                     power_labels = create_device_labels(
                         device_info, org_id=org_id, org_name=org_name, mode=power_mode
@@ -502,33 +503,33 @@ class MRPerformanceCollector(MRSubCollector):
                     )
 
                 # AC power status - using P3.2 pattern
-                ac_info = device_status.get("power", {}).get("ac", {})
-                ac_connected = ac_info.get("isConnected", False)
-                self.parent._set_metric(
-                    self._mr_power_ac_connected,
-                    device_labels,
-                    1 if ac_connected else 0,
-                    ttl_seconds=ttl,
-                )
+                ac_connected = (power.get("ac") or {}).get("isConnected")
+                if ac_connected is not None:
+                    self.parent._set_metric(
+                        self._mr_power_ac_connected,
+                        device_labels,
+                        1 if ac_connected else 0,
+                        ttl_seconds=ttl,
+                    )
 
                 # PoE power status - using P3.2 pattern
-                poe_info = device_status.get("power", {}).get("poe", {})
-                poe_connected = poe_info.get("isConnected", False)
-                self.parent._set_metric(
-                    self._mr_power_poe_connected,
-                    device_labels,
-                    1 if poe_connected else 0,
-                    ttl_seconds=ttl,
-                )
+                poe_connected = (power.get("poe") or {}).get("isConnected")
+                if poe_connected is not None:
+                    self.parent._set_metric(
+                        self._mr_power_poe_connected,
+                        device_labels,
+                        1 if poe_connected else 0,
+                        ttl_seconds=ttl,
+                    )
 
                 # Process port information
-                ports = device_status.get("ports", [])
+                ports = device_status.get("ports") or []
 
                 for port in ports:
                     port_name = port.get("name", "")
 
                     # PoE information
-                    poe_standard = port.get("poe", {}).get("standard")
+                    poe_standard = (port.get("poe") or {}).get("standard")
                     if poe_standard:
                         poe_labels = create_device_labels(
                             device_info,
@@ -545,7 +546,7 @@ class MRPerformanceCollector(MRSubCollector):
                         )
 
                     # Link negotiation information
-                    link_negotiation = port.get("linkNegotiation", {})
+                    link_negotiation = port.get("linkNegotiation") or {}
                     duplex = link_negotiation.get("duplex")
                     if duplex:
                         link_labels = create_device_labels(
@@ -680,7 +681,7 @@ class MRPerformanceCollector(MRSubCollector):
                 continue
 
             # Newest event's power mode (devices with no events are skipped).
-            events = [e for e in row.events if e.powerMode]
+            events = [e for e in row.events or [] if e.powerMode]
             if not events:
                 continue
             newest = max(events, key=lambda e: e.ts or "")
@@ -767,7 +768,7 @@ class MRPerformanceCollector(MRSubCollector):
             # top-level networkId/networkName and no per-device "devices" array
             # (device rows come from the separate ...PacketLossByDevice op).
             for network_data in network_packet_loss or []:
-                network = network_data.get("network", {})
+                network = network_data.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
 
@@ -783,7 +784,7 @@ class MRPerformanceCollector(MRSubCollector):
                 )
 
                 # Downstream metrics
-                downstream = network_data.get("downstream", {})
+                downstream = network_data.get("downstream") or {}
                 downstream_total = downstream.get("total")
                 downstream_lost = downstream.get("lost")
                 downstream_loss_percent = downstream.get("lossPercentage")
@@ -801,7 +802,7 @@ class MRPerformanceCollector(MRSubCollector):
                 )
 
                 # Upstream metrics
-                upstream = network_data.get("upstream", {})
+                upstream = network_data.get("upstream") or {}
                 upstream_total = upstream.get("total")
                 upstream_lost = upstream.get("lost")
                 upstream_loss_percent = upstream.get("lossPercentage")
@@ -821,7 +822,7 @@ class MRPerformanceCollector(MRSubCollector):
                 # Combined metrics
                 if downstream_total is not None and upstream_total is not None:
                     total_packets = downstream_total + upstream_total
-                    total_lost = (downstream_lost or 0) + (upstream_lost or 0)
+                    total_lost = self._total_lost(downstream_lost, upstream_lost)
 
                     self._set_packet_metric_value(
                         "_mr_network_packets_total", network_labels, total_packets
@@ -830,7 +831,7 @@ class MRPerformanceCollector(MRSubCollector):
                         "_mr_network_packets_lost_total", network_labels, total_lost
                     )
 
-                    if total_packets > 0:
+                    if total_lost is not None and total_packets > 0:
                         total_loss_percent = (total_lost / total_packets) * 100
                         self._set_packet_metric_value(
                             "_mr_network_packet_loss_total_percent",
@@ -917,7 +918,7 @@ class MRPerformanceCollector(MRSubCollector):
 
         skipped_devices = 0
         for device_data in device_packet_loss:
-            network = device_data.get("network", {})
+            network = device_data.get("network") or {}
             network_id = network.get("id", "")
             network_name = network.get("name", network_id)
 
@@ -925,7 +926,7 @@ class MRPerformanceCollector(MRSubCollector):
                 skipped_devices += 1
                 continue
 
-            device_obj = device_data.get("device", {})
+            device_obj = device_data.get("device") or {}
             serial = device_obj.get("serial", "")
             device_info = device_lookup.get(serial, {"serial": serial})
             device_info["serial"] = serial
@@ -938,7 +939,7 @@ class MRPerformanceCollector(MRSubCollector):
             device_labels = create_device_labels(device_info, org_id=org_id, org_name=org_name)
 
             # Device downstream metrics
-            dev_downstream = device_data.get("downstream", {})
+            dev_downstream = device_data.get("downstream") or {}
             dev_downstream_total = dev_downstream.get("total")
             dev_downstream_lost = dev_downstream.get("lost")
             dev_downstream_loss_percent = dev_downstream.get("lossPercentage")
@@ -956,7 +957,7 @@ class MRPerformanceCollector(MRSubCollector):
             )
 
             # Device upstream metrics
-            dev_upstream = device_data.get("upstream", {})
+            dev_upstream = device_data.get("upstream") or {}
             dev_upstream_total = dev_upstream.get("total")
             dev_upstream_lost = dev_upstream.get("lost")
             dev_upstream_loss_percent = dev_upstream.get("lossPercentage")
@@ -974,14 +975,14 @@ class MRPerformanceCollector(MRSubCollector):
             # Device combined metrics
             if dev_downstream_total is not None and dev_upstream_total is not None:
                 dev_total_packets = dev_downstream_total + dev_upstream_total
-                dev_total_lost = (dev_downstream_lost or 0) + (dev_upstream_lost or 0)
+                dev_total_lost = self._total_lost(dev_downstream_lost, dev_upstream_lost)
 
                 self._set_packet_metric_value("_mr_packets_total", device_labels, dev_total_packets)
                 self._set_packet_metric_value(
                     "_mr_packets_lost_total", device_labels, dev_total_lost
                 )
 
-                if dev_total_packets > 0:
+                if dev_total_lost is not None and dev_total_packets > 0:
                     dev_total_loss_percent = (dev_total_lost / dev_total_packets) * 100
                     self._set_packet_metric_value(
                         "_mr_packet_loss_total_percent",
@@ -1288,6 +1289,13 @@ class MRPerformanceCollector(MRSubCollector):
             cpu_load,
             ttl_seconds=self.parent._group_ttl_seconds(EndpointGroupName.MR_CPU_LOAD),
         )
+
+    @staticmethod
+    def _total_lost(downstream: float | None, upstream: float | None) -> float | None:
+        """Add the lost packets of both directions, or None when either is unknown."""
+        if downstream is None or upstream is None:
+            return None
+        return downstream + upstream
 
     def _prune_packet_value_cache(self) -> None:
         """Drop retained packet values for keys not written in this run.

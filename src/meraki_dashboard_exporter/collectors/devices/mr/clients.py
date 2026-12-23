@@ -168,11 +168,13 @@ class MRClientsCollector(MRSubCollector):
                     device_info["orgId"] = org_id
                     device_info["orgName"] = org_name
 
-                    stats = device_stats.get("connectionStats", {})
+                    stats = device_stats.get("connectionStats") or {}
 
                     # Set metrics for each connection stat type
                     for stat_type in ("assoc", "auth", "dhcp", "dns", "success"):
-                        value = stats.get(stat_type, 0)
+                        value = stats.get(stat_type)
+                        if value is None:
+                            continue
                         labels = create_device_labels(
                             device_info, org_id=org_id, org_name=org_name, stat_type=stat_type
                         )
@@ -249,8 +251,10 @@ class MRClientsCollector(MRSubCollector):
 
             # Process each device's client data
             for device_data in client_data:
-                serial = device_data.get("serial", "")
-                network = device_data.get("network", {})
+                serial = device_data.get("serial")
+                if not serial:
+                    continue
+                network = device_data.get("network") or {}
                 network_id = network.get("id", "")
                 network_name = network.get("name", network_id)
 
@@ -259,9 +263,10 @@ class MRClientsCollector(MRSubCollector):
                     continue
 
                 # Get online client count
-                counts = device_data.get("counts", {})
-                by_status = counts.get("byStatus", {})
-                online_clients = by_status.get("online", 0)
+                counts = device_data.get("counts") or {}
+                online_clients = (counts.get("byStatus") or {}).get("online")
+                if online_clients is None:
+                    continue
 
                 # Look up device info from our cache
                 device_info = device_lookup.get(serial, {"serial": serial})
