@@ -31,6 +31,7 @@ field-verified pre-launch.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -99,7 +100,7 @@ class InsightHealthBucket(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     startTs: str | None = None
-    endTs: str | None = None
+    endTs: datetime | None = None
     wanLatencyMs: float | None = None
     lanLatencyMs: float | None = None
     wanLossPercent: float | None = None
@@ -548,11 +549,11 @@ class InsightCollector(MetricCollector):
     def _newest_complete_bucket(
         buckets: list[InsightHealthBucket],
     ) -> InsightHealthBucket | None:
-        """Return the newest bucket carrying data, or ``None``.
+        """Return the newest finished bucket carrying data, or ``None``.
 
-        Buckets are returned chronologically; the trailing bucket may be an
-        incomplete/empty in-progress window, so the newest bucket with at least
-        one emittable value is selected.
+        A bucket that ends in the future is still filling. The API reference does
+        not give the order of the rows, so the end time decides. A row without an
+        end time counts as the oldest.
 
         Parameters
         ----------
@@ -565,10 +566,15 @@ class InsightCollector(MetricCollector):
             The newest complete bucket, or ``None`` when none carry data.
 
         """
-        for bucket in reversed(buckets):
-            if bucket.has_data:
-                return bucket
-        return None
+        now = datetime.now(UTC)
+        oldest = datetime.min.replace(tzinfo=UTC)
+        ended = [
+            (bucket.endTs.astimezone(UTC) if bucket.endTs else oldest, bucket)
+            for bucket in buckets
+            if bucket.has_data
+        ]
+        finished = [item for item in ended if item[0] <= now]
+        return max(finished, key=lambda item: item[0])[1] if finished else None
 
     def _emit_health(
         self,
