@@ -243,6 +243,10 @@ io_m7kni_exporter_collector_errors_total{error_type="timeout",io_m7kni_exporter_
 io_m7kni_exporter_collector_last_success_timestamp_seconds{io_m7kni_exporter_collector_name="AlertsCollector"} 1705320000
 ```
 
+`meraki_exporter_inventory_cache_size` also reports `cache_type="licenses"` as the number of
+cached licences and `cache_type="licenses_overview"` as one for a cached overview, even when the
+overview is empty. Invalidating a cache entry sets its gauge to zero.
+
 ## Best Practices
 
 ### 1. Use Appropriate Queries
