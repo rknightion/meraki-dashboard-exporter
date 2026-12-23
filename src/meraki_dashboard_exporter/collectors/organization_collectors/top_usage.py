@@ -10,13 +10,13 @@ NetworkFilter (there is no per-network breakdown to filter on).
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from ...core.api_facade import facade_for
 from ...core.constants.api_constants import MERAKI_MB_BYTES
 from ...core.error_handling import (
     ErrorCategory,
-    categorize_error,
     validate_response_format,
     with_error_handling,
 )
@@ -116,12 +116,29 @@ class TopUsageCollector(BaseOrganizationCollector):
         return float(total) * _USAGE_MB_TO_BYTES
 
     @with_error_handling(
-        operation="Collect org top usage metrics",
+        operation="Fetch org top usage leaderboard",
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
+        return_error_category=True,
     )
+    async def _fetch_board(
+        self, fetch: Callable[[str], Awaitable[list[dict[str, Any]]]], org_id: str
+    ) -> list[dict[str, Any]] | ErrorCategory:
+        """Fetch one leaderboard, or say why it has no rows.
+
+        A 400 is reported like a 402 or 404: this organization has no such leaderboard.
+        """
+        try:
+            return await fetch(org_id)
+        except Exception as e:
+            if getattr(e, "status", None) == 400:
+                return ErrorCategory.API_NOT_AVAILABLE
+            raise  # The decorator retries rate limits, counts the failure and names its kind
+
     async def collect(self, org_id: str, org_name: str) -> bool:
         """Collect org-wide top-N usage metrics.
+
+        Each leaderboard stands alone, so one that fails leaves the other two published.
 
         Parameters
         ----------
@@ -133,80 +150,66 @@ class TopUsageCollector(BaseOrganizationCollector):
         Returns
         -------
         bool
-            ``True`` on success or when the endpoints are unavailable for this
-            org (404/400). On a real failure the error is re-raised so the
-            decorator can retry rate limits and then swallow it; the coordinator
-            treats any non-``True`` result as a failure (F-172).
+            ``False`` when a leaderboard failed, which the coordinator treats as
+            a failure (F-172). A leaderboard that is unavailable for this org
+            (400, 402 or 404) is not one.
 
         """
         if not self.parent._should_run_group(EndpointGroupName.ORG_TOP_USAGE):
             return True
 
-        try:
-            with LogContext(org_id=org_id, org_name=org_name):
-                clients = await self._fetch_top_clients(org_id)
-                ssids = await self._fetch_top_ssids(org_id)
-                manufacturers = await self._fetch_top_manufacturers(org_id)
+        with LogContext(org_id=org_id, org_name=org_name):
+            clients = await self._fetch_board(self._fetch_top_clients, org_id)
+            ssids = await self._fetch_board(self._fetch_top_ssids, org_id)
+            manufacturers = await self._fetch_board(self._fetch_top_manufacturers, org_id)
 
+        boards = (clients, ssids, manufacturers)
+        if any(isinstance(rows, list) for rows in boards):
             self.parent._mark_group_ran(EndpointGroupName.ORG_TOP_USAGE)
-            ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_TOP_USAGE)
-            org_data = {"id": org_id, "name": org_name}
 
-            for entry in clients:
-                # ID-only per #533; name joins via meraki_client_info.
-                client_id = entry.get("id") or entry.get("clientId")
-                if not client_id:
-                    continue
-                labels = create_org_labels(org_data, client_id=str(client_id))
-                self._set_metric_value(
-                    "_org_top_client_usage_total_bytes",
-                    labels,
-                    self._usage_total_bytes(entry),
-                    ttl_seconds=ttl,
-                )
-
-            for entry in ssids:
-                ssid_name = entry.get("name")
-                if ssid_name is None:
-                    continue
-                labels = create_org_labels(org_data, ssid=str(ssid_name))
-                self._set_metric_value(
-                    "_org_top_ssid_usage_total_bytes",
-                    labels,
-                    self._usage_total_bytes(entry),
-                    ttl_seconds=ttl,
-                )
-
-            for entry in manufacturers:
-                manufacturer = entry.get("name")
-                if manufacturer is None:
-                    continue
-                labels = create_org_labels(org_data, manufacturer=str(manufacturer))
-                self._set_metric_value(
-                    "_org_top_manufacturer_usage_total_bytes",
-                    labels,
-                    self._usage_total_bytes(entry),
-                    ttl_seconds=ttl,
-                )
-
-            logger.debug(
-                "Collected org top usage metrics",
-                org_id=org_id,
-                clients=len(clients),
-                ssids=len(ssids),
-                manufacturers=len(manufacturers),
+        if isinstance(clients, list):
+            # ID-only per #533; name joins via meraki_client_info.
+            self._publish_board(
+                org_id,
+                "_org_top_client_usage_total_bytes",
+                "client_id",
+                [(row.get("id") or row.get("clientId"), row) for row in clients],
             )
-            return True
+        if isinstance(ssids, list):
+            self._publish_board(
+                org_id,
+                "_org_top_ssid_usage_total_bytes",
+                "ssid",
+                [(row.get("name"), row) for row in ssids],
+            )
+        if isinstance(manufacturers, list):
+            self._publish_board(
+                org_id,
+                "_org_top_manufacturer_usage_total_bytes",
+                "manufacturer",
+                [(row.get("name"), row) for row in manufacturers],
+            )
 
-        except Exception as e:
-            if (
-                categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE
-                or getattr(e, "status", None) == 400
-            ):
-                logger.debug(
-                    "Org top usage endpoints not available for organization",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                return True
-            raise  # Let decorator handle non-404 errors (retry + swallow)
+        return all(
+            isinstance(rows, list) or rows is ErrorCategory.API_NOT_AVAILABLE for rows in boards
+        )
+
+    def _publish_board(
+        self,
+        org_id: str,
+        metric_name: str,
+        label: str,
+        rows: list[tuple[str | None, dict[str, Any]]],
+    ) -> None:
+        """Publish one leaderboard from its (label value, row) pairs."""
+        ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_TOP_USAGE)
+        for value, row in rows:
+            if not value:
+                continue
+            self._set_metric_value(
+                metric_name,
+                create_org_labels({"id": org_id}, **{label: str(value)}),
+                self._usage_total_bytes(row),
+                ttl_seconds=ttl,
+            )
+        logger.debug("Collected org top usage", org_id=org_id, metric=metric_name, rows=len(rows))
