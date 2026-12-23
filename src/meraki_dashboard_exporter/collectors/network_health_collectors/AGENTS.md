@@ -35,7 +35,7 @@ match on `str(e)`: the SDK puts the response body in that text (#1282). `rf_heal
 failure after counting it through `_track_logged_failure`, and only picks its log level from the
 text. `latency_stats` and `air_marshal` instead wrap their fetchers in
 `@with_error_handling(continue_on_error=True, ...)` and let the shared decorator categorise;
-`BaseNetworkHealthCollector._track_error` leaves a 402 or 404 uncounted. `mesh`
+`MetricCollector._track_error` leaves a 402 or 404 uncounted. `mesh`
 also catches broadly, but its `_classify_fetch_error` reads the
 structured HTTP status first (`error.status`, then `error.response.status_code`), as
 `core/error_handling.py` does. It matches whole-word `400`, `404`, `429`, `Bad Request` or

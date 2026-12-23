@@ -245,8 +245,8 @@ class LicenseCollector(BaseOrganizationCollector):
         """
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_LICENSES)
         for name, series in (("_licenses_total", totals), ("_licenses_expiring", expiring)):
-            self.parent._retire_absent_series(
-                org_id, getattr(self.parent, name), [labels for labels, _ in series]
+            self.parent._expire_absent_series(
+                getattr(self.parent, name), (org_id,), [labels for labels, _ in series]
             )
             for labels, count in series:
                 self._set_metric_value(name, labels, count, ttl_seconds=ttl)

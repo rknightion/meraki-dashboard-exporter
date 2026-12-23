@@ -217,7 +217,8 @@ or a staleness rule.
 `meraki_ms_poe_network_total_energy_joules` used to read `0` for every network with a switch when
 the port usage request failed or port metrics were switched off. The series is now absent until at
 least one switch in the network has an energy reading. The total includes only switches with a
-reading, so it can be incomplete if some readings are missing.
+reading, so it can be incomplete if a switch could not be read. It is withheld when a switch answers
+without the reading of a port that draws power.
 
 ### Failed SAML and change log requests no longer read as 0
 
@@ -232,7 +233,9 @@ last value until a restart.
 ### More failures reach the collector error counter
 
 `io_m7kni_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
-requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here. The
+requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here, so
+`error_type="api_not_available"` no longer appears. An alert answer the exporter cannot read counts
+as `unknown` and counts against the health of the organisation. The
 collector error alert can fire for failures it used to miss. The same now holds for the wireless
 power mode, RF profile, wireless controller, packet loss, signal quality and client log requests.
 
@@ -261,6 +264,46 @@ value after the loss stopped. They now read `0` for a window without loss.
 show the old and the new state together until the old series expired. The old series now goes in the
 same pass. The same holds for `meraki_mg_uplink_status_info`, `meraki_mg_serving_cell_info`,
 `meraki_mg_esim_info`, `meraki_mg_esim_active` and `meraki_mg_ha_role`.
+
+### A switch state that ended leaves at once
+
+These series used to stay at `1` for up to their lifetime after the state had ended, or beside the
+series of the new state. They now go in the pass that no longer reports the state:
+
+- `meraki_ms_port_error_active`, `meraki_ms_port_warning_active`, `meraki_ms_port_8021x_active` and
+  `meraki_ms_port_neighbor_present`
+- `meraki_ms_power_supply_status`
+- `meraki_ms_link_aggregation_member`, `meraki_ms_stack_members` and
+  `meraki_ms_stack_member_status`
+
+### A missing switch reading is not a zero
+
+A port count, packet counter, client count or energy reading that Meraki leaves out or sends as null
+has no series. It used to be `0`, or it stopped the rest of that switch, organisation or network from
+being read. This covers `meraki_ms_ports_*`, `meraki_ms_port_packets_*` and, when switches are read one
+by one, `meraki_ms_port_client_count` and `meraki_ms_poe_port_energy_joules`.
+
+When a port that draws power has no energy reading, the total of its switch and of its network is
+unknown. `meraki_ms_poe_total_energy_joules`, `meraki_ms_power_usage_watts` and
+`meraki_ms_poe_network_total_energy_joules` then keep their last value for its lifetime, and are absent
+after that.
+
+### No switch request for an organisation without switches
+
+The port overview and the PoE draw history are requested only where there is a switch. An organisation
+without one no longer has `meraki_ms_ports_active` and `meraki_ms_ports_inactive` at `0`.
+
+### Client metrics follow the documented responses
+
+- `meraki_client_usage_total_bytes` is what the client sent and received when Meraki sends no total. It
+  used to be `0` in that case.
+- A client count by SSID, VLAN or capability goes when its last client has gone. It used to keep its
+  last value until its lifetime passed, and still does when a client limit cut the list.
+- One null field no longer drops every client of the network. The reading that is null has no series,
+  and neither has a field that the organisation's client overview leaves out.
+- A refused client request counts under its own `error_type`. Every one used to be `api_client_error`.
+- When every application or signal quality request of a network fails, they are tried again after the
+  next client list.
 
 ### Cellular gateway series follow the documented responses
 

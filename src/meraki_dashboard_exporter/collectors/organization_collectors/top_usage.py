@@ -213,8 +213,8 @@ class TopUsageCollector(BaseOrganizationCollector):
             for value, row in rows
             if value and (usage := self._usage_total_bytes(row)) is not None
         ]
-        self.parent._retire_absent_series(
-            org_id, getattr(self.parent, metric_name), [labels for labels, _ in board]
+        self.parent._expire_absent_series(
+            getattr(self.parent, metric_name), (org_id,), [labels for labels, _ in board]
         )
         for labels, usage in board:
             self._set_metric_value(metric_name, labels, usage, ttl_seconds=ttl)

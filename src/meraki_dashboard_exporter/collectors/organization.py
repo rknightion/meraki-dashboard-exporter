@@ -43,7 +43,7 @@ from .organization_collectors import (
 
 if TYPE_CHECKING:
     from meraki import DashboardAPI
-    from prometheus_client import CollectorRegistry, Gauge
+    from prometheus_client import CollectorRegistry
 
     from ..core.config import Settings
     from ..core.metric_expiration import MetricExpirationManager
@@ -200,8 +200,6 @@ class OrganizationCollector(MetricCollector):
         # (network_id, network_name) pairs emitted last pass, per org, so a rename
         # or a removed network retires its meraki_network_info series in the same pass.
         self._last_network_info: dict[str, set[tuple[str, str]]] = {}
-        # Label sets of the last answer, per org and gauge (``_retire_absent_series``).
-        self._answered_series: dict[tuple[str, Gauge], set[frozenset[tuple[str, str]]]] = {}
 
         # Initialize sub-collectors
         self.api_usage_collector = APIUsageCollector(self)
@@ -514,43 +512,6 @@ class OrganizationCollector(MetricCollector):
             "so absence is queryable rather than a missing series",
             labelnames=[LabelName.ORG_ID],
         )
-
-    def _retire_absent_series(
-        self, org_id: str, metric: Gauge, current: list[dict[str, str]]
-    ) -> None:
-        """Drop the series that the last answer had and this one does not.
-
-        Call it once for each successful answer, with every label set of that answer.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        metric : Gauge
-            The gauge that carries the series.
-        current : list[dict[str, str]]
-            The label sets in the current answer.
-
-        """
-        keep = {frozenset(labels.items()) for labels in current}
-        for labels in self._answered_series.get((org_id, metric), set()) - keep:
-            self._expire_metric_series(metric, dict(labels))
-        self._answered_series[org_id, metric] = keep
-
-    def _track_error(self, category: ErrorCategory) -> None:
-        """Count a failure, unless the endpoint is not available to the organisation.
-
-        A 402 or 404 is not counted, as in ``_track_logged_failure``: an organisation without a
-        licence for one endpoint would otherwise set off the collector error alert on every run.
-
-        Parameters
-        ----------
-        category : ErrorCategory
-            The kind of failure.
-
-        """
-        if category is not ErrorCategory.API_NOT_AVAILABLE:
-            super()._track_error(category)
 
     async def _collect_impl(self) -> None:
         """Collect organization metrics with parallel organization processing.
@@ -1173,9 +1134,9 @@ class OrganizationCollector(MetricCollector):
         org_data = {"id": org_id, "name": org_name}
 
         if self._devices_by_model_total:
-            self._retire_absent_series(
-                org_id,
+            self._expire_absent_series(
                 self._devices_by_model_total,
+                (org_id,),
                 [
                     create_org_labels(org_data, model=row.get("model", "Unknown"))
                     for row in counts or []
@@ -1496,9 +1457,9 @@ class OrganizationCollector(MetricCollector):
             self._application_usage_upstream_mb,
             self._application_usage_percentage,
         ):
-            self._retire_absent_series(
-                org_id,
+            self._expire_absent_series(
                 gauge,
+                (org_id,),
                 [
                     create_org_labels(
                         {"id": org_id},

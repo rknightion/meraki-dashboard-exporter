@@ -139,6 +139,9 @@ class MetricCollector(ABC):
         self.scheduler = scheduler
         self.data_log_emitter = data_log_emitter
         self._metrics: dict[str, Any] = {}
+        # Series last seen per gauge and scope, for _expire_absent_series.
+        self._scoped_series: dict[tuple[Gauge, tuple[str, ...]], set[frozenset[tuple[str, str]]]]
+        self._scoped_series = {}
 
         # Per-metric cardinality control (#309): families named in
         # cardinality.disabled_metrics are created UNREGISTERED (never exposed
@@ -500,12 +503,17 @@ class MetricCollector(ABC):
     def _track_error(self, category: ErrorCategory) -> None:
         """Track an error for monitoring.
 
+        A 402 or 404 is not counted: the endpoint is not available to this organisation, and one
+        such answer per network would set off the collector error alert.
+
         Parameters
         ----------
         category : ErrorCategory
             The category of error that occurred.
 
         """
+        if category is ErrorCategory.API_NOT_AVAILABLE:
+            return
         if MetricCollector._collector_errors is not None:
             # Record once, attaching trace context as an exemplar when active.
             add_exemplar(
@@ -520,18 +528,13 @@ class MetricCollector(ABC):
     def _track_logged_failure(self, error: Exception) -> None:
         """Count a failure that a collector logs and then drops.
 
-        A 402 or 404 is not counted: the endpoint is not available to this organisation, and one
-        such answer per network would set off the collector error alert.
-
         Parameters
         ----------
         error : Exception
             The failure that was logged.
 
         """
-        category = categorize_error(error)
-        if category is not ErrorCategory.API_NOT_AVAILABLE:
-            self._track_error(category)
+        self._track_error(categorize_error(error))
 
     def _track_retry(self, operation: str, reason: str) -> None:
         """Track a retry attempt for metrics.
@@ -997,6 +1000,44 @@ class MetricCollector(ABC):
         120.0,
         300.0,
     )
+
+    def _expire_absent_series(
+        self,
+        metric: Gauge,
+        scope: tuple[str, ...],
+        current: list[dict[str, str]],
+        *,
+        complete: bool = True,
+    ) -> None:
+        """Drop the series of a scope that its latest complete answer no longer has.
+
+        For a gauge that is set to 1 while something holds, such as an active port error. Call it
+        only after an answered request, so that a failed one leaves the series to their TTL.
+
+        Parameters
+        ----------
+        metric : Gauge
+            The Gauge owning the series.
+        scope : tuple[str, ...]
+            What the answer describes completely, such as a network id, or a serial and a port id.
+        current : list[dict[str, str]]
+            Every label set that the answer produced for the scope.
+        complete : bool
+            False when a limit cut the answer. Nothing is dropped then, and the next complete
+            answer decides.
+
+        """
+        seen = {frozenset(labels.items()) for labels in current}
+        known = self._scoped_series.get((metric, scope), set())
+        if complete:
+            for gone in known - seen:
+                self._expire_metric_series(metric, dict(gone))
+        else:
+            seen |= known
+        if seen:
+            self._scoped_series[metric, scope] = seen
+        else:
+            self._scoped_series.pop((metric, scope), None)
 
     @classmethod
     def _initialize_performance_metrics(cls, buckets: list[float] | None = None) -> None:

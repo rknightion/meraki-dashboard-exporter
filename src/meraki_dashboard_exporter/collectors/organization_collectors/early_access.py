@@ -193,11 +193,11 @@ class EarlyAccessCollector(BaseOrganizationCollector):
                 has_beta_api = True
 
         # An opt-in that was withdrawn is no longer active.
-        self.parent._retire_absent_series(
-            org_id, self.parent._org_early_access_opt_in_info, info_series
+        self.parent._expire_absent_series(
+            self.parent._org_early_access_opt_in_info, (org_id,), info_series
         )
-        self.parent._retire_absent_series(
-            org_id, self.parent._org_early_access_opt_in_scoped_networks, scope_series
+        self.parent._expire_absent_series(
+            self.parent._org_early_access_opt_in_scoped_networks, (org_id,), scope_series
         )
 
         # Emit for EVERY org (0 when absent) so absence is queryable, not missing.

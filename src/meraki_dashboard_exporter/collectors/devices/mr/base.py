@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from prometheus_client import Gauge
 
-from ....core.error_handling import ErrorCategory
 from ...subcollector_mixin import SubCollectorMixin
 
 if TYPE_CHECKING:
@@ -57,19 +56,3 @@ class MRSubCollector(SubCollectorMixin):
             self.parent._expire_metric_series(metric, previous)
         self.parent._set_metric(metric, labels, 1, ttl_seconds=ttl_seconds)
         self._state_labels[metric, entity] = dict(labels)
-
-    def _track_error(self, category: ErrorCategory) -> None:
-        """Count a failure that ``with_error_handling`` logged, on the owning collector.
-
-        A 402 or 404 is not counted, as in ``MetricCollector._track_logged_failure``: the endpoint
-        is not available to this organisation, and one such answer per access point would set off
-        the collector error alert.
-
-        Parameters
-        ----------
-        category : ErrorCategory
-            The kind of failure.
-
-        """
-        if category is not ErrorCategory.API_NOT_AVAILABLE:
-            super()._track_error(category)

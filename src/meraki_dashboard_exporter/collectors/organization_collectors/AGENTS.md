@@ -62,7 +62,7 @@ exhausted-retry error shape raises instead of poisoning that cache with zeros.
 
 ## Rows that leave an answer
 
-Pass every label set of a successful answer to `parent._retire_absent_series(org_id, gauge, labels)`,
+Pass every label set of a successful answer to `parent._expire_absent_series(gauge, (org_id,), labels)`,
 so that a series the answer no longer has goes at once instead of keeping its last value until it
 expires.
 
