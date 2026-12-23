@@ -12,6 +12,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from meraki_dashboard_exporter.collectors.device import DeviceCollector
+from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -79,51 +82,29 @@ async def test_ms_stp_uses_parent_inventory() -> None:
         assert call.args == ("ORG",)
 
 
-async def test_mr_ssid_usage_does_not_fetch_per_network() -> None:
-    """MRWirelessCollector.collect_ssid_usage no longer walks every network.
+class TestSsidUsage(CollectorBehaviourTest):
+    """The SSID usage gauges are per organisation and SSID."""
 
-    The org-wide getOrganizationSummaryTopSsidsByUsage row is emitted at
-    org+SSID level, so there is no per-network SSID mapping and therefore no
-    per-network getNetworkWirelessSsids fan-out (F-035) and no per-network
-    replication of the org total (F-082). This guards against a regression that
-    re-introduces the mapping.
-    """
-    from meraki_dashboard_exporter.collectors.devices.mr.wireless import (
-        MRWirelessCollector,
-    )
+    collector_class = DeviceCollector
 
-    collector = MRWirelessCollector.__new__(MRWirelessCollector)
-    parent = MagicMock()
-    parent.inventory = AsyncMock()
-    parent._set_metric = MagicMock()
-    parent.rate_limiter = None  # avoid the decorator's async rate-limiter path
-    collector.parent = parent
-    collector.api = MagicMock()
-    collector.api.organizations.getOrganizationSummaryTopSsidsByUsage = MagicMock(
-        return_value=[
-            {"name": "Corp", "usage": {"total": 100.0}, "clients": {"counts": {"total": 3}}},
-        ]
-    )
-    # Attach the SSID gauges the emission path touches.
-    for attr in (
-        "_ssid_usage_total_mb",
-        "_ssid_usage_downstream_mb",
-        "_ssid_usage_upstream_mb",
-        "_ssid_usage_percentage",
-        "_ssid_client_count",
-    ):
-        setattr(collector, attr, MagicMock())
+    async def test_mr_ssid_usage_does_not_fetch_per_network(
+        self, collector: DeviceCollector, dashboard: FakeDashboard, published: PublishedMetrics
+    ) -> None:
+        """One request answers for every network (F-035), and the total is not repeated (F-082)."""
+        operation = "getOrganizationSummaryTopSsidsByUsage"
+        usage = {"total": 100.0, "downstream": 60.0, "upstream": 40.0, "percentage": 75.0}
+        dashboard.reply(
+            operation, [{"name": "Corp", "usage": usage, "clients": {"counts": {"total": 3}}}]
+        )
 
-    await collector.collect_ssid_usage("ORG", "Org Name")
+        await collector.mr_collector.collect_ssid_usage("1", "Org Name")
 
-    # The mapping method is gone and no per-network calls happen.
-    assert not hasattr(collector, "_build_ssid_to_network_mapping")
-    parent.inventory.get_networks.assert_not_awaited()
-    collector.api.wireless.getNetworkWirelessSsids.assert_not_called()
-    # Emitted labels are org+SSID only — never a network label. The mutable
-    # org_name has moved onto meraki_org_info (#534); numeric SSID-usage series
-    # carry ID-only labels plus the retained ssid key.
-    assert parent._set_metric.call_count == 5
-    for call in parent._set_metric.call_args_list:
-        labels = call[0][1]
-        assert set(labels) == {"org_id", "ssid"}
+        assert [request.operation for request in dashboard.requests] == [operation]
+        # org_name lives on meraki_org_info (#534), and there is never a network label.
+        key = frozenset({"org_id": "1", "ssid": "Corp"}.items())
+        megabyte = 1024 * 1024
+        assert published.series("meraki_mr_ssid_usage_total_bytes") == {key: 100 * megabyte}
+        assert published.series("meraki_mr_ssid_usage_downstream_bytes") == {key: 60 * megabyte}
+        assert published.series("meraki_mr_ssid_usage_upstream_bytes") == {key: 40 * megabyte}
+        assert published.series("meraki_mr_ssid_usage_percent") == {key: 75}
+        assert published.series("meraki_mr_ssid_client_count") == {key: 3}

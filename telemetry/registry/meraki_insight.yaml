@@ -1,0 +1,120 @@
+file_format: definition/2
+
+# Meraki Insight metrics. Experimental in docs/stability.md. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_insight_application_clients_count
+    instrument: gauge
+    unit: "{client}"
+    stability: development
+    brief: "Meraki Insight application client count over the most recent complete 5-minute bucket (windowed count, not a monotonic counter)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Meraki Insight application info (application_id -> name); value is always 1"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+      - ref: name
+        requirement_level: required
+  - name: meraki_insight_application_lan_latency_seconds
+    instrument: gauge
+    unit: "s"
+    stability: development
+    brief: "Meraki Insight application LAN latency in seconds (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_lan_loss_percent
+    instrument: gauge
+    unit: "%"
+    stability: development
+    brief: "Meraki Insight application LAN loss percent (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_recv_bytes_per_second
+    instrument: gauge
+    unit: "By/s"
+    stability: development
+    brief: "Meraki Insight application bytes received per second (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_response_duration_seconds
+    instrument: gauge
+    unit: "s"
+    stability: development
+    brief: "Meraki Insight application response duration in seconds (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_sent_bytes_per_second
+    instrument: gauge
+    unit: "By/s"
+    stability: development
+    brief: "Meraki Insight application bytes sent per second (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_wan_latency_seconds
+    instrument: gauge
+    unit: "s"
+    stability: development
+    brief: "Meraki Insight application WAN latency in seconds (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_application_wan_loss_percent
+    instrument: gauge
+    unit: "%"
+    stability: development
+    brief: "Meraki Insight application WAN loss percent (most recent complete 5-minute bucket over the trailing hour)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: application_id
+        requirement_level: required
+  - name: meraki_insight_applications
+    instrument: gauge
+    unit: "{application}"
+    stability: development
+    brief: "Number of applications in the organization's Meraki Insight monitored set"
+    attributes:
+      - ref: org_id
+        requirement_level: required

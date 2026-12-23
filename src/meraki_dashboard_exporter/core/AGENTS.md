@@ -9,8 +9,9 @@
   instrumentation (`CollectorMetricName`) `io_m7kni_exporter_*` for the names every exporter shares,
   `otel_sdk_exporter_*` for OTLP delivery, and `meraki_exporter_*` for the rest.
 - `constants/semconv.py` is generated from `telemetry/registry` by `just semconv` (needs Docker).
-  Define a new exporter metric there first. `tests/unit/test_telemetry_registry.py` fails when the
-  registry and the registered instruments differ.
+  Define a new metric or label there first, then point an enum member at the generated constant.
+  `tests/unit/test_telemetry_registry.py` fails when a registered instrument differs from the
+  registry in name, type, help text or labels.
 - `ConfigMetricName` is deliberately an empty enum. Configuration-change metrics live under
   `OrgMetricName`; it does not need populating.
 - `CollectorProtocol` is not in the module its name suggests: it is in `collector.py`.

@@ -1,0 +1,442 @@
+file_format: definition/2
+
+# MT sensor metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_mt_alert_profiles
+    instrument: gauge
+    unit: "{profile}"
+    stability: stable
+    brief: "Count of configured MT sensor alert profiles per network"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mt_alerting_sensors_count
+    instrument: gauge
+    unit: "{sensor}"
+    stability: stable
+    brief: "Count of currently-alerting MT sensors per network per metric"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: metric
+        requirement_level: required
+  - name: meraki_mt_apparent_power_va
+    instrument: gauge
+    unit: "V.A"
+    stability: stable
+    brief: "Apparent power in volt-amperes"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_battery_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Battery level percentage"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_button_last_press_timestamp_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Unix timestamp (seconds) of the last observed press via polling; individual presses between polls are not guaranteed to be captured - webhook sensorAlert events are the reliable path"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: press_type
+        requirement_level: required
+  - name: meraki_mt_co2_ppm
+    instrument: gauge
+    unit: "[ppm]"
+    stability: stable
+    brief: "CO2 level in parts per million"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_current_amps
+    instrument: gauge
+    unit: "A"
+    stability: stable
+    brief: "Current in amperes"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_door_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Door sensor status (1 = open, 0 = closed)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_downstream_power_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Downstream power status (1 = enabled, 0 = disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_frequency_hz
+    instrument: gauge
+    unit: "Hz"
+    stability: stable
+    brief: "Frequency in hertz"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_gateway_last_connected_timestamp_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "MT sensor-to-gateway last-connected Unix timestamp (seconds)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: gateway_serial
+        requirement_level: required
+  - name: meraki_mt_gateway_rssi
+    instrument: gauge
+    unit: "dBm"
+    stability: stable
+    brief: "MT sensor-to-gateway RSSI (dBm)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: gateway_serial
+        requirement_level: required
+  - name: meraki_mt_humidity_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Humidity percentage"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_indoor_air_quality_score
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Indoor air quality score (0-100)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_no2_ppb
+    instrument: gauge
+    unit: "[ppb]"
+    stability: stable
+    brief: "NO2 (nitrogen dioxide) concentration in parts per billion"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_noise_db
+    instrument: gauge
+    unit: "dB"
+    stability: stable
+    brief: "Noise level in decibels"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_o3_ppb
+    instrument: gauge
+    unit: "[ppb]"
+    stability: stable
+    brief: "O3 (ozone) concentration in parts per billion"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_pm10_ug_m3
+    instrument: gauge
+    unit: "ug/m3"
+    stability: stable
+    brief: "PM10 particulate matter in micrograms per cubic meter"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_pm25_ug_m3
+    instrument: gauge
+    unit: "ug/m3"
+    stability: stable
+    brief: "PM2.5 particulate matter in micrograms per cubic meter"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_power_factor_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Power factor percentage"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_reading_timestamp_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Unix timestamp (seconds) of the latest reading the API holds for this sensor and metric; alert on time() minus this value to detect a sensor that stopped reporting"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: metric
+        requirement_level: required
+  - name: meraki_mt_real_power_watts
+    instrument: gauge
+    unit: "W"
+    stability: stable
+    brief: "Real power in watts"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_related_device_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "MT sensor to related-device link info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: sensor_serial
+        requirement_level: required
+      - ref: related_serial
+        requirement_level: required
+      - ref: product_type
+        requirement_level: required
+  - name: meraki_mt_remote_lockout_status
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Remote lockout switch status (1 = locked, 0 = unlocked)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_temperature_celsius
+    instrument: gauge
+    unit: "Cel"
+    stability: stable
+    brief: "Temperature reading in Celsius"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_tvoc_ppb
+    instrument: gauge
+    unit: "[ppb]"
+    stability: stable
+    brief: "Total volatile organic compounds in parts per billion"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_voltage_volts
+    instrument: gauge
+    unit: "V"
+    stability: stable
+    brief: "Voltage in volts"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mt_water_detected
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Water detection status (1 = detected, 0 = not detected)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required

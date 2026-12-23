@@ -11,5 +11,6 @@ templates:
         metrics: (.metrics | sort_by(.name)),
         dotted_attributes: (
           [.metrics[].attributes[]? | .key | select(contains("."))] | unique
-        )
+        ),
+        labels: ([.metrics[].attributes[]? | .key | gsub("[.]"; "_")] | unique)
       }

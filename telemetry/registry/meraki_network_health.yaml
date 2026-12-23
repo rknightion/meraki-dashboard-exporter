@@ -1,0 +1,252 @@
+file_format: definition/2
+
+# Network health metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_ap_channel_utilization_2_4ghz_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "2.4GHz channel utilization percentage per AP, 10-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: utilization_type
+        requirement_level: required
+  - name: meraki_ap_channel_utilization_5ghz_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "5GHz channel utilization percentage per AP, 10-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: utilization_type
+        requirement_level: required
+  - name: meraki_ap_channel_utilization_6ghz_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "6GHz channel utilization percentage per AP, 10-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: utilization_type
+        requirement_level: required
+  - name: meraki_mr_air_marshal_bssids_by_threat_type_count
+    instrument: gauge
+    unit: "{bssid}"
+    stability: stable
+    brief: "Number of Air Marshal BSSIDs observed by threat type, last hour (rogue/spoof/other; entries without a threat-type field are not counted)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: threat_type
+        requirement_level: required
+  - name: meraki_mr_air_marshal_bssids_count
+    instrument: gauge
+    unit: "{bssid}"
+    stability: stable
+    brief: "Total number of BSSIDs across all Air Marshal SSID entries, last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_air_marshal_contained_bssids_count
+    instrument: gauge
+    unit: "{bssid}"
+    stability: stable
+    brief: "Number of Air Marshal BSSIDs currently contained, last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_air_marshal_ssids_count
+    instrument: gauge
+    unit: "{ssid}"
+    stability: stable
+    brief: "Number of foreign SSID entries observed by Air Marshal over the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_air_marshal_wired_detected_count
+    instrument: gauge
+    unit: "{ssid}"
+    stability: stable
+    brief: "Number of Air Marshal SSID entries also detected on the wired network, last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_device_latency_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "MR access point average wireless latency in seconds by traffic class, 1-h window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: traffic_class
+        requirement_level: required
+  - name: meraki_mr_mesh_route_metric
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Wireless mesh route quality metric from repeater to gateway AP, unitless, lower is better"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_mr_mesh_throughput_bytes_per_second
+    instrument: gauge
+    unit: "By/s"
+    stability: stable
+    brief: "Wireless mesh repeater link throughput in bytes per second (API Mbps x1e6/8)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_mr_mesh_usage_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Wireless mesh link utilization percentage (0-100)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+  - name: meraki_mr_network_client_latency_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Network-wide average wireless client latency in seconds by traffic class, 1-h window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: traffic_class
+        requirement_level: required
+  - name: meraki_mr_ssid_failed_connections_count
+    instrument: gauge
+    unit: "{connection}"
+    stability: stable
+    brief: "Failed wireless connections by SSID and failure step over the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+      - ref: failure_step
+        requirement_level: required
+  - name: meraki_network_bluetooth_clients_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Number of Bluetooth clients detected by MR devices in the last 5 minutes"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_network_channel_utilization_2_4ghz_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Network-wide average 2.4GHz channel utilization percentage, 10-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: utilization_type
+        requirement_level: required
+  - name: meraki_network_channel_utilization_5ghz_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Network-wide average 5GHz channel utilization percentage, 10-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: utilization_type
+        requirement_level: required
+  - name: meraki_network_channel_utilization_6ghz_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Network-wide average 6GHz channel utilization percentage, 10-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: utilization_type
+        requirement_level: required
+  - name: meraki_network_wireless_download_bytes_per_second
+    instrument: gauge
+    unit: "By/s"
+    stability: stable
+    brief: "Network-wide wireless download bandwidth in bytes per second, 5-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_network_wireless_upload_bytes_per_second
+    instrument: gauge
+    unit: "By/s"
+    stability: stable
+    brief: "Network-wide wireless upload bandwidth in bytes per second, 5-min bucket"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
