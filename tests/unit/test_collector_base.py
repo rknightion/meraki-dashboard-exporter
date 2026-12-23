@@ -10,6 +10,7 @@ from prometheus_client import Counter, Gauge, Histogram
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from tests.helpers.base import BaseCollectorTest
 from tests.helpers.factories import OrganizationFactory
+from tests.helpers.inventory import empty_inventory
 
 
 class DummyCollectorImpl(MetricCollector):
@@ -64,6 +65,7 @@ class TestMetricCollector(BaseCollectorTest):
         DummyCollectorImpl(
             api=MagicMock(),
             settings=settings,
+            inventory=empty_inventory(),
             registry=isolated_registry,
         )
 
@@ -148,7 +150,10 @@ class TestMetricCollector(BaseCollectorTest):
         """Test collection with error handling."""
         # Create error collector
         collector = ErrorCollectorImpl(
-            api=mock_api_builder.build(), settings=settings, registry=isolated_registry
+            api=mock_api_builder.build(),
+            settings=settings,
+            inventory=empty_inventory(),
+            registry=isolated_registry,
         )
 
         # Should raise the exception
@@ -203,6 +208,7 @@ class TestEndpointGroupPlumbing(BaseCollectorTest):
         return DummyCollectorImpl(
             api=MagicMock(),
             settings=settings,
+            inventory=empty_inventory(),
             registry=isolated_registry,
             scheduler=scheduler,
         )
@@ -267,6 +273,7 @@ class TestSetMetricTTLPassthrough(BaseCollectorTest):
         return DummyCollectorImpl(
             api=MagicMock(),
             settings=settings,
+            inventory=empty_inventory(),
             registry=isolated_registry,
         )
 
@@ -343,6 +350,7 @@ class TestDisabledMetrics:
         return DummyCollectorImpl(
             api=MagicMock(),
             settings=_SettingsShim(),
+            inventory=empty_inventory(),
             registry=registry,
         )
 

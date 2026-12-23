@@ -11,6 +11,7 @@ from prometheus_client import Gauge
 from meraki_dashboard_exporter.collectors.devices.mr.catalyst import MRCatalystCollector
 from meraki_dashboard_exporter.core.constants.metrics_constants import MRMetricName
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 
 def _make_gauge(name: object, description: str, labelnames: list[str]) -> Gauge:
@@ -33,7 +34,7 @@ class TestMRCatalystCollector:
         parent = MagicMock()
         parent.api = mock_api
         parent.settings = MagicMock()
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         parent.rate_limiter = None
         parent._create_gauge = MagicMock(side_effect=_make_gauge)
         parent._should_run_group = MagicMock(return_value=True)

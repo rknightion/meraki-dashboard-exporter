@@ -10,6 +10,7 @@ from prometheus_client import Gauge
 
 from meraki_dashboard_exporter.collectors.devices.ms_power import MSPowerCollector
 from meraki_dashboard_exporter.core.domain_models import DevicePowerModuleStatus
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -33,7 +34,7 @@ class TestMSPowerCollector:
         parent.settings = MagicMock()
         parent.rate_limiter = None
         # No inventory means no NetworkFilter — collectors emit all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
 
         def create_gauge(name, description, labelnames):
             return Gauge(name.value, description, labelnames)

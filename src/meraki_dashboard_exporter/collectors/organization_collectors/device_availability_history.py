@@ -106,11 +106,7 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 events = await self._fetch_availability_change_history(org_id)
-                allowed_network_ids = (
-                    await self.inventory.get_allowed_network_ids(org_id)
-                    if self.inventory is not None
-                    else None
-                )
+                allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
 
             # Fetch succeeded — record the group ran so gating stretches.
             self.parent._mark_group_ran(EndpointGroupName.ORG_AVAILABILITY_HISTORY)

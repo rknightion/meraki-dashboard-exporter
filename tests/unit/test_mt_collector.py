@@ -11,9 +11,10 @@ from meraki_dashboard_exporter.collectors.devices import mt as mt_module
 from meraki_dashboard_exporter.collectors.devices.mt import MTCollector
 from meraki_dashboard_exporter.collectors.mt_sensor import MTSensorCollector
 from meraki_dashboard_exporter.core.domain_models import SensorMeasurement
-from meraki_dashboard_exporter.core.error_handling import NothingCollectedError, RetryableAPIError
+from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
 from tests.helpers.base import BaseCollectorTest
 from tests.helpers.factories import OrganizationFactory
+from tests.helpers.inventory import empty_inventory
 
 
 class TestMTCollector(BaseCollectorTest):
@@ -22,9 +23,9 @@ class TestMTCollector(BaseCollectorTest):
     collector_class = MTSensorCollector  # We'll test through the main sensor collector
 
     @pytest.fixture
-    def device_collector(self, mock_api, settings, isolated_registry):
+    def device_collector(self, mock_api, settings, inventory, isolated_registry):
         """Create a device collector for testing MT device metrics."""
-        return DeviceCollector(api=mock_api, settings=settings)
+        return DeviceCollector(api=mock_api, settings=settings, inventory=inventory)
 
     @pytest.fixture
     def mt_collector(self, device_collector):
@@ -507,30 +508,7 @@ class TestMTCollector(BaseCollectorTest):
 
         await mt_collector._collect_org_sensors("123456", "Test Org")
 
-        # The device fetch (fallback path, no inventory) also goes through the
-        # rate limiter -- assert the sensor-readings acquisition specifically,
-        # not that it was the only call.
         mock_rate_limiter.acquire.assert_any_await("123456", "getOrganizationSensorReadingsLatest")
-
-    # --- F-061: validate_response_format on standalone fetchers ---
-
-    async def test_fetch_sensor_devices_validates_error_shape(self, mt_collector):
-        """F-061: SDK exhausted-retry error dict is normalized via validate_response_format."""
-        mt_collector.api.organizations.getOrganizationDevices = MagicMock(
-            return_value={"errors": ["rate limit exceeded"]}
-        )
-
-        with pytest.raises(RetryableAPIError):
-            await mt_collector._fetch_sensor_devices("123456")
-
-    async def test_fetch_organizations_validates_error_shape(self, mt_collector):
-        """F-061: SDK exhausted-retry error dict is normalized via validate_response_format."""
-        mt_collector.api.organizations.getOrganizations = MagicMock(
-            return_value={"errors": ["rate limit exceeded"]}
-        )
-
-        with pytest.raises(RetryableAPIError):
-            await mt_collector._fetch_organizations()
 
     # --- F-031 / F-089: NetworkFilter enforcement on org-wide sensor readings ---
 
@@ -583,19 +561,17 @@ class TestMTCollector(BaseCollectorTest):
         mt_collector._collect_org_sensors.assert_awaited_once_with("org1", "Provided Org", due=True)
 
     async def test_collect_sensor_metrics_uses_inventory_org_list(self, mt_collector):
-        """F-092: org list comes from the inventory cache, not getOrganizations, when available."""
+        """F-092: org list comes from the inventory cache, not getOrganizations."""
         mock_inventory = MagicMock()
         mock_inventory.get_organizations = AsyncMock(return_value=[{"id": "orgA", "name": "A"}])
         mt_collector.parent.inventory = mock_inventory
         mt_collector._collect_org_sensors = AsyncMock()
         mt_collector._collect_org_gateway_connections = AsyncMock()
-        mt_collector._fetch_organizations = AsyncMock(return_value=[])
         mt_collector._get_org_name = AsyncMock(return_value="A")
 
         await mt_collector.collect_sensor_metrics()
 
         mock_inventory.get_organizations.assert_awaited()
-        mt_collector._fetch_organizations.assert_not_called()
         mt_collector._collect_org_sensors.assert_awaited_once_with("orgA", "A", due=True)
 
     async def test_get_org_name_prefers_inventory_cache(self, mt_collector):
@@ -773,7 +749,7 @@ class TestMTExpirationTracking(BaseCollectorTest):
         """F-021: emitting the gateway RSSI gauge records an expiration-tracking update."""
         collector.expiration_manager = MagicMock()
         mt = collector.mt_collector
-        mt.parent.inventory = None
+        mt.parent.inventory = empty_inventory()
         connections = [
             {
                 "rssi": -55,
@@ -976,9 +952,9 @@ class TestMTButtonPresses(BaseCollectorTest):
     collector_class = MTSensorCollector
 
     @pytest.fixture
-    def device_collector(self, mock_api, settings, isolated_registry):
+    def device_collector(self, mock_api, settings, inventory, isolated_registry):
         """Create a device collector for testing MT device metrics."""
-        return DeviceCollector(api=mock_api, settings=settings)
+        return DeviceCollector(api=mock_api, settings=settings, inventory=inventory)
 
     @pytest.fixture
     def mt_collector(self, device_collector):

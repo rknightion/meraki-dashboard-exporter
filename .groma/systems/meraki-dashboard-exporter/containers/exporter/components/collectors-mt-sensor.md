@@ -12,10 +12,10 @@ groma:
 description: Fast-tier environmental sensor readings
 ---
 
-`MTSensorCollector` collects MT sensor readings on their own high-priority endpoint group, using the MT device-family collector in its standalone form.
+`MTSensorCollector` collects MT sensor readings on their own high-priority endpoint group, using the MT device-family collector with itself as the parent.
 
 ## Relationships
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [src/meraki_dashboard_exporter/collectors/mt_sensor.py](../../../../../../src/meraki_dashboard_exporter/collectors/mt_sensor.py) | [src/meraki_dashboard_exporter/collectors/devices/mt.py](../../../../../../src/meraki_dashboard_exporter/collectors/devices/mt.py) | Reuses MT collector | MTCollector.as_standalone |
+| [src/meraki_dashboard_exporter/collectors/mt_sensor.py](../../../../../../src/meraki_dashboard_exporter/collectors/mt_sensor.py) | [src/meraki_dashboard_exporter/collectors/devices/mt.py](../../../../../../src/meraki_dashboard_exporter/collectors/devices/mt.py) | Reuses MT collector | MTCollector |

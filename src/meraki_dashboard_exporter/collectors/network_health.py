@@ -161,8 +161,8 @@ class NetworkHealthCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -173,8 +173,8 @@ class NetworkHealthCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
@@ -441,18 +441,7 @@ class NetworkHealthCollector(MetricCollector):
         list[dict[str, Any]] | None
             List of organizations or None on error.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for NetworkHealthCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         # No _track_api_call here: inventory.get_organizations() is served from the
         # inventory cache (the cache accounts for its own real upstream calls);
         # counting it here inflated the exporter's API-budget telemetry on cache hits.
@@ -749,18 +738,7 @@ class NetworkHealthCollector(MetricCollector):
         list[dict[str, Any]]
             List of networks.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for NetworkHealthCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         # No _track_api_call here: inventory.get_networks() is served from the
         # inventory cache (the cache accounts for its own real upstream calls);
         # counting it here inflated the exporter's API-budget telemetry on cache hits.

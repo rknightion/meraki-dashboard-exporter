@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from ..core.api_facade import facade_for
 from ..core.async_utils import ManagedTaskGroup
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
@@ -20,12 +19,11 @@ from ..core.error_handling import (
     ErrorCategory,
     NothingCollectedError,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ..core.label_helpers import create_device_labels
 from ..core.logging import get_logger
-from ..core.logging_decorators import log_api_call, log_batch_operation
+from ..core.logging_decorators import log_batch_operation
 from ..core.logging_helpers import LogContext, log_metric_collection_summary
 from ..core.metrics import LabelName
 from ..core.otel_tracing import trace_method
@@ -459,8 +457,8 @@ class DeviceCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -472,8 +470,8 @@ class DeviceCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
@@ -495,7 +493,7 @@ class DeviceCollector(MetricCollector):
         self.mr_collector = MRCollector(self)
         self.ms_collector = MSCollector(self)
         self.ms_stack_collector = MSStackCollector(self)
-        self.mt_collector = MTCollector.as_subcollector(self)
+        self.mt_collector = MTCollector(self)
         self.mv_collector = MVCollector(self)
         self.mx_collector = MXCollector(self)
         # Org-wide standalone sub-collectors (not per-device-type dispatched)
@@ -728,18 +726,7 @@ class DeviceCollector(MetricCollector):
         list[dict[str, Any]]
             List of organizations.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for DeviceCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         return await self.inventory.get_organizations()
 
     @trace_method("process.organization")
@@ -794,29 +781,22 @@ class DeviceCollector(MetricCollector):
                 availability_due = self._should_run_group(EndpointGroupName.DEVICE_AVAILABILITY)
                 availabilities: list[dict[str, Any]] = []
                 if availability_due:
-                    # #629 / #974: the two fetch paths fail differently and both are
-                    # handled here. The inventory path (always taken in production)
-                    # raises on an API error, rate-limit exhaustion or timeout; the
-                    # direct path (no inventory) returns None instead. Either way
-                    # the failure must not cancel the other device families, and
-                    # must not be written as "every device is offline".
-                    # Only mark the group ran when the fetch succeeded (a list,
-                    # including a successful-empty []). On failure the group is
+                    # #629 / #974: the inventory raises on an API error, rate-limit
+                    # exhaustion or timeout. The failure must not cancel the other
+                    # device families, and must not be written as "every device is
+                    # offline". Only mark the group ran when the fetch succeeded
+                    # (including a successful-empty []). On failure the group is
                     # left unmarked so the scheduler spaces the retry, and
                     # availability_due is cleared so this pass skips device_up and
                     # device_status_info and those series ride their TTL.
                     # Only Exception is caught: cancellation must propagate.
-                    fetched: list[dict[str, Any]] | None
                     try:
-                        fetched = await self._fetch_device_availabilities(org_id)
+                        availabilities = await self.inventory.get_device_availabilities(org_id)
                     except Exception as exc:
                         logger.exception("Failed to fetch device availabilities", org_id=org_id)
                         self._track_error(categorize_error(exc))
-                        fetched = None
-                    if fetched is None:
                         availability_due = False
                     else:
-                        availabilities = fetched
                         self._mark_group_ran(EndpointGroupName.DEVICE_AVAILABILITY)
 
                 logger.debug(
@@ -1279,9 +1259,7 @@ class DeviceCollector(MetricCollector):
         """
         try:
             # Get networks for connection stats collection
-            networks: list[dict[str, Any]] = []
-            if self.inventory:
-                networks = await self.inventory.get_networks(org_id)
+            networks = await self.inventory.get_networks(org_id)
 
             # Collect wireless client counts (org-wide - replaces per-device getDeviceWirelessStatus)
             try:
@@ -1374,9 +1352,7 @@ class DeviceCollector(MetricCollector):
 
             # Collect switch stack metrics
             try:
-                networks: list[dict[str, Any]] = []
-                if self.inventory:
-                    networks = await self.inventory.get_networks(org_id)
+                networks = await self.inventory.get_networks(org_id)
                 await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
             except Exception as exc:
                 logger.exception("Failed to collect switch stack metrics")
@@ -1481,9 +1457,7 @@ class DeviceCollector(MetricCollector):
 
             # Collect firewall rules (SLOW tier: per-network API calls)
             try:
-                networks: list[dict[str, Any]] = []
-                if self.inventory:
-                    networks = await self.inventory.get_networks(org_id)
+                networks = await self.inventory.get_networks(org_id)
                 vmx_only_by_network: dict[str, bool] = {}
                 for info in device_lookup.values():
                     network_id = info.get("network_id")
@@ -1751,11 +1725,6 @@ class DeviceCollector(MetricCollector):
             List of networks (filtered by the configured NetworkFilter).
 
         """
-        if self.inventory is None:
-            raise RuntimeError(
-                "Inventory service not configured for DeviceCollector. "
-                "POE aggregation requires inventory to apply the network filter."
-            )
         with LogContext(org_id=org_id):
             return await self.inventory.get_networks(org_id)
 
@@ -1826,73 +1795,6 @@ class DeviceCollector(MetricCollector):
         list[dict[str, Any]] | None
             List of devices or None on error.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for DeviceCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         self._track_api_call("getOrganizationDevices")
         return await self.inventory.get_devices(org_id)
-
-    async def _fetch_device_availabilities(self, org_id: str) -> list[dict[str, Any]] | None:
-        """Fetch device availabilities for an organization.
-
-        Uses inventory cache if available (1-min TTL), otherwise falls back to direct API call.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of device availabilities or None on error.
-
-        """
-        if self.inventory:
-            logger.debug("Using inventory cache for device availabilities", org_id=org_id)
-            return await self.inventory.get_device_availabilities(org_id)
-
-        # Fallback to direct API call
-        result = await self._fetch_device_availabilities_direct(org_id)
-        return cast(list[dict[str, Any]] | None, result)
-
-    @log_api_call("getOrganizationDevicesAvailabilities")
-    @with_error_handling(
-        operation="Fetch device availabilities",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_device_availabilities_direct(self, org_id: str) -> list[dict[str, Any]] | None:
-        """Fetch device availabilities directly from API (fallback when inventory unavailable).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of device availabilities or None on error.
-
-        """
-        with LogContext(org_id=org_id):
-            availabilities = await facade_for(self).call(
-                "getOrganizationDevicesAvailabilities",
-                self.api.organizations.getOrganizationDevicesAvailabilities,
-                org_id,
-                total_pages="all",
-            )
-            availabilities = validate_response_format(
-                availabilities, expected_type=list, operation="getOrganizationDevicesAvailabilities"
-            )
-            return cast(list[dict[str, Any]], availabilities)

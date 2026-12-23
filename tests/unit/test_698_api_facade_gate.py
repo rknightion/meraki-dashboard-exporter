@@ -10,7 +10,6 @@ _OWNED_ROOTS = (
     _SOURCE_ROOT / "api",
     _SOURCE_ROOT / "services",
     _SOURCE_ROOT / "collectors",
-    _SOURCE_ROOT / "core" / "api_helpers.py",
     _SOURCE_ROOT / "core" / "discovery.py",
 )
 _EXEMPTIONS = {

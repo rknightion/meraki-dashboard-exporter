@@ -66,11 +66,9 @@ For metric names, attribute names and new configuration keys follow `.github/tel
 - **Every network fetch goes through `OrganizationInventory.get_networks(org_id)`**, the single
   enforcement point for `NetworkFilter` (`core/network_filter.py`, `NetworkFilterSettings` in
   `core/config_models.py`). A direct `getOrganizationNetworks` call from a collector is forbidden.
-  Exactly three sites are sanctioned: `core/discovery.py::DiscoveryService` (startup audit, the one
-  deliberately **unfiltered** bypass), and the two inventory-unavailable fallbacks
-  `collectors/alerts.py::AlertsCollector._fetch_networks_direct` and
-  `core/api_helpers.py::APIHelper._fetch_networks_direct`, each of which reapplies `NetworkFilter`
-  itself.
+  One site is sanctioned: `core/discovery.py::DiscoveryService` (startup audit, deliberately
+  **unfiltered**). The inventory is a required argument of every collector, so a collector neither
+  checks for it nor fetches the organisation, network or device lists itself.
 - **Wrap a new fetcher with `core.error_handling.validate_response_format`.** The SDK's
   exhausted-retry error shape otherwise reaches the parser looking like a response.
 - Metric and label names come from the enums (`core/constants/metrics_constants.py`, `LabelName`

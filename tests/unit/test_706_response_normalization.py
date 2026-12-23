@@ -18,10 +18,6 @@ _ROOT = Path(__file__).parents[2]
             "collect_for_network",
         ),
         (
-            "src/meraki_dashboard_exporter/collectors/devices/mt.py",
-            "_fetch_sensor_devices",
-        ),
-        (
             "src/meraki_dashboard_exporter/collectors/organization.py",
             "_collect_device_counts_by_model",
         ),

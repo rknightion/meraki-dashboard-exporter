@@ -34,6 +34,7 @@ from tests.helpers.factories import (
     NetworkFactory,
     OrganizationFactory,
 )
+from tests.helpers.inventory import empty_inventory
 
 # ======================================================================
 # MV: mv_analytics + mv_sense_config fan-out mark semantics
@@ -57,7 +58,7 @@ class TestMVGateSemantics:
         parent.api = mock_api
         parent.settings = MagicMock()
         parent.rate_limiter = None
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         parent._group_interval = MagicMock(return_value=900.0)
         parent._group_ttl_seconds = MagicMock(return_value=1800.0)
         parent._should_run_group = MagicMock(return_value=True)
@@ -244,7 +245,6 @@ class TestClientsListGateSemantics(BaseCollectorTest):
             inventory=inventory,
             scheduler=sched,
         )
-        collector.api_helper.api = api
         return collector
 
     async def test_not_marked_when_all_networks_fail(

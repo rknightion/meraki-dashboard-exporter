@@ -23,6 +23,7 @@ from meraki_dashboard_exporter.collectors.devices.mr.performance import (
     MRPerformanceCollector,
 )
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 
 def _make_parent() -> MagicMock:
@@ -36,7 +37,7 @@ def _make_parent() -> MagicMock:
     parent.api.wireless = MagicMock()
     parent.settings = MagicMock()
     parent.settings.api.batch_size = 20
-    parent.inventory = None
+    parent.inventory = empty_inventory()
     parent.rate_limiter = None
     parent._should_run_group = MagicMock(return_value=True)
     parent._group_ttl_seconds = MagicMock(return_value=600.0)

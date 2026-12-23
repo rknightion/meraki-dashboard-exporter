@@ -26,7 +26,7 @@
 > Note: Most of the bypass cases originally flagged in this audit
 > (`NetworkHealthCollector`, `MSCollector.collect_stp_priorities`,
 > `MRWirelessCollector._build_ssid_to_network_mapping`, `RFHealthCollector`,
-> and `OrganizationCollector` device-availability fallback) have since been
+> `MTCollector`, and `OrganizationCollector` device availability) have since been
 > routed through the shared `OrganizationInventory` service. The remaining
 > known bypasses are documented in the "Remaining bypasses" section.
 
@@ -38,11 +38,11 @@ Per-org calls fetch data for an entire organization in one request, which is the
 
 | Endpoint | Collector File | Notes |
 |----------|---------------|-------|
-| `getOrganizations` | `core/discovery.py`, `collectors/alerts.py`, `collectors/config.py`, `collectors/devices/mt.py`, `services/inventory.py` | Multiple collectors fetch this independently; inventory caches it |
-| `getOrganization` | `core/api_helpers.py`, `collectors/alerts.py`, `collectors/config.py`, `collectors/devices/mt.py`, `services/inventory.py` | Single-org mode fallback (inventory resolves the real org name here) |
-| `getOrganizationNetworks` | `core/api_helpers.py`, `collectors/device.py`, `collectors/network_health.py`, `collectors/devices/ms.py`, `collectors/devices/mr/wireless.py`, `collectors/alerts.py`, `services/inventory.py` | Heavily used; some bypass inventory cache |
-| `getOrganizationDevices` | `core/api_helpers.py`, `collectors/devices/mt.py`, `collectors/network_health_collectors/rf_health.py`, `services/inventory.py` | Some bypass inventory cache |
-| `getOrganizationDevicesAvailabilities` | `collectors/device.py`, `collectors/organization.py`, `services/inventory.py` | Partially cached via inventory |
+| `getOrganizations` | `core/discovery.py`, `services/inventory.py` | Collectors read the inventory's cached list |
+| `getOrganization` | `core/discovery.py`, `services/inventory.py` | Single-org mode (inventory resolves the real org name here) |
+| `getOrganizationNetworks` | `core/discovery.py`, `services/inventory.py` | Collectors read the inventory's cached, filtered list |
+| `getOrganizationDevices` | `services/inventory.py` | Collectors read the inventory's cached, filtered list |
+| `getOrganizationDevicesAvailabilities` | `services/inventory.py` | Collectors read the inventory's cached, filtered list |
 | `getOrganizationDevicesOverviewByModel` | `collectors/organization.py:479` | Per-org, org-level summary |
 | `getOrganizationDevicesSystemMemoryUsageHistoryByInterval` | `collectors/devices/base.py:107` | Per-org memory history |
 | `getOrganizationDevicesPacketCaptureCaptures` | `collectors/organization.py:627` | Per-org |
@@ -122,51 +122,18 @@ The `OrganizationInventory` service (`services/inventory.py`) caches the followi
 
 ## Remaining bypasses
 
-The following remaining-bypass endpoints are still called outside the shared `OrganizationInventory`
-cache. The bypasses previously flagged for `NetworkHealthCollector`,
-`MSCollector.collect_stp_priorities`, `MRWirelessCollector._build_ssid_to_network_mapping`,
-and `RFHealthCollector` have been resolved (they now use
-`self.(parent.)inventory.get_networks()` / `get_devices()` and the
-configured network filter applies).
-
-| Endpoint | Called By | Recommendation |
-|----------|-----------|----------------|
-| `getOrganizations` | `core/discovery.py` (startup, intentional), `collectors/devices/mt.py:_fetch_organizations()` | `MTCollector` could use the shared inventory if wired with one |
-| `getOrganizationDevices` | `collectors/devices/mt.py:_fetch_sensor_devices()` | Use `inventory.get_devices(org_id)` and filter locally for `productTypes=[SENSOR]` |
-| `getOrganizationDevicesAvailabilities` | `collectors/organization.py:_collect_device_availability_metrics()` (fallback path only when `self.inventory is None`) | Inventory is normally injected; the fallback path should be unreachable in production |
-| `getOrganizationNetworks` | `collectors/alerts.py:_fetch_networks_direct()` (fallback only when inventory is unavailable) | Fallback applies the network filter; reachable only if inventory is missing |
-
-### Detail: `MTCollector`
-
-`collectors/devices/mt.py:_fetch_organizations()` and
-`_fetch_sensor_devices()` call `getOrganizations` and `getOrganizationDevices`
-directly. The `MTCollector` is a standalone (FAST-tier) collector and may
-not currently have an inventory service injected. Wiring it through the
-shared inventory would let it benefit from cache deduplication when running
-alongside the other tiered collectors.
+One caller fetches these lists outside the shared `OrganizationInventory` cache:
+`core/discovery.py` reads the organisations and their networks once at startup. That
+is intentional, because it reports what the API key can see before the network filter applies. Every
+collector is built with the inventory and has no direct fetch of its own.
 
 ---
 
 ## Recommendations
 
-The bulk of the original recommendations have been implemented as part of the
-inventory routing refactor (`NetworkHealthCollector`, `MSCollector` STP,
-`MRWirelessCollector` SSID mapping, `RFHealthCollector`, and the
-`OrganizationCollector` availability path now all use the shared inventory).
-
-### Outstanding: route `MTCollector` through the shared inventory (Low-Medium Impact)
-
-**Files:** `collectors/devices/mt.py:_fetch_organizations()`,
-`collectors/devices/mt.py:_fetch_sensor_devices()`
-
-**Change:** Wire `MTCollector` with the shared `OrganizationInventory` and
-replace the direct `getOrganizations` / `getOrganizationDevices` calls with
-`inventory.get_organizations()` / `inventory.get_devices(org_id)` (filtering
-locally for `productTypes=[SENSOR]`).
-
-**Savings:** Removes 1 `getOrganizations` and 1 `getOrganizationDevices` call
-per FAST-tier cycle when MT collection is enabled, and ensures the configured
-`NetworkFilter` is applied consistently to sensor devices.
+The original recommendations have been implemented: `NetworkHealthCollector`, `MSCollector` STP,
+`MRWirelessCollector` SSID mapping, `RFHealthCollector`, `MTCollector` and the
+`OrganizationCollector` availability path all use the shared inventory.
 
 ---
 
@@ -185,6 +152,4 @@ Assuming: 1 org, 20 networks (10 wireless), 50 MS switches, 30 MR APs.
 \* Per-device calls for MS port statuses are only made when `MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT` is `false`.
 
 The ~15% reduction projected by the original audit has largely been realised
-via the inventory-routing refactor. Remaining opportunities (notably
-`MTCollector`) are smaller in absolute call count but worth picking up for
-consistency and to ensure the network filter applies uniformly.
+via the inventory-routing refactor.

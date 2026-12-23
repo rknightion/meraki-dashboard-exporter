@@ -10,7 +10,6 @@ resolves ``self.rate_limiter``/``self.parent.rate_limiter`` and calls
   non-calling ``collect_cpu_load`` wrapper — the wrapper made no direct SDK call, so
   decorating it acquired one token per invocation while N batch calls ran un-throttled;
   moving it also prevents double-acquire)
-* ``MTCollector._get_org_name`` inventory-less fallback (explicit, parent-None safe)
 * ``MSCollector.collect_stp_priorities``'s nested per-network STP fetch (explicit)
 
 These tests pin that each site acquires the limiter, keyed by the owning org, and that
@@ -27,7 +26,7 @@ from meraki_dashboard_exporter.collectors.devices.mr.performance import (
     MRPerformanceCollector,
 )
 from meraki_dashboard_exporter.collectors.devices.ms import MSCollector
-from meraki_dashboard_exporter.collectors.devices.mt import MTCollector
+from tests.helpers.inventory import empty_inventory
 
 
 def _limiter() -> MagicMock:
@@ -41,7 +40,7 @@ def _gauge_parent() -> MagicMock:
     """Parent stub that hands out real gauges and a working ``_set_metric``."""
     parent = MagicMock()
     parent.settings = MagicMock()
-    parent.inventory = None
+    parent.inventory = empty_inventory()
     parent.rate_limiter = _limiter()
 
     def create_gauge(name, description, labelnames):
@@ -109,34 +108,6 @@ async def test_mr_cpu_load_acquires_exactly_once_no_double() -> None:
 # --------------------------------------------------------------------------- #
 # Explicit-acquire fallbacks
 # --------------------------------------------------------------------------- #
-
-
-async def test_mt_get_org_name_fallback_acquires() -> None:
-    """MT _get_org_name direct fallback throttles when inventory has no match."""
-    parent = MagicMock()
-    parent.api = MagicMock()
-    parent.api.organizations.getOrganization = MagicMock(return_value={"name": "OrgName"})
-    parent.settings = MagicMock()
-    parent.inventory = MagicMock()
-    parent.inventory.get_organizations = AsyncMock(return_value=[])  # no cache match
-    parent.rate_limiter = _limiter()
-    collector = MTCollector(parent)
-
-    name = await collector._get_org_name("123456")
-
-    assert name == "OrgName"
-    parent.rate_limiter.acquire.assert_awaited_once_with("123456", "getOrganization")
-
-
-async def test_mt_get_org_name_standalone_no_limiter() -> None:
-    """Standalone MT can use the shared test limiter without a production parent graph."""
-    api = MagicMock()
-    api.organizations.getOrganization = MagicMock(return_value={"name": "StandaloneOrg"})
-    collector = MTCollector.as_standalone(api, MagicMock())
-
-    name = await collector._get_org_name("123456")
-
-    assert name == "StandaloneOrg"
 
 
 async def test_ms_stp_fetch_acquires_per_network() -> None:

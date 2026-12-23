@@ -19,6 +19,7 @@ from meraki_dashboard_exporter.collectors.devices.mr.signal_quality import (
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.constants.metrics_constants import MRMetricName
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName, EndpointScheduler, OrgShape
+from tests.helpers.inventory import empty_inventory
 
 
 def _make_gauge(name: object, description: str, labelnames: list[str]) -> Gauge:
@@ -77,7 +78,7 @@ class TestMRSignalQualityCollector:
         parent.settings.api.concurrency_limit = 5
         parent.settings.collectors.collect_ap_signal_quality = True
         parent.settings.collectors.ap_signal_quality_tags = []
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         parent.rate_limiter = None
         parent.scheduler = None
         parent._group_interval = MagicMock(return_value=3600.0)

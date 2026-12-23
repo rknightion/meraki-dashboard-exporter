@@ -12,6 +12,7 @@ from prometheus_client import Gauge
 
 from meraki_dashboard_exporter.collectors.devices.mr import MRCollector
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -46,7 +47,7 @@ class TestMRCollector:
         parent.settings.api.concurrency_limit = 5
         parent.rate_limiter = None
         # No inventory means no NetworkFilter — collectors emit all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
 
         # Create actual gauges for metrics
         gauges = {}
@@ -887,7 +888,7 @@ class TestMRSchedulerGates:
         # ManagedTaskGroup, which needs a real int for asyncio.Semaphore.
         parent.settings.api.concurrency_limit = 5
         parent.rate_limiter = None
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         # Gate open by default; individual skip tests flip this.
         parent._should_run_group = MagicMock(return_value=True)
         parent._group_ttl_seconds = MagicMock(return_value=600.0)

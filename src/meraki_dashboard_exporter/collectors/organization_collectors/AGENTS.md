@@ -1,9 +1,8 @@
 # Organization collectors
 
 Eight org-scoped sub-collector domains under `OrganizationCollector` (`../organization.py`).
-`BaseOrganizationCollector` (`base.py`) adds `self.inventory = getattr(parent, "inventory", None)` on
-top of the shared `parent`/`api`/`settings` wiring, so a sub-collector must handle `inventory` being
-`None`.
+`BaseOrganizationCollector` (`base.py`) adds `self.inventory = parent.inventory` on top of the shared
+`parent`/`api`/`settings` wiring. It is always set.
 
 ## Not every org metric has a file here
 
@@ -34,9 +33,8 @@ response carries network-keyed rows means adding the filter.
 
 ## Inventory caching reaches licences too
 
-`LicenseCollector` prefers `self.inventory.get_licenses_overview(org_id)` (30-minute TTL, licence
-data rarely changes) and only falls back to a direct `getOrganizationLicensesOverview` call when
-`inventory` is unset.
+`LicenseCollector` reads `self.inventory.get_licenses_overview(org_id)` and
+`self.inventory.get_licenses(org_id)` (30-minute TTL, licence data rarely changes).
 
 ## Licensing model branch (license.py)
 

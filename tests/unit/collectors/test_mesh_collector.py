@@ -12,6 +12,7 @@ from meraki_dashboard_exporter.collectors.network_health_collectors import mesh 
 from meraki_dashboard_exporter.collectors.network_health_collectors.mesh import (
     MeshCollector,
 )
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -34,7 +35,7 @@ class TestMeshCollector:
         parent.api = mock_api
         parent.settings = MagicMock()
         parent.rate_limiter = None
-        parent.inventory = None
+        parent.inventory = empty_inventory()
 
         def create_gauge(name, description, labelnames):
             return Gauge(name.value, description, labelnames)

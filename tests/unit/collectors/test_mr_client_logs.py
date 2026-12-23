@@ -29,6 +29,7 @@ from meraki_dashboard_exporter.collectors.devices.mr.client_logs import (
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.error_handling import DataValidationError
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter, DataLogEvent
+from tests.helpers.inventory import empty_inventory
 
 PACKET_LOSS = DataLogEvent.WIRELESS_CLIENT_PACKET_LOSS.value
 SIGNAL_QUALITY = DataLogEvent.WIRELESS_CLIENT_SIGNAL_QUALITY.value
@@ -102,7 +103,7 @@ class _FakeParent:
         # _create_gauge must NEVER be called by a log producer.
         self._create_gauge = MagicMock()
         if allowed_network_ids is None and wireless_clients is None:
-            self.inventory = None
+            self.inventory = empty_inventory()
         else:
             self.inventory = MagicMock()
             self.inventory.get_allowed_network_ids = AsyncMock(

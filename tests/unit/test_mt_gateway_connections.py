@@ -11,6 +11,7 @@ from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.collectors.mt_sensor import MTSensorCollector
 from meraki_dashboard_exporter.core.error_handling import RetryableAPIError
 from tests.helpers.base import BaseCollectorTest
+from tests.helpers.inventory import empty_inventory
 
 
 class TestMTGatewayConnections(BaseCollectorTest):
@@ -19,9 +20,9 @@ class TestMTGatewayConnections(BaseCollectorTest):
     collector_class = MTSensorCollector  # We'll test through the main sensor collector
 
     @pytest.fixture
-    def device_collector(self, mock_api, settings, isolated_registry):
+    def device_collector(self, mock_api, settings, inventory, isolated_registry):
         """Create a device collector for testing MT device metrics."""
-        return DeviceCollector(api=mock_api, settings=settings)
+        return DeviceCollector(api=mock_api, settings=settings, inventory=inventory)
 
     @pytest.fixture
     def mt_collector(self, device_collector):
@@ -138,7 +139,7 @@ class TestMTGatewayConnections(BaseCollectorTest):
         last_connected_metric = MagicMock()
         mt_collector.parent._sensor_gateway_rssi = rssi_metric
         mt_collector.parent._sensor_gateway_last_connected = last_connected_metric
-        mt_collector.parent.inventory = None  # unfiltered
+        mt_collector.parent.inventory = empty_inventory()
 
         connections = [
             {
@@ -175,7 +176,7 @@ class TestMTGatewayConnections(BaseCollectorTest):
         last_connected_metric = MagicMock()
         mt_collector.parent._sensor_gateway_rssi = rssi_metric
         mt_collector.parent._sensor_gateway_last_connected = last_connected_metric
-        mt_collector.parent.inventory = None
+        mt_collector.parent.inventory = empty_inventory()
 
         connections = [
             {
@@ -202,7 +203,7 @@ class TestMTGatewayConnections(BaseCollectorTest):
         last_connected_metric = MagicMock()
         mt_collector.parent._sensor_gateway_rssi = rssi_metric
         mt_collector.parent._sensor_gateway_last_connected = last_connected_metric
-        mt_collector.parent.inventory = None
+        mt_collector.parent.inventory = empty_inventory()
 
         connections = [
             {
@@ -225,7 +226,7 @@ class TestMTGatewayConnections(BaseCollectorTest):
         """No connections returned -> no metrics emitted."""
         rssi_metric = MagicMock()
         mt_collector.parent._sensor_gateway_rssi = rssi_metric
-        mt_collector.parent.inventory = None
+        mt_collector.parent.inventory = empty_inventory()
         mt_collector.api.sensor.getOrganizationSensorGatewaysConnectionsLatest = MagicMock(
             return_value=[]
         )

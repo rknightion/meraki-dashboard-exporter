@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from meraki_dashboard_exporter.collectors.organization_collectors.license import LicenseCollector
+from meraki_dashboard_exporter.services.inventory import OrganizationInventory
 
 if TYPE_CHECKING:
     pass
@@ -54,6 +55,7 @@ class TestLicenseCollector:
             def __init__(self) -> None:
                 self.api = mock_api_builder.build()
                 self.settings = settings
+                self.inventory = OrganizationInventory(self.api, settings)
                 self._api_calls: dict[str, int] = {}
                 self._metrics: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 
@@ -92,7 +94,7 @@ class TestLicenseCollector:
         if warning_days is not None:
             license_collector.settings.monitoring.license_expiration_warning_days = warning_days
         expiry = (datetime.now(UTC) + timedelta(days=45)).isoformat()
-        license_collector.api = (
+        license_collector.api = license_collector.inventory.api = (
             mock_api_builder
             .with_custom_response("getOrganizationLicensesOverview", {"status": "OK"})
             .with_custom_response(
@@ -113,10 +115,12 @@ class TestLicenseCollector:
         if warning_days is not None:
             license_collector.settings.monitoring.license_expiration_warning_days = warning_days
         expiry = (datetime.now(UTC) + timedelta(days=45)).isoformat()
-        license_collector.api = mock_api_builder.with_custom_response(
-            "getOrganizationLicensesOverview",
-            {"status": "OK", "expirationDate": expiry, "licensedDeviceCounts": {"MS": 2}},
-        ).build()
+        license_collector.api = license_collector.inventory.api = (
+            mock_api_builder.with_custom_response(
+                "getOrganizationLicensesOverview",
+                {"status": "OK", "expirationDate": expiry, "licensedDeviceCounts": {"MS": 2}},
+            ).build()
+        )
         await license_collector.collect("test-org", "Test Org")
         key = ("_licenses_expiring", (("license_type", "MS"), ("org_id", "test-org")))
         assert license_collector.parent._metrics[key] == expected
@@ -137,7 +141,7 @@ class TestLicenseCollector:
         api = mock_api_builder.with_custom_response(
             "getOrganizationLicensesOverview", overview_response
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection
         await license_collector.collect(org_id, org_name)
@@ -193,7 +197,7 @@ class TestLicenseCollector:
         api = mock_api_builder.with_custom_response(
             "getOrganizationLicensesOverview", overview_response
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection
         await license_collector.collect(org_id, org_name)
@@ -245,7 +249,7 @@ class TestLicenseCollector:
             .with_custom_response("getOrganizationLicenses", licenses_response)
             .build()
         )
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection
         await license_collector.collect(org_id, org_name)
@@ -318,7 +322,7 @@ class TestLicenseCollector:
             .with_custom_response("getOrganizationLicenses", licenses_response)
             .build()
         )
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         await license_collector.collect(org_id, org_name)
 
@@ -367,7 +371,7 @@ class TestLicenseCollector:
             .with_custom_response("getOrganizationLicenses", licenses_response)
             .build()
         )
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection - should handle gracefully
         await license_collector.collect(org_id, org_name)
@@ -385,7 +389,7 @@ class TestLicenseCollector:
         api = mock_api_builder.with_error(
             "getOrganizationLicensesOverview", Exception("404 Not Found")
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection - should handle 404 gracefully
         await license_collector.collect(org_id, org_name)
@@ -403,7 +407,7 @@ class TestLicenseCollector:
         api = mock_api_builder.with_error(
             "getOrganizationLicensesOverview", Exception("Connection timeout")
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection - should handle error gracefully
         await license_collector.collect(org_id, org_name)
@@ -471,7 +475,7 @@ class TestLicenseCollector:
         api = mock_api_builder.with_custom_response(
             "getOrganizationLicensesOverview", overview_response
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection
         await license_collector.collect(org_id, org_name)
@@ -514,7 +518,7 @@ class TestLicenseCollector:
             .with_custom_response("getOrganizationLicenses", licenses_response)
             .build()
         )
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection
         await license_collector.collect(org_id, org_name)
@@ -574,7 +578,7 @@ class TestLicenseCollector:
         api = mock_api_builder.with_custom_response(
             "getOrganizationLicensesOverview", overview_response
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Run collection
         await license_collector.collect(org_id, org_name)
@@ -615,7 +619,7 @@ class TestLicenseCollector:
             .with_custom_response("getOrganizationLicenses", [])
             .build()
         )
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         # Test _fetch_licenses_overview
         result1 = await license_collector._fetch_licenses_overview(org_id)
@@ -655,7 +659,7 @@ class TestLicenseCollector:
         license_collector.inventory = FailingInventory()
 
         api = mock_api_builder.build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         await license_collector.collect(org_id, org_name)
 
@@ -683,15 +687,15 @@ class TestLicenseCollector:
         license_collector.inventory = FailingLicensesInventory()
 
         api = mock_api_builder.build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         await license_collector.collect(org_id, org_name)
 
         parent = license_collector.parent
         assert len(parent._metrics) == 0
 
-    async def test_fetch_licenses_overview_uses_inventory_when_present(self, license_collector):
-        """_fetch_licenses_overview must prefer the inventory cache over a direct API call."""
+    async def test_fetch_licenses_overview_reads_the_inventory(self, license_collector):
+        """_fetch_licenses_overview reads the inventory cache."""
         org_id = "1100"
 
         class StubInventory:
@@ -710,8 +714,8 @@ class TestLicenseCollector:
         assert result == {"status": "OK", "licensedDeviceCounts": {"MS": 1}}
         assert stub.calls == [org_id]
 
-    async def test_fetch_licenses_uses_inventory_when_present(self, license_collector):
-        """_fetch_licenses must prefer the inventory cache over a direct API call (F-102)."""
+    async def test_fetch_licenses_reads_the_inventory(self, license_collector):
+        """_fetch_licenses reads the inventory cache (F-102)."""
         org_id = "1200"
 
         class StubInventory:

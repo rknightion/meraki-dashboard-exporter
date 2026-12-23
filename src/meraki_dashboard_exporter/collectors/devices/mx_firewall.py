@@ -876,8 +876,6 @@ class MXFirewallCollector(SubCollectorMixin):
         attribution available" from "no devices" and avoid writing a zero for keys it
         simply could not resolve this pass (#992, F-015).
         """
-        if self.parent.inventory is None:
-            return {}
         try:
             devices = await self.parent.inventory.get_devices(org_id, unfiltered=True)
         except Exception as e:
@@ -952,11 +950,7 @@ class MXFirewallCollector(SubCollectorMixin):
         )
 
         # Resolve allowed network IDs for filter enforcement on this org-wide response.
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         resolved_by_mac = await self._appliance_network_by_mac(org_id)
         # A failed device-inventory read is a failed fetch (F-015): events cannot be
         # attributed to networks, so this pass must not zero or replace the seen keys.

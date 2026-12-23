@@ -10,6 +10,7 @@ import pytest
 from meraki_dashboard_exporter.collectors.organization_collectors.api_usage import APIUsageCollector
 from meraki_dashboard_exporter.core.error_handling import ErrorCategory
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -58,6 +59,7 @@ class TestAPIUsageCollector:
             def __init__(self) -> None:
                 self.api = mock_api_builder.build()
                 self.settings = settings
+                self.inventory = empty_inventory()
                 self.rate_limiter = MagicMock()
                 self.rate_limiter.acquire = AsyncMock()
                 self._api_calls: dict[str, int] = {}

@@ -30,4 +30,4 @@ class BaseOrganizationCollector(SubCollectorMixin):
         self.parent = parent
         self.api = parent.api
         self.settings: Settings = parent.settings
-        self.inventory: OrganizationInventory | None = getattr(parent, "inventory", None)
+        self.inventory: OrganizationInventory = parent.inventory

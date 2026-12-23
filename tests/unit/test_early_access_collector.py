@@ -8,6 +8,7 @@ from structlog.testing import capture_logs
 from meraki_dashboard_exporter.collectors.organization_collectors.early_access import (
     EarlyAccessCollector,
 )
+from tests.helpers.inventory import empty_inventory
 
 _METHOD = "getOrganizationEarlyAccessFeaturesOptIns"
 
@@ -18,6 +19,7 @@ class _MockParent:
     def __init__(self, api) -> None:
         self.api = api
         self.settings = None
+        self.inventory = empty_inventory()
         self._metrics: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 
     def _track_api_call(self, method_name: str) -> None:

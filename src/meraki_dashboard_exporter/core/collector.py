@@ -38,6 +38,8 @@ class MetricCollector(ABC):
         Meraki Dashboard API client.
     settings : Settings
         Application settings.
+    inventory : OrganizationInventory
+        Shared cache of organizations, networks and devices.
     registry : CollectorRegistry | None
         Prometheus collector registry, defaults to the global registry.
 
@@ -91,8 +93,8 @@ class MetricCollector(ABC):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: EndpointScheduler | None = None,
@@ -106,11 +108,11 @@ class MetricCollector(ABC):
             Meraki Dashboard API client.
         settings : Settings
             Application settings.
+        inventory : OrganizationInventory
+            Shared cache of organizations, networks and devices. It applies the
+            configured network filter.
         registry : CollectorRegistry | None
             Prometheus collector registry, defaults to the global registry.
-        inventory : OrganizationInventory | None
-            Shared inventory cache for org/network/device data. If not provided,
-            collectors will fetch data directly from the API without caching.
         expiration_manager : MetricExpirationManager | None
             Manager for tracking and expiring stale metrics. If provided,
             the _set_metric() helper will automatically track metric updates.
