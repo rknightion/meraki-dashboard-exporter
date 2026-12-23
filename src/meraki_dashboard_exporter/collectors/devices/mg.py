@@ -288,11 +288,11 @@ class MGEsimInventoryRow(BaseModel):
         """Return the active profile's carrier name, or "" if none/absent.
 
         "Active" here means the profile whose own ``status`` field is
-        ``"active"`` (distinct from the eSIM-level ``active`` boolean).
+        ``"activated"`` (distinct from the eSIM-level ``active`` boolean).
         Deliberately does NOT surface plan names (multi-valued).
         """
         for profile in self.profiles:
-            if profile.status != "active":
+            if profile.status not in {"activated", "active"}:
                 continue
             if profile.serviceProvider is not None and profile.serviceProvider.name:
                 return profile.serviceProvider.name
