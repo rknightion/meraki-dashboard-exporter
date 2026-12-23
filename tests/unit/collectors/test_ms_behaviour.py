@@ -7,6 +7,7 @@ switch responses in tests/harness/corpus.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any
 
@@ -1597,6 +1598,30 @@ class TestSchedule(Scheduled):
             published.value("meraki_ms_port_packets_count", serial=OTHER, direction="total") == 30
         )
 
+    @pytest.mark.parametrize("forced", [True, False])
+    async def test_packet_requests_wait_for_their_offset(
+        self, collector, dashboard, monkeypatch: pytest.MonkeyPatch, forced: bool
+    ) -> None:
+        """The offset spreads the load. A forced run, such as the first, does not wait for it."""
+        serve(dashboard)
+        collector._force_run = forced
+        monkeypatch.setattr(
+            collector, "_get_smoothing_offset", lambda key: 0.25 if "packets" in key else 0.0
+        )
+        waits: list[float] = []
+        sleep = asyncio.sleep
+
+        async def record(delay: float, *args: Any) -> None:
+            waits.append(delay)
+            await sleep(0, *args)
+
+        monkeypatch.setattr(asyncio, "sleep", record)
+
+        await collector.collect()
+
+        assert (0.25 in waits) is not forced
+        assert len(dashboard.sent(PACKETS_OP)) == 1
+
     async def test_port_metrics_switched_off(
         self, collector, dashboard, published, settings: Settings
     ) -> None:
@@ -1610,6 +1635,26 @@ class TestSchedule(Scheduled):
             assert dashboard.sent(operation) == [], operation
         assert published.value(PORTS_ACTIVE, org_id="1") == 25
         assert published.value(STP_PRIORITY, serial=SWITCH) == 4096
+
+
+class TestSwitchWithoutSwitchNetwork(Scheduled):
+    """A switch whose network does not list the switch product type."""
+
+    async def test_nothing_to_ask_is_not_a_failure(self, collector, dashboard) -> None:
+        """There is no network to read, so no group failed."""
+        serve(dashboard)
+        dashboard.reply(
+            "getOrganizationNetworks",
+            [{"id": "N_1", "name": "Site", "productTypes": ["wireless"], "tags": []}],
+        )
+
+        await collector.collect()
+
+        exporter = PublishedMetrics(REGISTRY)
+        failures = "meraki_exporter_scheduler_group_failures_total"
+        for operation in (DHCP_OP, LAGS_OP, STACKS_OP):
+            assert dashboard.sent(operation) == []
+            assert exporter.value(failures, group=GROUP_OF[operation]) is None
 
 
 class TestSchedulePerSwitch(Scheduled, PerSwitch):

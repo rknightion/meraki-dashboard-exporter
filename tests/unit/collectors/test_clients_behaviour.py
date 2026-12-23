@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
 from meraki_dashboard_exporter.core.config import Settings
@@ -705,6 +706,37 @@ class TestFailures(SignalOn):
         await collector.collect()
 
         assert published.series(ERRORS) == {}
+
+
+class TestLogs(SignalOn):
+    """What the log says about clients."""
+
+    @pytest.mark.parametrize("operation", [CLIENTS_OP, APPS_OP, SIGNAL_OP])
+    async def test_failure_names_no_client(self, collector, dashboard, operation: str) -> None:
+        """An error line must not carry a client id, address or name."""
+        serve(dashboard, client("secret-id", ip="192.0.2.1", description="secret-name"))
+        dashboard.reply(operation, {"errors": ["about secret-id"]}, status=400)
+
+        with capture_logs() as lines:
+            await collector.collect()
+
+        shown = [line for line in lines if line["log_level"] in {"error", "warning", "info"}]
+        assert [line for line in shown if line["log_level"] == "error"]
+        for private in ("secret-id", "secret-name", "192.0.2.1", "02:00:00:00:00:01"):
+            assert private not in str(shown)
+
+    async def test_no_line_for_each_network(self, collector, dashboard) -> None:
+        """A large organisation would fill the log at the default level."""
+        serve(dashboard, client(), networks=("N_1", "N_2"))
+
+        with capture_logs() as lines:
+            await collector.collect()
+
+        # The application pass has its own line, once in its own interval.
+        shown = [
+            line["event"] for line in lines if line["log_level"] != "debug" and "N_1" in str(line)
+        ]
+        assert shown in ([], ["Completed application usage collection"])
 
 
 class TestScope(ClientsBehaviour):
