@@ -132,12 +132,6 @@ class MXVpnCollector(SubCollectorMixin):
             labelnames=[LabelName.ORG_ID, LabelName.NETWORK_ID],
         )
 
-    @log_api_call("getOrganizationApplianceVpnStatuses")
-    @with_error_handling(
-        operation="Collect VPN health metrics",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
     async def collect(self, org_id: str, org_name: str, *, due: bool = True) -> None:
         """Collect VPN peer status metrics for an organization.
 
@@ -164,86 +158,103 @@ class MXVpnCollector(SubCollectorMixin):
         # second call each cycle per DeviceCollector._collect_mx_specific_metrics)
         # so marking here would not throttle the pair out mid-cycle.
         if due:
-            vpn_statuses = await facade_for(self).call(
-                "getOrganizationApplianceVpnStatuses",
-                self.api.appliance.getOrganizationApplianceVpnStatuses,
-                org_id,
-                total_pages="all",
-            )
-
-            vpn_statuses = validate_response_format(
-                vpn_statuses,
-                expected_type=list,
-                operation="getOrganizationApplianceVpnStatuses",
-            )
-
-            # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
-            skipped = 0
-            ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VPN)
-
-            for status in vpn_statuses:
-                network_id = status.get("networkId", "")
-
-                if allowed_network_ids is not None and network_id not in allowed_network_ids:
-                    skipped += 1
-                    continue
-
-                # Combine Meraki and third-party VPN peers
-                meraki_peers: list[dict[str, Any]] = status.get("merakiVpnPeers", [])
-                third_party_peers: list[dict[str, Any]] = status.get("thirdPartyVpnPeers", [])
-                all_peers = meraki_peers + third_party_peers
-
-                # Total peer count for this network
-                self.parent._set_metric(
-                    self._vpn_peers_total,
-                    {
-                        LabelName.ORG_ID: org_id,
-                        LabelName.NETWORK_ID: network_id,
-                    },
-                    float(len(all_peers)),
-                    ttl_seconds=ttl_seconds,
-                )
-
-                for peer in all_peers:
-                    # Determine peer identifier and type
-                    if "networkId" in peer:
-                        peer_network_id = peer["networkId"]
-                        peer_type = "meraki"
-                    else:
-                        # Third-party peers are identified by their public IP
-                        peer_network_id = peer.get("publicIp", "unknown")
-                        peer_type = "third_party"
-
-                    reachability = peer.get("reachability")
-                    if not reachability:
-                        # Not reported is not unreachable.
-                        continue
-                    peer_labels = {
-                        LabelName.ORG_ID: org_id,
-                        LabelName.NETWORK_ID: network_id,
-                        LabelName.PEER_NETWORK_ID: peer_network_id,
-                        LabelName.PEER_TYPE: peer_type,
-                    }
-
-                    self.parent._set_metric(
-                        self._vpn_peer_status,
-                        peer_labels,
-                        1.0 if reachability == "reachable" else 0.0,
-                        ttl_seconds=ttl_seconds,
-                    )
-
-            logger.debug(
-                "Collected VPN statuses",
-                org_id=org_id,
-                network_count=len(vpn_statuses),
-                skipped_count=skipped,
-            )
+            await self._collect_vpn_statuses(org_id)
 
         # Phase 4 (#287): site-to-site VPN topology, on its own mx_vpn_config
         # cadence (independently gated -- must not be entangled with mx_vpn's
         # cadence above).
         await self.collect_site_to_site_topology(org_id, org_name)
+
+    @log_api_call("getOrganizationApplianceVpnStatuses")
+    @with_error_handling(
+        operation="Collect VPN health metrics",
+        continue_on_error=True,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
+    async def _collect_vpn_statuses(self, org_id: str) -> None:
+        """Collect the reachability and the number of VPN peers of every network.
+
+        Parameters
+        ----------
+        org_id : str
+            Organization ID.
+
+        """
+        vpn_statuses = await facade_for(self).call(
+            "getOrganizationApplianceVpnStatuses",
+            self.api.appliance.getOrganizationApplianceVpnStatuses,
+            org_id,
+            total_pages="all",
+        )
+
+        vpn_statuses = validate_response_format(
+            vpn_statuses,
+            expected_type=list,
+            operation="getOrganizationApplianceVpnStatuses",
+        )
+
+        # Resolve allowed network IDs for filter enforcement on org-wide responses.
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
+        skipped = 0
+        ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VPN)
+
+        for status in vpn_statuses:
+            network_id = status.get("networkId", "")
+
+            if allowed_network_ids is not None and network_id not in allowed_network_ids:
+                skipped += 1
+                continue
+
+            # Combine Meraki and third-party VPN peers
+            meraki_peers: list[dict[str, Any]] = status.get("merakiVpnPeers", [])
+            third_party_peers: list[dict[str, Any]] = status.get("thirdPartyVpnPeers", [])
+            all_peers = meraki_peers + third_party_peers
+
+            # Total peer count for this network
+            self.parent._set_metric(
+                self._vpn_peers_total,
+                {
+                    LabelName.ORG_ID: org_id,
+                    LabelName.NETWORK_ID: network_id,
+                },
+                float(len(all_peers)),
+                ttl_seconds=ttl_seconds,
+            )
+
+            for peer in all_peers:
+                # Determine peer identifier and type
+                if "networkId" in peer:
+                    peer_network_id = peer["networkId"]
+                    peer_type = "meraki"
+                else:
+                    # Third-party peers are identified by their public IP
+                    peer_network_id = peer.get("publicIp", "unknown")
+                    peer_type = "third_party"
+
+                reachability = peer.get("reachability")
+                if not reachability:
+                    # Not reported is not unreachable.
+                    continue
+                peer_labels = {
+                    LabelName.ORG_ID: org_id,
+                    LabelName.NETWORK_ID: network_id,
+                    LabelName.PEER_NETWORK_ID: peer_network_id,
+                    LabelName.PEER_TYPE: peer_type,
+                }
+
+                self.parent._set_metric(
+                    self._vpn_peer_status,
+                    peer_labels,
+                    1.0 if reachability == "reachable" else 0.0,
+                    ttl_seconds=ttl_seconds,
+                )
+
+        logger.debug(
+            "Collected VPN statuses",
+            org_id=org_id,
+            network_count=len(vpn_statuses),
+            skipped_count=skipped,
+        )
 
     @log_api_call("getNetworkApplianceVpnSiteToSiteVpn")
     @with_error_handling(
