@@ -56,7 +56,7 @@ FAMILIES: dict[str, Family] = {
     "mt": Family(("devices/mt.py", "mt_*.py"), ("test_mt_*.py",)),
     "device": Family(
         ("device.py", "devices/base.py"),
-        ("test_device_collector*.py", "test_device_scheduler_*.py", "test_base_memory_*.py"),
+        ("test_device_behaviour*.py",),
     ),
     "network-health": Family(
         ("network_health.py", "network_health_collectors/*.py"),

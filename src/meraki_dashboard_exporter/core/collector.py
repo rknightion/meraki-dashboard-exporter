@@ -13,7 +13,7 @@ from prometheus_client.core import REGISTRY
 
 from ..core.cardinality import CardinalityConfig, normalize_metric_name
 from ..core.constants.metrics_constants import CollectorMetricName
-from ..core.error_handling import ErrorCategory
+from ..core.error_handling import ErrorCategory, categorize_error
 from ..core.exemplars import add_exemplar
 from ..core.logging import get_logger
 from ..core.metrics import LabelName
@@ -500,6 +500,22 @@ class MetricCollector(ABC):
                     "error_type": category.value,
                 },
             )
+
+    def _track_logged_failure(self, error: Exception) -> None:
+        """Count a failure that a collector logs and then drops.
+
+        A 402 or 404 is not counted: the endpoint is not available to this organisation, and one
+        such answer per network would set off the collector error alert.
+
+        Parameters
+        ----------
+        error : Exception
+            The failure that was logged.
+
+        """
+        category = categorize_error(error)
+        if category is not ErrorCategory.API_NOT_AVAILABLE:
+            self._track_error(category)
 
     def _track_retry(self, operation: str, reason: str) -> None:
         """Track a retry attempt for metrics.
