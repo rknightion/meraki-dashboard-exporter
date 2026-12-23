@@ -212,7 +212,7 @@ def test_profile_sheds_only_lower_priorities_and_exports_group_lifecycle() -> No
     assert scheduler.should_run(EndpointGroupName.DEVICE_AVAILABILITY, now=10) is True
     scheduler.mark_ran(EndpointGroupName.DEVICE_AVAILABILITY, now=11)
     assert scheduler.should_run(EndpointGroupName.MT_SENSOR_READINGS, now=10) is True
-    scheduler.mark_failed(EndpointGroupName.MT_SENSOR_READINGS)
+    scheduler.finish_run([EndpointGroupName.MT_SENSOR_READINGS], started_at=10, now=12)
     groups = {row["name"]: row for row in scheduler.diagnostics()["groups"]}
     assert groups["device_availability"]["attempts"] == 1
     assert groups["device_availability"]["last_success_timestamp_seconds"] is not None

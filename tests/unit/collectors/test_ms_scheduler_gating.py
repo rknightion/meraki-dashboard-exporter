@@ -41,7 +41,9 @@ class _FakeScheduler:
         self.ttl = ttl
         self.marked: list[EndpointGroupName] = []
 
-    def should_run(self, group: EndpointGroupName, now: float | None = None) -> bool:
+    def should_run(
+        self, group: EndpointGroupName, now: float | None = None, *, forced: bool = False
+    ) -> bool:
         """Return the configured gate decision (default True)."""
         return self.run_map.get(group, True)
 

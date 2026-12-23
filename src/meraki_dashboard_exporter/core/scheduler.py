@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
@@ -224,10 +225,32 @@ class EndpointGroup:
     # True = the owning collector paces fetches with its own per-key timestamps
     # against ``interval_for`` and never calls ``should_run``. The group is still
     # solved and stretched, but ``seconds_until_due`` ignores it: its scheduler
-    # clock never advances, so it would read "due now" forever and spin the
-    # collector loop at the 1s floor (#789). The collector's scheduler-owned
-    # groups drive its wake-ups instead.
+    # record never holds an attempt, so its due time says nothing about its keys
+    # (#789). The collector's scheduler-owned groups drive its wake-ups instead.
     self_paced: bool = False
+
+
+class EndpointGroupVerdict(StrEnum):
+    """Outcome of one attempt at an endpoint group."""
+
+    ATTEMPTED = "attempted"  # begun, not finished yet
+    SUCCEEDED = "succeeded"
+    NOT_APPLICABLE = "not_applicable"  # nothing to fetch; not a failure
+    FAILED = "failed"
+
+
+@dataclass(slots=True)
+class _GroupRecord:
+    """What the scheduler remembers about one group. Clock fields are monotonic."""
+
+    attempts: int = 0
+    attempted_at: float | None = None
+    verdict: EndpointGroupVerdict | None = None  # of the latest attempt or success
+    forced: bool = False  # the latest attempt bypassed the schedule
+    succeeded_at: float | None = None
+    succeeded_timestamp: float | None = None  # wall clock, for the published gauge
+    wake_after: float = -math.inf  # see finish_run
+    next_skip_at: float = -math.inf  # when a shed group next misses a run
 
 
 class SolvedInterval(NamedTuple):
@@ -388,16 +411,7 @@ class EndpointScheduler:
         self._rate_limiter = rate_limiter
         self._groups: dict[EndpointGroupName, EndpointGroup] = {}
         self._solved: dict[EndpointGroupName, SolvedInterval] = {}
-        self._last_ran: dict[EndpointGroupName, float] = {}
-        # Monotonic timestamp of the last should_run()==True (attempt), whether
-        # or not it then succeeded. Drives failure-retry spacing (#631): when the
-        # most recent attempt failed (last_attempt > last_ran, or never ran), the
-        # next attempt is spaced by min(failure_retry_seconds, the group's own
-        # interval) to avoid a hot loop without outlasting the series TTL (#1005).
-        self._last_attempt: dict[EndpointGroupName, float] = {}
-        self._attempts: dict[EndpointGroupName, int] = {}
-        self._failed_attempt: dict[EndpointGroupName, float] = {}
-        self._last_success_timestamp: dict[EndpointGroupName, float] = {}
+        self._records: defaultdict[EndpointGroupName, _GroupRecord] = defaultdict(_GroupRecord)
         self._shed_groups: set[EndpointGroupName] = set()
         self._profile_threshold_demand_rps: float = 0.0
         self._last_shape: OrgShape | None = None
@@ -614,20 +628,26 @@ class EndpointScheduler:
         """
         return min(self._failure_retry_seconds(), self.interval_for(group))
 
-    @staticmethod
-    def _last_attempt_failed(last_ran: float | None, last_attempt: float | None) -> bool:
-        """True when the most recent attempt did not produce a success.
+    def _due_at(self, group: EndpointGroupName, now: float) -> float:
+        """When the group's own record makes it due (never attempted: now)."""
+        record = self._records[group]
+        interval = self.interval_for(group) * _GATE_TOLERANCE
+        due = now if record.succeeded_at is None else record.succeeded_at + interval
+        if record.attempted_at is None:
+            return due
+        if record.verdict is EndpointGroupVerdict.NOT_APPLICABLE:
+            return max(due, record.attempted_at + interval)
+        # A failed forced run (startup, manual trigger) does not hold back the
+        # next scheduled attempt; that attempt then spaces its own retries.
+        if record.verdict is EndpointGroupVerdict.ATTEMPTED or (
+            record.verdict is EndpointGroupVerdict.FAILED and not record.forced
+        ):
+            return max(due, record.attempted_at + self._failure_spacing_seconds(group))
+        return due
 
-        ``should_run`` records ``last_attempt`` at the START of a cycle and
-        ``mark_ran`` records ``last_ran`` at the END of a successful fetch, so a
-        successful cycle always leaves ``last_ran > last_attempt`` while a failed
-        one leaves ``last_attempt > last_ran`` (or never a success at all).
-        """
-        if last_attempt is None:
-            return False
-        return last_ran is None or last_attempt > last_ran
-
-    def should_run(self, group: EndpointGroupName, now: float | None = None) -> bool:
+    def should_run(
+        self, group: EndpointGroupName, now: float | None = None, *, forced: bool = False
+    ) -> bool:
         """True when the group is due; records the attempt when it returns True.
 
         Due when ``interval×0.9`` has elapsed since the last SUCCESS (or the
@@ -637,66 +657,69 @@ class EndpointScheduler:
         (#631) yet is never retried later than its own cadence (#1005). The normal
         successful cadence is never delayed by the failure spacing. Ungated and
         unregistered groups always run (fail-open).
+
+        A ``forced`` run (startup, manual trigger) also begins a group that is not
+        due, or that the org shape disables, so a trigger can reach a device family
+        added since the last resolve. The profile and shedding still apply.
         """
         declared = self._groups.get(group)
         if declared is None or not declared.gated:
             return True
-        # #623: skip a group whose enabled_fn is False against the last-resolved
-        # shape. Fail-open pre-resolve (no shape yet) — matches the gated contract.
-        if (
-            declared.enabled_fn is not None
-            and self._last_shape is not None
-            and not declared.enabled_fn(self._last_shape)
-        ):
-            return False
         if now is None:
             now = time.monotonic()
-        last_ran = self._last_ran.get(group)
-        last_attempt = self._last_attempt.get(group)
-        # Base due-ness: interval since last success (never-ran ⇒ always due).
-        if last_ran is not None and (now - last_ran) < self.interval_for(group) * _GATE_TOLERANCE:
+        if not forced and (not self._shape_enables(declared) or self._due_at(group, now) > now):
             return False
-        # If the last attempt failed, space retries so failures don't hot-loop.
-        if self._last_attempt_failed(last_ran, last_attempt):
-            assert last_attempt is not None
-            if (now - last_attempt) < self._failure_spacing_seconds(group):
-                return False
-        if not self.profile_allows(group) or group in self._shed_groups:
-            skips = type(self)._group_skips
-            if skips is not None:
-                skips.labels(group=str(group)).inc()
+        if not self.profile_allows(group):
             return False
-        self._last_attempt[group] = now
-        self._attempts[group] = self._attempts.get(group, 0) + 1
+        record = self._records[group]
+        if group in self._shed_groups:
+            # Count a missed run once per interval, not once per loop wake.
+            if now >= record.next_skip_at:
+                record.next_skip_at = now + self.interval_for(group) * _GATE_TOLERANCE
+                skips = type(self)._group_skips
+                if skips is not None:
+                    skips.labels(group=str(group)).inc()
+            return False
+        record.attempts += 1
+        record.attempted_at = now
+        record.verdict = EndpointGroupVerdict.ATTEMPTED
+        record.forced = forced
         attempts = type(self)._group_attempts
         if attempts is not None:
             attempts.labels(group=str(group)).inc()
         return True
 
-    def next_due(self, group: EndpointGroupName, now: float | None = None) -> float:
-        """Absolute monotonic time the group next becomes due (fail-open ⇒ now).
+    def finish_run(
+        self, groups: Iterable[EndpointGroupName], started_at: float, now: float | None = None
+    ) -> None:
+        """Settle a collector's groups once its run has ended, however it ended.
 
-        ``next_due = last_ran + interval×0.9``, floored at
-        ``last_attempt + min(failure_retry_seconds, interval)`` when the last attempt failed.
-        Never-succeeded groups are due now (subject to the failure-retry floor).
+        An attempt still open has failed. A due group the run never reached
+        (the run failed first, or had nothing for it) has no attempt to space
+        it, so the loop would wake for it every second: its next wake waits the
+        failure spacing instead. Only the wake waits. If a sibling group wakes
+        the loop sooner, ``should_run`` still admits it.
         """
         if now is None:
             now = time.monotonic()
-        declared = self._groups.get(group)
-        if declared is None or not declared.gated:
-            return now
-        last_ran = self._last_ran.get(group)
-        last_attempt = self._last_attempt.get(group)
-        base = now if last_ran is None else last_ran + self.interval_for(group) * _GATE_TOLERANCE
-        if self._last_attempt_failed(last_ran, last_attempt):
-            assert last_attempt is not None
-            base = max(base, last_attempt + self._failure_spacing_seconds(group))
-        return base
+        for group in groups:
+            record = self._records[group]
+            if record.verdict is EndpointGroupVerdict.ATTEMPTED:
+                record.verdict = EndpointGroupVerdict.FAILED
+                failures = type(self)._group_failures
+                if failures is not None:
+                    failures.labels(group=str(group)).inc()
+            reached = record.attempted_at is not None and record.attempted_at >= started_at
+            if not reached and self.is_enabled(group) and self._due_at(group, now) <= now:
+                record.wake_after = now + self._failure_spacing_seconds(group)
 
     def seconds_until_due(
         self, groups: Iterable[EndpointGroupName], now: float | None = None
     ) -> float | None:
-        """Seconds until the earliest gated, enabled group in ``groups`` is due.
+        """Seconds until the loop should wake for the earliest gated, enabled group.
+
+        That is when ``should_run`` would admit the group, or later when the last
+        run never reached it (``finish_run``).
 
         Skips disabled (#623), ungated and self-paced (#789) groups. Returns ``None`` when none of
         the given groups is schedulable (the collector's loop then just sleeps a
@@ -709,15 +732,9 @@ class EndpointScheduler:
             declared = self._groups.get(group)
             if declared is None or not declared.gated or declared.self_paced:
                 continue
-            if not self.profile_allows(group) or group in self._shed_groups:
+            if not self.is_enabled(group):
                 continue
-            if (
-                declared.enabled_fn is not None
-                and self._last_shape is not None
-                and not declared.enabled_fn(self._last_shape)
-            ):
-                continue
-            due = self.next_due(group, now)
+            due = max(self._due_at(group, now), self._records[group].wake_after)
             best = due if best is None else min(best, due)
         if best is None:
             return None
@@ -725,44 +742,42 @@ class EndpointScheduler:
 
     def mark_ran(self, group: EndpointGroupName, now: float | None = None) -> None:
         """Record a successful fetch (call only after success; failures retry)."""
-        self._last_ran[group] = time.monotonic() if now is None else now
-        timestamp = time.time()
-        self._last_success_timestamp[group] = timestamp
+        record = self._records[group]
+        record.verdict = EndpointGroupVerdict.SUCCEEDED
+        record.succeeded_at = time.monotonic() if now is None else now
+        record.succeeded_timestamp = time.time()
         success_gauge = type(self)._group_success_gauge
         if success_gauge is not None:
-            success_gauge.labels(group=str(group)).set(timestamp)
+            success_gauge.labels(group=str(group)).set(record.succeeded_timestamp)
 
-    def mark_failed(self, group: EndpointGroupName) -> None:
-        """Record a group failure where the owning collector can attribute one."""
-        attempt = self._last_attempt.get(group)
-        last_success = self._last_ran.get(group)
-        if attempt is None or (last_success is not None and last_success >= attempt):
-            return
-        if self._failed_attempt.get(group) == attempt:
-            return
-        self._failed_attempt[group] = attempt
-        failures = type(self)._group_failures
-        if failures is not None:
-            failures.labels(group=str(group)).inc()
+    def mark_not_applicable(self, group: EndpointGroupName) -> None:
+        """Close the open attempt of a group that had nothing to fetch."""
+        record = self._records[group]
+        if record.verdict is EndpointGroupVerdict.ATTEMPTED:
+            record.verdict = EndpointGroupVerdict.NOT_APPLICABLE
 
     def is_shed(self, group: EndpointGroupName) -> bool:
         """Whether an over-budget profile has deferred this lower-priority group."""
         return group in self._shed_groups
 
-    def is_enabled(self, group: EndpointGroupName) -> bool:
-        """True when the group is registered and enabled against the last shape.
+    def _shape_enables(self, declared: EndpointGroup) -> bool:
+        """Whether the last-resolved org shape has work for the group (#623).
 
-        Fail-open pre-resolve (no shape yet) and for groups with no
-        ``enabled_fn``; unregistered groups are ``False``.
+        Fail-open pre-resolve (no shape yet) and for groups with no ``enabled_fn``.
         """
-        declared = self._groups.get(group)
-        if declared is None:
-            return False
-        if not self.profile_allows(group) or group in self._shed_groups:
-            return False
         if declared.enabled_fn is None or self._last_shape is None:
             return True
         return bool(declared.enabled_fn(self._last_shape))
+
+    def is_enabled(self, group: EndpointGroupName) -> bool:
+        """Whether the group is registered and the profile, shedding and shape allow it."""
+        declared = self._groups.get(group)
+        return (
+            declared is not None
+            and self.profile_allows(group)
+            and group not in self._shed_groups
+            and self._shape_enables(declared)
+        )
 
     def ttl_seconds_for(self, group: EndpointGroupName) -> float:
         """Metric TTL for the group: interval × monitoring.metric_ttl_multiplier."""
@@ -805,7 +820,7 @@ class EndpointScheduler:
         for name in sorted(self._groups, key=str):
             declared = self._groups[name]
             solved = self._solved.get(name)
-            last_ran = self._last_ran.get(name)
+            record = self._records[name]
             groups.append({
                 "name": str(name),
                 "priority": declared.priority,
@@ -815,16 +830,14 @@ class EndpointScheduler:
                 "pinned": solved.pinned if solved else False,
                 "cost_per_cycle": solved.cost_per_cycle if solved else None,
                 "demand_rps": solved.demand_rps if solved else None,
-                "last_ran_ago_seconds": (now - last_ran) if last_ran is not None else None,
-                "last_success_timestamp_seconds": self._last_success_timestamp.get(name),
-                "attempts": self._attempts.get(name, 0),
+                "last_ran_ago_seconds": (
+                    now - record.succeeded_at if record.succeeded_at is not None else None
+                ),
+                "last_success_timestamp_seconds": record.succeeded_timestamp,
+                "attempts": record.attempts,
                 "shed": name in self._shed_groups,
                 # #623: True when always-enabled, no shape yet, or enabled against last shape.
-                "enabled": (
-                    declared.enabled_fn is None
-                    or self._last_shape is None
-                    or declared.enabled_fn(self._last_shape)
-                ),
+                "enabled": self._shape_enables(declared),
             })
         return {
             "mode": str(self._sched("mode")),

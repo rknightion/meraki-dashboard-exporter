@@ -9,7 +9,7 @@ from types import MethodType, SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from prometheus_client import Gauge
+from prometheus_client import REGISTRY, Gauge
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.collectors.devices.mr import signal_quality as sq_module
@@ -533,16 +533,12 @@ async def test_spent_budget_ends_cleanly_and_records_no_scheduler_failure() -> N
     parent.rate_limiter = None
     parent.scheduler = scheduler
     parent._force_run = False
-    parent._endpoint_group_verdicts = {}
     parent._create_gauge = MagicMock(side_effect=_make_gauge)
     parent._set_metric = MagicMock()
     parent.collector_cadence_seconds = MagicMock(return_value=300.0)
     for name in (
         "_should_run_group",
         "_mark_group_ran",
-        "_mark_group_failed",
-        "_set_endpoint_group_verdict",
-        "_finalize_endpoint_group_verdicts",
         "_group_interval",
         "_group_ttl_seconds",
     ):
@@ -551,12 +547,14 @@ async def test_spent_budget_ends_cleanly_and_records_no_scheduler_failure() -> N
     collector = MRSignalQualityCollector(parent)
     await collector.collect_signal_quality("org1", "Org", [_ap(f"Q{i}") for i in range(8)])
     parent._track_error.assert_not_called()
-    parent._finalize_endpoint_group_verdicts()
+    failures = "meraki_exporter_scheduler_group_failures_total"
+    before = REGISTRY.get_sample_value(failures, {"group": str(_SQ)})
+    scheduler.finish_run([_SQ], started_at=0.0)
 
     assert api.wireless.getNetworkWirelessSignalQualityHistory.call_count == 2
-    assert _SQ not in parent._endpoint_group_verdicts
-    assert scheduler._failed_attempt.get(_SQ) is None
-    assert scheduler._last_attempt.get(_SQ) is None
+    rows = {row["name"]: row for row in scheduler.diagnostics()["groups"]}
+    assert rows[str(_SQ)]["attempts"] == 0
+    assert REGISTRY.get_sample_value(failures, {"group": str(_SQ)}) == before
 
 
 def test_per_attempt_budget_defaults_to_480_calls() -> None:
