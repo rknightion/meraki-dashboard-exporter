@@ -534,6 +534,7 @@ class TestEsims(MGBehaviour):
                 eid=EID,
                 serial=GATEWAY,
                 network_id="N_1",
+                provider="Carrier",
             )
             == 1
         )
@@ -567,6 +568,17 @@ class TestEsims(MGBehaviour):
 
         assert published.series(ESIM_ACTIVE) == {}
         assert published.value(ESIM_INFO, eid=EID) == 1
+
+    async def test_provider_of_the_activated_profile(self, collector, dashboard, published) -> None:
+        """The provider in use is that of the activated profile."""
+        serve(dashboard)
+        profiles = [("disabled", "Old"), ("activated", "Current")]
+        dashboard.reply(ESIMS_OP, items(esim(profiles=profiles)))
+
+        await collector.collect()
+
+        (labels,) = [dict(key) for key in published.series(ESIM_INFO)]
+        assert labels["provider"] == "Current"
 
     async def test_esim_without_a_device(self, collector, dashboard, published) -> None:
         """An eSIM need not be in a device or a network."""
