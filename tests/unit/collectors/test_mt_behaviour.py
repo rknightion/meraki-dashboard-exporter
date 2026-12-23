@@ -668,7 +668,7 @@ class TestSensorFilters(SensorBehaviour):
     async def test_each_organization_is_filtered_by_its_own_networks(
         self, collector, dashboard, published, settings: Settings
     ) -> None:
-        """A second organisation's gateways are checked against its own network list."""
+        """A second organisation's rows are checked against its own network list."""
         settings.meraki.org_id = None
         dashboard.reply(
             "getOrganizations", [{"id": "1", "name": "Org 1"}, {"id": "2", "name": "Org 2"}]
@@ -676,8 +676,12 @@ class TestSensorFilters(SensorBehaviour):
         dashboard.reply("getOrganizationNetworks", [network("N_9")], organizationId="2")
         dashboard.reply("getOrganizationDevices", [device(OTHER, "N_9")], organizationId="2")
         dashboard.reply(GATEWAYS, {"items": [connection(OTHER, -40, "N_9")]}, organizationId="2")
+        reading = sensor(temperature(30.0), serial=OTHER, network_id="N_9")
+        dashboard.reply(READINGS, [reading], organizationId="2")
 
         await collector.collect()
+
+        assert published.value(TEMPERATURE, org_id="2", serial=OTHER) == 30
 
         assert published.value(RSSI, org_id="2", serial=OTHER) == -40
 
