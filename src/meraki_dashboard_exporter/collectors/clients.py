@@ -1203,7 +1203,8 @@ class ClientsCollector(MetricCollector):
             if client.usage:
                 sent_kb = client.usage.get("sent", 0)
                 recv_kb = client.usage.get("recv", 0)
-                total_kb = client.usage.get("total", 0)
+                # The operation sends no total.
+                total_kb = sent_kb + recv_kb
 
                 # Set gauge values (API returns Meraki KB; convert to bytes, x1024)
                 self._set_metric(
