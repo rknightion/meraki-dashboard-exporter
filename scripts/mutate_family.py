@@ -78,7 +78,18 @@ FAMILIES: dict[str, Family] = {
         ),
     ),
     "clients": Family(
-        ("clients.py",), ("test_clients_*.py", "test_703_client_*.py", "test_708_709_clients_*.py")
+        (
+            "clients.py",
+            "organization_collectors/client_overview.py",
+            "../services/client_store.py",
+        ),
+        (
+            "test_clients_*.py",
+            "test_703_client_*.py",
+            "test_708_709_clients_*.py",
+            "test_client_overview_*.py",
+            "test_client_store*.py",
+        ),
     ),
     "alerts": Family(("alerts.py",), ("test_alerts_*.py",)),
     "config": Family(("config.py",), ("test_config_collector_*.py",)),
@@ -89,7 +100,9 @@ FAMILIES: dict[str, Family] = {
 def find(base: Path, patterns: tuple[str, ...]) -> list[str]:
     """Return the files under base that match, relative to the repository root."""
     return sorted({
-        str(path.relative_to(ROOT)) for pattern in patterns for path in base.glob(pattern)
+        str(path.resolve().relative_to(ROOT))
+        for pattern in patterns
+        for path in base.glob(pattern)
     })
 
 
