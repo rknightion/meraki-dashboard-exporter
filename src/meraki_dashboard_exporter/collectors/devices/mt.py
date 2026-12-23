@@ -12,11 +12,7 @@ from ...core.constants import (
     SensorMetricType,
 )
 from ...core.domain_models import SensorGatewayConnection, SensorMeasurement
-from ...core.error_handling import (
-    ErrorCategory,
-    categorize_error,
-    validate_response_format,
-)
+from ...core.error_handling import ErrorCategory, categorize_error
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -95,22 +91,16 @@ class MTCollector(BaseDeviceCollector):
         are simply skipped in ``collect_batch``.
 
         """
-        raw = await facade_for(self).call(
-            "getOrganizationSensorReadingsLatest",
+        return await facade_for(self).call(
             self.api.sensor.getOrganizationSensorReadingsLatest,
             org_id,
+            expect=list,
             total_pages="all",
             # perPage 3-1000, default 1000 — pin the max explicitly so the
             # per-cycle page count is deterministic and matches the group
             # cost_fn's pages(sensor_count, 1000) term (live-verified 2026-07-03,
             # org <org-id>; #630).
             perPage=1000,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                raw, expected_type=list, operation="getOrganizationSensorReadingsLatest"
-            ),
         )
 
     async def _collect_org_sensors(
@@ -184,19 +174,11 @@ class MTCollector(BaseDeviceCollector):
             List of sensor-to-gateway connection data.
 
         """
-        raw = await facade_for(self).call(
-            "getOrganizationSensorGatewaysConnectionsLatest",
+        return await facade_for(self).call(
             self.api.sensor.getOrganizationSensorGatewaysConnectionsLatest,
             org_id,
+            expect=list,
             total_pages="all",
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                raw,
-                expected_type=list,
-                operation="getOrganizationSensorGatewaysConnectionsLatest",
-            ),
         )
 
     async def _collect_org_gateway_connections(

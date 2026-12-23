@@ -100,7 +100,10 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
         {"getOrganizationInsightApplications", "getNetworkInsightApplicationHealthByTime"},
     ),
     (NetworkHealthCollector, {"getNetworkWirelessConnectionStats"}),
-    (MTSensorCollector, {"getOrganizationSensorReadingsLatest"}),
+    (
+        MTSensorCollector,
+        {"getOrganizationSensorReadingsLatest", "getOrganizationSensorGatewaysConnectionsLatest"},
+    ),
     (
         MTSensorAlertsCollector,
         {
@@ -167,6 +170,8 @@ def serve(dashboard: FakeDashboard) -> None:
     ):
         dashboard.reply(operation, [])
     dashboard.reply("getOrganizationAssuranceAlerts", [])
+    dashboard.reply("getOrganizationSensorReadingsLatest", [])
+    dashboard.reply("getOrganizationSensorGatewaysConnectionsLatest", [])
     dashboard.reply("getNetworkSensorAlertsOverviewByMetric", [])
     dashboard.reply("getNetworkSensorAlertsCurrentOverviewByMetric", {"counts": {"door": 1}})
     dashboard.reply("getNetworkSensorAlertsProfiles", [])
@@ -333,6 +338,10 @@ class TestRequestCounts(CollectorBehaviourTest):
         if isinstance(collector, DeviceCollector):
             # Without a scheduler, memory history is due even on the cached inventory run.
             assert sent["getOrganizationDevicesSystemMemoryUsageHistoryByInterval"] == 2
+        if isinstance(collector, MTSensorCollector):
+            # Both sensor reads stay due when only the inventory is cached.
+            assert sent["getOrganizationSensorReadingsLatest"] == 2
+            assert sent["getOrganizationSensorGatewaysConnectionsLatest"] == 2
         if isinstance(collector, ClientsCollector):
             # Both runs refresh the list. The paced children run once, with two
             # signal requests for the three wireless clients in the fixture.
