@@ -114,6 +114,12 @@ listing now goes absent instead of reading 0, so an alert written only as `merak
 does not fire for it. If that case matters, alert on absence as well, for example with `absent()`
 or a staleness rule.
 
+### Network PoE totals need a reading
+
+`meraki_ms_poe_network_total_energy_joules` used to read `0` for every network with a switch when
+the port usage request failed or port metrics were switched off. The series is now absent until at
+least one switch in the network has an energy reading.
+
 ## Changes after 2.3.0
 
 Device-down alerts no longer fire for devices Meraki reports as dormant or alerting. To alert on
