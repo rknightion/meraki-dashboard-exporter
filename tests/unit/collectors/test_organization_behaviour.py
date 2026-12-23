@@ -1109,9 +1109,7 @@ FAILURES = [
 class TestFailures(OrganizationBehaviour):
     """An operation that fails must say nothing and must not stop the others."""
 
-    @pytest.mark.parametrize(
-        "operation", [name for name in FAMILIES if name not in {TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS}]
-    )
+    @pytest.mark.parametrize("operation", FAMILIES)
     @pytest.mark.parametrize(("status", "body"), FAILURES)
     async def test_a_failure_is_counted_and_spares_the_rest(
         self, operation, status, body, collector, dashboard, published
@@ -1297,6 +1295,15 @@ class TestSchedule(OrganizationBehaviour):
 
         due = scheduler.seconds_until_due([EndpointGroupName.ORG_LICENSES])
         assert due <= settings.scheduler.failure_retry_seconds
+
+    @pytest.mark.parametrize("failed", [TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS])
+    async def test_one_leaderboard_is_a_run(self, failed, collector, scheduler, dashboard) -> None:
+        """A partial success advances the clock."""
+        dashboard.reply(failed, REFUSED, status=403)
+
+        await collector.collect()
+
+        assert scheduler.seconds_until_due([EndpointGroupName.ORG_TOP_USAGE]) > 300
 
     @pytest.mark.parametrize("group", [name for name in GROUPS if name != "org_packet_captures"])
     async def test_series_live_as_long_as_their_group(
