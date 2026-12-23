@@ -257,6 +257,12 @@ class OrganizationCollector(MetricCollector):
             labelnames=[LabelName.ORG_ID, LabelName.STATUS_CODE],
         )
 
+        self._api_requests_by_operation = self._create_gauge(
+            OrgMetricName.ORG_API_REQUESTS_BY_OPERATION,
+            "API requests by Meraki operation and HTTP status code in the last hour",
+            labelnames=[LabelName.ORG_ID, LabelName.ENDPOINT, LabelName.STATUS_CODE],
+        )
+
         # Network metrics
         self._networks_total = self._create_gauge(
             OrgMetricName.ORG_NETWORKS,

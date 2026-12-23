@@ -195,6 +195,7 @@ class APIUsageCollector(BaseOrganizationCollector):
         by_operation = self._aggregate_requests_by_operation(entries)
 
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_API_USAGE)
+        series: list[dict[str, str]] = []
         for (operation, status_code), count in by_operation.items():
             labels = create_org_labels(
                 org_data,
@@ -202,6 +203,10 @@ class APIUsageCollector(BaseOrganizationCollector):
                 status_code=status_code,
             )
             self._set_metric_value("_api_requests_by_operation", labels, count, ttl_seconds=ttl)
+            series.append(labels)
+
+        # The log is read to its last page, or the fetch raises and nothing is dropped.
+        self.parent._expire_absent_series(self.parent._api_requests_by_operation, (org_id,), series)
 
         logger.debug(
             "Collected API requests by operation",

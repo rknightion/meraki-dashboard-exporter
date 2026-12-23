@@ -118,6 +118,14 @@ Check your own queries and thresholds.
 - `meraki_org_networks`, `meraki_org_packetcaptures` and `meraki_org_packetcaptures_remaining` now
   expire like every other series.
 
+### API requests are published by operation
+
+The new gauge `meraki_org_api_requests_by_operation` counts the API requests of the last hour by Meraki
+operation (`endpoint`) and HTTP status code (`status_code`), for every application that uses the
+organisation's API. The exporter already read this log and did not publish it, so it sends no extra
+requests. The 20 busiest operations are named and the rest are counted as `other`. A series goes absent
+when its operation is no longer in the log, or no longer among the 20.
+
 ### Organisation failures are reported
 
 An endpoint that answers 402 or 404 no longer adds to `io_m7kni_exporter_collector_errors_total` or
