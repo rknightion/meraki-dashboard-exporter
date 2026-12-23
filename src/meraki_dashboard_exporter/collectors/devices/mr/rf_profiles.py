@@ -13,6 +13,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-class MRRfProfilesCollector:
+class MRRfProfilesCollector(MRSubCollector):
     """Collector for per-AP RF profile assignment (config-drift) metrics.
 
     Single org-wide bulk call
@@ -38,9 +39,7 @@ class MRRfProfilesCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:

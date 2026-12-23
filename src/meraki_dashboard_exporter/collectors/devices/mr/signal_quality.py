@@ -31,6 +31,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -61,7 +62,7 @@ class _SignalQualityRow(BaseModel):
     rssi: float | None = None
 
 
-class MRSignalQualityCollector:
+class MRSignalQualityCollector(MRSubCollector):
     """Collector for per-AP wireless signal quality (RSSI/SNR).
 
     Per-AP fan-out over ``getNetworkWirelessSignalQualityHistory`` — there is no
@@ -86,9 +87,7 @@ class MRSignalQualityCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self._cursor = FanoutCursor()
         self._initialize_metrics()
 

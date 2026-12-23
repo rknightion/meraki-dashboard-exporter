@@ -34,6 +34,7 @@ from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
 from ....core.scheduler import EndpointGroupName
+from .base import MRSubCollector
 
 if TYPE_CHECKING:
     from ...device import DeviceCollector
@@ -46,7 +47,7 @@ logger = get_logger(__name__)
 _DEFAULT_RULE_COMMENT = "Default rule"
 
 
-class MRFirewallCollector:
+class MRFirewallCollector(MRSubCollector):
     """Collector for per-SSID L3/L7 firewall rule counts and LAN-access policy.
 
     Enumerates the SSIDs configured on each wireless network
@@ -65,9 +66,7 @@ class MRFirewallCollector:
             Parent DeviceCollector instance that owns the metrics.
 
         """
-        self.parent = parent
-        self.api = parent.api
-        self.settings = parent.settings
+        super().__init__(parent)
         self._discoveries: dict[str, FanoutCursor] = {}
         self._rules: dict[str, FanoutCursor] = {}
         self._pending_l7: dict[str, dict[str, float]] = {}

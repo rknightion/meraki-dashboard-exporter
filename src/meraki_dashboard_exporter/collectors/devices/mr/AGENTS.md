@@ -14,9 +14,10 @@ calls `self.parent._create_gauge()` and `self.parent._set_metric()` directly aga
 `mx.py` does the opposite: `MXCollector` passes `self`, and its sub-collectors delegate through
 `MXCollector`'s own `_create_gauge`/`_set_metric`. Do not carry an assumption from one to the other.
 
-Only `MRCollector` extends `BaseDeviceCollector`. Every submodule is a plain class with
-`parent`/`api`/`settings` attributes and a hand-rolled `_initialize_metrics()`, and none mixes in
-`SubCollectorMixin`.
+Only `MRCollector` extends `BaseDeviceCollector`. Every submodule extends `MRSubCollector`
+(`base.py`), which holds `parent`/`api`/`settings` and mixes in `SubCollectorMixin`, and has a
+hand-rolled `_initialize_metrics()`. `with_error_handling` counts a failure only on a class with
+`_track_error`, so a submodule that is a plain class hides its failures. A 402 or 404 is not counted.
 
 ## Gauges live on the submodules
 
