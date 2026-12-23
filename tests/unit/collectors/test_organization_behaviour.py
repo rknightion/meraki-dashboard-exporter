@@ -1103,6 +1103,69 @@ class TestWebhookLog(OrganizationBehaviour):
         assert "secret" not in str(records)
 
 
+class TestMissingFigures(OrganizationBehaviour):
+    """docs/upgrading.md: a series without a reading is absent and does not read 0."""
+
+    @pytest.mark.parametrize(
+        ("operation", "body", "absent", "present"),
+        [
+            *(
+                pytest.param(board, [top("a", None), top("b")], [], [(metric, 1)], id=board)
+                for board, (metric, _) in TestTopUsage.BOARDS.items()
+            ),
+            pytest.param(
+                POLICY,
+                {"counts": {"groups": 2, "customAcls": None}},
+                ["meraki_org_adaptive_policy_acls", "meraki_org_adaptive_policy_policies"],
+                [("meraki_org_adaptive_policy_groups", 1)],
+                id="adaptive-policy",
+            ),
+            pytest.param(
+                CAPTURES,
+                {"items": [], "meta": {"counts": {"items": {"total": 7}}}},
+                ["meraki_org_packetcaptures_remaining"],
+                [("meraki_org_packetcaptures", 1)],
+                id="packet-captures",
+            ),
+            pytest.param(
+                CATEGORIES,
+                [category(upstream=None, percentage=None)],
+                [
+                    "meraki_org_application_usage_upstream_bytes",
+                    "meraki_org_application_usage_percent",
+                ],
+                [("meraki_org_application_usage_total_bytes", 1)],
+                id="categories",
+            ),
+            pytest.param(
+                MODELS,
+                {"counts": [{"model": "MR56"}, {"model": "MT14", "total": 2}]},
+                [],
+                [("meraki_org_devices_by_model", 1)],
+                id="models",
+            ),
+            pytest.param(
+                CLIENTS,
+                {"counts": {"total": 20}, "usage": {"overall": {"total": 1.0}}},
+                ["meraki_org_usage_downstream_bytes", "meraki_org_usage_upstream_bytes"],
+                [("meraki_org_clients_count", 1), ("meraki_org_usage_total_bytes", 1)],
+                id="clients",
+            ),
+        ],
+    )
+    async def test_a_figure_that_is_left_out(
+        self, operation, body, absent, present, collector, dashboard, published
+    ) -> None:
+        """The other figures of the same answer are still published."""
+        dashboard.reply(operation, body)
+
+        await collector.collect()
+
+        assert {name: published.series(name) for name in absent} == {name: {} for name in absent}
+        assert [(name, len(published.series(name))) for name, _ in present] == present
+        assert published.series(ERRORS) == {}
+
+
 class TestNetworkFilter(OrganizationBehaviour):
     """docs/config.md: an excluded network is not collected."""
 
