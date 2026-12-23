@@ -16,6 +16,7 @@ from ...core.error_handling import (
     validate_response_format,
     with_error_handling,
 )
+from ...core.fanout_cursor import PacedKeys
 from ...core.label_helpers import create_device_labels, create_port_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -70,7 +71,7 @@ class MSCollector(BaseDeviceCollector):
 
         """
         super().__init__(parent)
-        self._last_packet_stats: dict[str, float] = {}
+        self.packet_stats = PacedKeys.for_group(parent, EndpointGroupName.MS_PACKET_STATS)
         # Switches whose last answer had a drawing port without an energy reading. Their total is
         # unknown, and so is the total of their network.
         self.poe_total_unknown: set[str] = set()
@@ -545,35 +546,20 @@ class MSCollector(BaseDeviceCollector):
         active_serials : set[str]
             Device serials that were processed during the current cycle.
             Entries for serials absent from this set are evicted from
-            ``_last_packet_stats`` and ``poe_total_unknown``.
+            the packet statistics gate and ``poe_total_unknown``.
 
         """
         self.poe_total_unknown &= active_serials
-        stale = set(self._last_packet_stats) - active_serials
-        for serial in stale:
-            self._last_packet_stats.pop(serial, None)
-        if stale:
+        evicted = self.packet_stats.prune(active_serials)
+        if evicted:
             logger.debug(
                 "Evicted stale MS collector serial cache entries",
-                evicted_count=len(stale),
-                remaining_packet_stats=len(self._last_packet_stats),
+                evicted_count=evicted,
+                remaining_packet_stats=len(self.packet_stats.stamps),
             )
 
     def _should_collect_packet_stats(self, serial: str) -> bool:
-        if not self.settings.api.ms_port_metrics_enabled:
-            return False
-        if not self.parent._group_enabled(EndpointGroupName.MS_PACKET_STATS):
-            return False
-        # Interval sourced from the scheduler's solved MS_PACKET_STATS interval
-        # (#617): floor 600s, stretchable, pinnable via ms_packet_stats_interval.
-        interval: float = self.parent._group_interval(EndpointGroupName.MS_PACKET_STATS)
-        if interval <= 0:
-            return True
-        last = self._last_packet_stats.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_packet_stats_collected(self, serial: str) -> None:
-        self._last_packet_stats[serial] = time.time()
+        return self.settings.api.ms_port_metrics_enabled and self.packet_stats.due(serial)
 
     def _emit_port_info(
         self,
@@ -1835,7 +1821,7 @@ class MSCollector(BaseDeviceCollector):
                 port_count=len(packet_stats),
             )
             if serial:
-                self._mark_packet_stats_collected(serial)
+                self.packet_stats.done(serial)
 
         except Exception as exc:
             self.parent._track_logged_failure(exc)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
@@ -14,6 +13,7 @@ from ...core.domain_models import (
     CameraQualityAndRetention,
 )
 from ...core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ...core.fanout_cursor import PacedKeys
 from ...core.label_helpers import create_device_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -120,22 +120,8 @@ class MVCollector(BaseDeviceCollector):
         """
         super().__init__(parent)
 
-        # Tracks the last time the mv_analytics group (analytics zones, recent
-        # person-count, quality/retention) was collected, keyed by serial, so
-        # the group cadence can be self-enforced per-camera even though
-        # collect() is dispatched every MEDIUM-tier (300s) cycle by
-        # DeviceCollector's per-device fan-out (see F-027). The interval comes
-        # from the #617 scheduler (parent._group_interval(MV_ANALYTICS), floor
-        # 900s), NOT from a raw setting. Mirrors the per-serial gate pattern in
-        # mx_firewall.py/ms.py, which the #617 spec carves out for per-device
-        # fan-outs (a single group-level should_run gate would incorrectly skip
-        # every camera after the first within one cycle).
-        self._last_analytics_collection: dict[str, float] = {}
-
-        # Phase 4 (#305): analogous per-serial gate for the mv_sense_config
-        # group (floor 900s, 1 call/camera) - independent cadence bookkeeping
-        # from mv_analytics even though both currently share the same floor.
-        self._last_sense_collection: dict[str, float] = {}
+        self.analytics = PacedKeys.for_group(parent, EndpointGroupName.MV_ANALYTICS)
+        self.sense = PacedKeys.for_group(parent, EndpointGroupName.MV_SENSE_CONFIG)
 
         # Common device label set shared by every MV gauge. Kept as a local
         # variable (not a module constant) so the metrics doc generator, which
@@ -240,53 +226,10 @@ class MVCollector(BaseDeviceCollector):
         ttl: float | None = self.parent._group_ttl_seconds(EndpointGroupName.MV_ANALYTICS)
         return ttl
 
-    def _should_collect_analytics(self, serial: str) -> bool:
-        """Return whether the mv_analytics group is due for this camera.
-
-        Reads the group interval from the #617 scheduler
-        (``parent._group_interval(MV_ANALYTICS)``, floor 900s) rather than a
-        raw setting; a non-positive interval disables gating (always collect).
-        ``collect()`` is invoked every MEDIUM-tier (300s) cycle by
-        ``DeviceCollector``'s per-device fan-out, so this per-serial timestamp
-        gate self-enforces the SLOW-class group cadence.
-        """
-        if not self.parent._group_enabled(EndpointGroupName.MV_ANALYTICS):
-            return False
-        interval: float = self.parent._group_interval(EndpointGroupName.MV_ANALYTICS)
-        if interval <= 0:
-            return True
-        last = self._last_analytics_collection.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_analytics_collected(self, serial: str) -> None:
-        """Record that the mv_analytics group was just collected for this camera."""
-        self._last_analytics_collection[serial] = time.time()
-
     def _sense_ttl_seconds(self) -> float | None:
         """Solved per-series TTL for the mv_sense_config group (#305)."""
         ttl: float | None = self.parent._group_ttl_seconds(EndpointGroupName.MV_SENSE_CONFIG)
         return ttl
-
-    def _should_collect_sense(self, serial: str) -> bool:
-        """Return whether the mv_sense_config group is due for this camera.
-
-        Mirrors ``_should_collect_analytics`` (#305): a per-serial timestamp
-        gate reading the interval from the #617 scheduler
-        (``parent._group_interval(MV_SENSE_CONFIG)``, floor 900s), since
-        ``collect()`` is invoked every MEDIUM-tier (300s) cycle by
-        ``DeviceCollector``'s per-device fan-out.
-        """
-        if not self.parent._group_enabled(EndpointGroupName.MV_SENSE_CONFIG):
-            return False
-        interval: float = self.parent._group_interval(EndpointGroupName.MV_SENSE_CONFIG)
-        if interval <= 0:
-            return True
-        last = self._last_sense_collection.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_sense_collected(self, serial: str) -> None:
-        """Record that the mv_sense_config group was just collected for this camera."""
-        self._last_sense_collection[serial] = time.time()
 
     @staticmethod
     def _normalize_onboarding_status(status: str | None) -> str:
@@ -312,7 +255,7 @@ class MVCollector(BaseDeviceCollector):
         SLOW-class ``mv_analytics`` scheduler group (#617, floor 900s,
         priority 4). ``collect()`` runs at the parent DeviceCollector's MEDIUM
         (300s) per-device cadence, so a per-serial timestamp gate
-        (``_should_collect_analytics``) self-enforces the group cadence, and
+        enforces the group cadence, and
         the solved TTL (``_analytics_ttl_seconds``) is threaded onto every
         emitted series so a series polled slower than its tier heartbeat does
         not flap (#617 §1f). ``org_id`` is passed explicitly to each fetcher so
@@ -323,7 +266,7 @@ class MVCollector(BaseDeviceCollector):
 
         MV Sense enablement (#305, ``mv_sense_config`` group) is gated and
         collected independently via its own per-serial timestamp gate
-        (``_should_collect_sense``) before the analytics block, so its cadence
+        before the analytics block, so its cadence
         can diverge from ``mv_analytics`` under adaptive budgeting even though
         both currently share the same 900s floor.
 
@@ -337,19 +280,16 @@ class MVCollector(BaseDeviceCollector):
         org_name = device.get("orgName", org_id)
         serial = device.get("serial", "")
 
-        if self._should_collect_sense(serial):
-            # The fetcher is @with_error_handling(continue_on_error=True), so it
-            # returns None on failure and a truthy sentinel on success. Only mark
-            # the group ran when the fetch actually succeeded (#629) - a swallowed
-            # failure must leave the gate open so diagnostics/backoff can retry.
+        if self.sense.due(serial):
+            # Pace completed Sense attempts, but report only successful answers.
             sense_ok = await self._collect_sense_config(
                 device, org_id=org_id, org_name=org_name, serial=serial
             )
-            self._mark_sense_collected(serial)
+            self.sense.done(serial)
             if sense_ok is not None:
                 self.parent._mark_group_ran(EndpointGroupName.MV_SENSE_CONFIG)
 
-        if not self._should_collect_analytics(serial):
+        if not self.analytics.due(serial):
             logger.debug(
                 "Skipping MV analytics collection (mv_analytics cadence not yet elapsed)",
                 serial=serial,
@@ -372,11 +312,8 @@ class MVCollector(BaseDeviceCollector):
             device, org_id=org_id, org_name=org_name, serial=serial
         )
 
-        self._mark_analytics_collected(serial)
-        # Feed the scheduler's diagnostics/last-ran bookkeeping. Gating itself is
-        # per-serial (above); this keeps the group's diagnostics live, but only
-        # when at least one sub-fetch succeeded (successful-empty still counts).
         if zones_ok is not None or recent_ok is not None or quality_ok is not None:
+            self.analytics.done(serial)
             self.parent._mark_group_ran(EndpointGroupName.MV_ANALYTICS)
 
     def _emit_zone_info(
