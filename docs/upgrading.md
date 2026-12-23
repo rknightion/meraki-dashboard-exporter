@@ -120,6 +120,19 @@ or a staleness rule.
 the port usage request failed or port metrics were switched off. The series is now absent until at
 least one switch in the network has an energy reading.
 
+### Failed SAML and change log requests no longer read as 0
+
+`meraki_org_saml_enabled`, `meraki_org_saml_idps` and `meraki_org_configuration_changes_count` used
+to read `0` when Meraki answered their request with a 400 or 404. They are now absent, and the failure
+is counted in `meraki_exporter_collector_errors_total`. The login security, SAML and change log series
+also expire when their requests keep failing, instead of holding the last value until a restart.
+
+### More failures reach the collector error counter
+
+`meraki_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
+requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here. The
+collector error alert can fire for failures it used to miss.
+
 ## Changes after 2.3.0
 
 Device-down alerts no longer fire for devices Meraki reports as dormant or alerting. To alert on
