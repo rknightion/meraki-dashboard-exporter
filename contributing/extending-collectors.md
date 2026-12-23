@@ -90,13 +90,13 @@ Use the error handling decorator to keep collectors resilient and to emit consis
 ```python
 from ..core.error_handling import with_error_handling, ErrorCategory
 
+
 @with_error_handling(
     operation="Fetch devices",
     continue_on_error=True,
     error_category=ErrorCategory.API_SERVER_ERROR,
 )
-async def _fetch_devices(self, org_id: str) -> list[Device] | None:
-    ...
+async def _fetch_devices(self, org_id: str) -> list[Device] | None: ...
 ```
 
 Common categories include `API_RATE_LIMIT`, `API_CLIENT_ERROR`, `API_SERVER_ERROR`,
