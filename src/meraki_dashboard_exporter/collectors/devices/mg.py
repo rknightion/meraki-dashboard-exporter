@@ -1055,18 +1055,19 @@ class MGCollector(BaseDeviceCollector):
                 ttl_seconds=ttl_seconds,
             )
 
-            active_labels = create_labels(
-                org_id=org_id,
-                eid=esim.eid,
-                serial=serial,
-            )
-            self.parent._set_metric(
-                self._mg_esim_active,
-                active_labels,
-                1.0 if esim.active else 0.0,
-                MGMetricName.MG_ESIM_ACTIVE.value,
-                ttl_seconds=ttl_seconds,
-            )
+            if esim.active is not None:
+                active_labels = create_labels(
+                    org_id=org_id,
+                    eid=esim.eid,
+                    serial=serial,
+                )
+                self.parent._set_metric(
+                    self._mg_esim_active,
+                    active_labels,
+                    1.0 if esim.active else 0.0,
+                    MGMetricName.MG_ESIM_ACTIVE.value,
+                    ttl_seconds=ttl_seconds,
+                )
             emitted += 1
 
         logger.debug(
