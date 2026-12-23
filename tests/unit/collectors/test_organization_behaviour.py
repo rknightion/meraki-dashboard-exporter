@@ -1532,6 +1532,7 @@ class TestSchedule(OrganizationBehaviour):
         "org_top_usage": ([TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS], FAMILIES[TOP_CLIENTS]),
         "org_webhook_logs": ([WEBHOOKS], FAMILIES[WEBHOOKS]),
         "org_firmware_compliance": ([BY_DEVICE], FAMILIES[BY_DEVICE]),
+        "org_early_access": ([OPT_INS], FAMILIES[OPT_INS]),
     }
 
     @pytest.fixture
@@ -1564,15 +1565,11 @@ class TestSchedule(OrganizationBehaviour):
     async def test_nothing_is_asked_twice_within_the_interval(
         self, collector, scheduler, dashboard
     ) -> None:
-        """Each operation once, also when the collector wakes again at once.
-
-        Early Access has no endpoint group, so every run asks for it.
-        """
+        """Each operation once, also when the collector wakes again at once."""
         await collector.collect()
         await collector.collect()
 
-        grouped = FAMILIES.keys() - {OPT_INS}
-        assert {name: len(dashboard.sent(name)) for name in grouped} == dict.fromkeys(grouped, 1)
+        assert {name: len(dashboard.sent(name)) for name in FAMILIES} == dict.fromkeys(FAMILIES, 1)
 
     @pytest.mark.parametrize("group", GROUPS)
     async def test_a_failed_group_is_retried_early(
@@ -1665,13 +1662,10 @@ class TestAvailabilityProfile(OrganizationBehaviour):
     async def test_only_availability_is_asked(
         self, collector, settings, rate_limiter, dashboard
     ) -> None:
-        """docs/observability/scheduler.md: the other groups have a lower priority.
-
-        Early Access has no endpoint group, so the profile does not reach it.
-        """
+        """docs/observability/scheduler.md: the other groups have a lower priority."""
         collector.scheduler = scheduler = EndpointScheduler(settings, rate_limiter)
         scheduler.register_groups(collector.get_endpoint_groups())
 
         await collector.collect()
 
-        assert {name for name in FAMILIES if dashboard.sent(name)} == {AVAILABILITIES, OPT_INS}
+        assert {name for name in FAMILIES if dashboard.sent(name)} == {AVAILABILITIES}
