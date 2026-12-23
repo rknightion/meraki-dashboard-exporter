@@ -323,7 +323,7 @@ class TestMGUplinkGating:
     ) -> None:
         """A not-due heartbeat skips the org-wide uplink fetch and mark_ran."""
         mock_parent._should_run_group = MagicMock(return_value=False)
-        spy = MagicMock()
+        spy = MagicMock(__name__="getOrganizationCellularGatewayUplinkStatuses")
         mock_parent.api.cellularGateway.getOrganizationCellularGatewayUplinkStatuses = spy
 
         await mg_collector.collect_uplink_statuses("O1", "Org1", {})
@@ -350,13 +350,25 @@ class TestMGUplinkGating:
                 }
             ],
         }
-        mock_parent.api.cellularGateway.getOrganizationCellularGatewayUplinkStatuses = MagicMock(
-            return_value=[row]
+        gateway = mock_parent.api.cellularGateway
+        gateway.getOrganizationCellularGatewayUplinkStatuses = MagicMock(
+            __name__="getOrganizationCellularGatewayUplinkStatuses", return_value=[row]
         )
         # The cellular configuration group is marked only when both requests are answered.
         organizations = mock_parent.api.organizations
-        organizations.getOrganizationDevicesCellularUplinksBandsByDevice.return_value = []
-        organizations.getOrganizationDevicesCellularUplinksTowersByDevice.return_value = []
+        organizations.getOrganizationDevicesCellularUplinksBandsByDevice = MagicMock(
+            __name__="getOrganizationDevicesCellularUplinksBandsByDevice", return_value=[]
+        )
+        organizations.getOrganizationDevicesCellularUplinksTowersByDevice = MagicMock(
+            __name__="getOrganizationDevicesCellularUplinksTowersByDevice", return_value=[]
+        )
+        # Invalid replies must not advance the other groups' clocks.
+        gateway.getOrganizationCellularGatewayEsimsInventory = MagicMock(
+            __name__="getOrganizationCellularGatewayEsimsInventory", return_value={}
+        )
+        organizations.getOrganizationUplinksStatuses = MagicMock(
+            __name__="getOrganizationUplinksStatuses", return_value={}
+        )
 
         await mg_collector.collect_uplink_statuses("O1", "Org1", {})
 
