@@ -577,7 +577,7 @@ class TestOrganizationInventoryNetworkFilter:
         assert [n["id"] for n in result] == ["L_1"]
 
         # Cache contains the full unfiltered list.
-        assert [n["id"] for n in inv._networks["ORG"]] == ["L_1", "L_2"]
+        assert [n["id"] for n in inv._networks.entries["ORG"].value] == ["L_1", "L_2"]
 
         # unfiltered=True returns the full list.
         full = await inv.get_networks("ORG", unfiltered=True)
@@ -646,7 +646,7 @@ class TestOrganizationInventoryNetworkFilter:
         assert sorted(d["serial"] for d in result) == ["Q1", "Q3"]
 
         # Underlying cache still has all devices.
-        assert {d["serial"] for d in inv._devices["ORG"]} == {"Q1", "Q2", "Q3"}
+        assert {d["serial"] for d in inv._devices.entries["ORG"].value} == {"Q1", "Q2", "Q3"}
 
         # unfiltered returns all.
         all_devices = await inv.get_devices("ORG", unfiltered=True)
@@ -748,8 +748,7 @@ class TestOrganizationInventoryValidation:
             await inventory.get_organizations()
 
         # Cache must remain unpopulated.
-        assert inventory._organizations is None
-        assert inventory._org_timestamp == 0.0
+        assert "global" not in inventory._organizations.entries  # Neither value nor timestamp.
 
     async def test_get_organizations_rate_limit_in_body_raises_retryable(
         self, mock_api, mock_settings
@@ -765,7 +764,7 @@ class TestOrganizationInventoryValidation:
 
         with pytest.raises(RetryableAPIError):
             await inventory.get_organizations()
-        assert inventory._organizations is None
+        assert "global" not in inventory._organizations.entries
 
     async def test_get_networks_rejects_error_shape(self, mock_api, inventory_service) -> None:
         """Reject SDK error-shape responses for getOrganizationNetworks and skip caching."""
@@ -778,7 +777,7 @@ class TestOrganizationInventoryValidation:
         with pytest.raises(DataValidationError):
             await inventory_service.get_networks("ORG")
 
-        assert "ORG" not in inventory_service._networks
+        assert "ORG" not in inventory_service._networks.entries
 
     async def test_get_networks_rejects_unexpected_dict(self, mock_api, inventory_service) -> None:
         """A bare dict where a list is expected raises DataValidationError."""
@@ -789,7 +788,7 @@ class TestOrganizationInventoryValidation:
 
         with pytest.raises(DataValidationError):
             await inventory_service.get_networks("ORG")
-        assert "ORG" not in inventory_service._networks
+        assert "ORG" not in inventory_service._networks.entries
 
     async def test_get_devices_rejects_error_shape(self, mock_api, inventory_service) -> None:
         """Reject SDK error-shape responses for getOrganizationDevices and skip caching."""
@@ -801,7 +800,7 @@ class TestOrganizationInventoryValidation:
 
         with pytest.raises(DataValidationError):
             await inventory_service.get_devices("ORG")
-        assert "ORG" not in inventory_service._devices
+        assert "ORG" not in inventory_service._devices.entries
 
     async def test_get_device_availabilities_rejects_error_shape(
         self, mock_api, inventory_service
@@ -815,7 +814,7 @@ class TestOrganizationInventoryValidation:
 
         with pytest.raises(DataValidationError):
             await inventory_service.get_device_availabilities("ORG")
-        assert "ORG" not in inventory_service._device_availabilities
+        assert "ORG" not in inventory_service._device_availabilities.entries
 
     @pytest.mark.parametrize(
         "method", ["getOrganizationLicensesOverview", "getOrganizationLicenses"]
@@ -834,8 +833,8 @@ class TestOrganizationInventoryValidation:
 
         with pytest.raises(DataValidationError):
             await read("ORG")
-        assert "ORG" not in inventory_service._licenses_overview
-        assert "ORG" not in inventory_service._licenses
+        assert "ORG" not in inventory_service._licenses_overview.entries
+        assert "ORG" not in inventory_service._licenses.entries
 
 
 class TestOrganizationInventoryAllowedIds:
@@ -971,7 +970,7 @@ class TestOrganizationInventoryLicenses:
         result = await inventory_service.get_licenses_overview(org_id)
 
         assert result is None
-        assert org_id not in inventory_service._licenses_overview
+        assert org_id not in inventory_service._licenses_overview.entries
 
     async def test_get_licenses_overview_raises_on_failure(
         self, mock_api, inventory_service
@@ -983,7 +982,7 @@ class TestOrganizationInventoryLicenses:
 
         with pytest.raises(Exception, match="Connection timeout"):
             await inventory_service.get_licenses_overview("org_lic_2")
-        assert "org_lic_2" not in inventory_service._licenses_overview
+        assert "org_lic_2" not in inventory_service._licenses_overview.entries
 
     async def test_get_licenses_caching(self, mock_api, inventory_service) -> None:
         """The per-device license list is cached across calls (F-102) - only one API call."""
@@ -1023,7 +1022,7 @@ class TestOrganizationInventoryLicenses:
         result = await inventory_service.get_licenses(org_id)
 
         assert result is None
-        assert org_id not in inventory_service._licenses
+        assert org_id not in inventory_service._licenses.entries
 
     async def test_get_licenses_raises_on_failure(self, mock_api, inventory_service) -> None:
         """Any other failure reaches the collector, which counts it (#509)."""
@@ -1031,7 +1030,7 @@ class TestOrganizationInventoryLicenses:
 
         with pytest.raises(Exception, match="Connection error"):
             await inventory_service.get_licenses("org_lic_5")
-        assert "org_lic_5" not in inventory_service._licenses
+        assert "org_lic_5" not in inventory_service._licenses.entries
 
     async def test_get_licenses_force_refresh_bypasses_cache(
         self, mock_api, inventory_service
@@ -1051,11 +1050,10 @@ class TestOrganizationInventoryLicenses:
         mock_api.organizations.getOrganizationLicenses.return_value = []
 
         await inventory_service.get_licenses(org_id)
-        assert org_id in inventory_service._licenses
+        assert org_id in inventory_service._licenses.entries
 
         await inventory_service.invalidate(org_id=org_id)
-        assert org_id not in inventory_service._licenses
-        assert org_id not in inventory_service._license_list_timestamps
+        assert org_id not in inventory_service._licenses.entries  # Includes the timestamp.
 
 
 class TestOrganizationInventorySingleOrgName:

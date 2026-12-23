@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -17,42 +18,42 @@ _CACHE_CASES = (
         "organizations",
         "get_organizations",
         "getOrganizations",
-        "_org_timestamp",
+        "_organizations",
         [{"id": "ORG"}],
     ),
     (
         "networks",
         "get_networks",
         "getOrganizationNetworks",
-        "_network_timestamps",
+        "_networks",
         [{"id": "NET"}],
     ),
     (
         "devices",
         "get_devices",
         "getOrganizationDevices",
-        "_device_timestamps",
+        "_devices",
         [{"serial": "SERIAL"}],
     ),
     (
         "availabilities",
         "get_device_availabilities",
         "getOrganizationDevicesAvailabilities",
-        "_availability_timestamps",
+        "_device_availabilities",
         [{"serial": "SERIAL", "status": "online"}],
     ),
     (
         "license overview",
         "get_licenses_overview",
         "getOrganizationLicensesOverview",
-        "_license_timestamps",
+        "_licenses_overview",
         {"status": "OK"},
     ),
     (
         "licenses",
         "get_licenses",
         "getOrganizationLicenses",
-        "_license_list_timestamps",
+        "_licenses",
         [{"deviceSerial": "SERIAL"}],
     ),
 )
@@ -157,8 +158,12 @@ class TestTTLJitter:
             "jitter may not be applied"
         )
 
-    def test_jitter_range_is_correct(self, inventory):
+    def test_jitter_range_is_correct(self, inventory, monkeypatch):
         """Verify jitter stays within ±10% of the base TTL."""
+        from meraki_dashboard_exporter.services import inventory as inventory_module
+
+        time = _FakeClock(now=1000.0)
+        monkeypatch.setattr(inventory_module, "time", time)
         ttl = 300.0
 
         with patch("meraki_dashboard_exporter.services.inventory.random.random") as mock_random:
@@ -176,6 +181,39 @@ class TestTTLJitter:
             assert not inventory._is_expired(at_max, ttl)
             at_max_expired = time.time() - (ttl * 1.1 + 0.001)
             assert inventory._is_expired(at_max_expired, ttl)
+
+
+async def test_unrelated_inventory_misses_overlap(inventory, mock_api):
+    """A device fetch can enter the SDK while the network fetch is still blocked."""
+    loop = asyncio.get_running_loop()
+    networks_started = asyncio.Event()
+    devices_started = asyncio.Event()
+    release = threading.Event()
+
+    def networks(*args, **kwargs):
+        loop.call_soon_threadsafe(networks_started.set)
+        assert release.wait(timeout=10), "network fetch not released"
+        return [{"id": "NET"}]
+
+    def devices(*args, **kwargs):
+        loop.call_soon_threadsafe(devices_started.set)
+        return [{"networkId": "NET"}]
+
+    mock_api.organizations.getOrganizationNetworks.side_effect = networks
+    mock_api.organizations.getOrganizationDevices.side_effect = devices
+    async with asyncio.TaskGroup() as tasks:
+        first = tasks.create_task(inventory.get_networks("ORG"))
+        try:
+            await asyncio.wait_for(networks_started.wait(), timeout=5)
+            second = tasks.create_task(inventory.get_devices("ORG"))
+            try:
+                await asyncio.wait_for(devices_started.wait(), timeout=5)
+            except TimeoutError:
+                pytest.fail("device miss blocked behind network fetch")
+        finally:
+            release.set()
+    assert first.result() == [{"id": "NET"}]
+    assert second.result() == [{"networkId": "NET"}]
 
 
 async def test_network_cache_records_are_isolated_from_caller_mutation(
@@ -225,9 +263,8 @@ async def test_successful_cache_write_timestamp_is_after_slow_fetch(
 
     await _fetch_cache(inventory, method_name)
 
-    timestamp = getattr(inventory, timestamp_store)
-    if isinstance(timestamp, dict):
-        timestamp = timestamp["ORG"]
+    cache = getattr(inventory, timestamp_store)
+    timestamp = cache.entries["global" if family == "organizations" else "ORG"].timestamp
     assert timestamp == OrganizationInventory.TTL_AVAILABILITY * 1.25 + 100.0, family
 
     # An early timestamp would make availability stale immediately after the
@@ -292,16 +329,14 @@ async def test_successful_cache_write_timestamp_is_after_lock_wait(
     fetcher = getattr(mock_api.organizations, api_method)
     fetcher.return_value = response
 
-    await inventory._lock.acquire()
-    pending = asyncio.create_task(_fetch_cache(inventory, method_name))
-    await asyncio.wait_for(first_read.wait(), timeout=1.0)
-    clock.now = 200.0
-    inventory._lock.release()
+    cache = getattr(inventory, timestamp_store)
+    async with cache.lock:
+        pending = asyncio.create_task(_fetch_cache(inventory, method_name))
+        await asyncio.wait_for(first_read.wait(), timeout=1.0)
+        clock.now = 200.0
     await pending
 
-    timestamp = getattr(inventory, timestamp_store)
-    if isinstance(timestamp, dict):
-        timestamp = timestamp["ORG"]
+    timestamp = cache.entries["global" if family == "organizations" else "ORG"].timestamp
     assert timestamp == 200.0, family
 
 
@@ -329,9 +364,9 @@ async def test_failed_fetch_does_not_refresh_cache_timestamp(
     fetcher.return_value = response
 
     await _fetch_cache(inventory, method_name)
-    timestamp = getattr(inventory, timestamp_store)
-    if isinstance(timestamp, dict):
-        timestamp = timestamp["ORG"]
+    cache = getattr(inventory, timestamp_store)
+    key = "global" if family == "organizations" else "ORG"
+    timestamp = cache.entries[key].timestamp
 
     clock.now = 200.0
     fetcher.reset_mock()
@@ -340,9 +375,7 @@ async def test_failed_fetch_does_not_refresh_cache_timestamp(
     with pytest.raises(RuntimeError, match="upstream failed"):
         await _fetch_cache(inventory, method_name, force_refresh=True)
 
-    updated_timestamp = getattr(inventory, timestamp_store)
-    if isinstance(updated_timestamp, dict):
-        updated_timestamp = updated_timestamp["ORG"]
+    updated_timestamp = cache.entries[key].timestamp
     assert updated_timestamp == timestamp, family
 
 
@@ -421,8 +454,8 @@ class TestWarmCache:
         assert mock_api.organizations.getOrganizationDevices.call_count == 2
 
         # The filtered org should not be in cache
-        assert org_id_1 not in inventory._networks
-        assert org_id_1 not in inventory._devices
+        assert org_id_1 not in inventory._networks.entries
+        assert org_id_1 not in inventory._devices.entries
 
     async def test_warm_cache_handles_api_errors_gracefully(self, mock_api, mock_settings):
         """warm_cache should continue warming other orgs if one fails."""
@@ -450,7 +483,7 @@ class TestWarmCache:
         # Both orgs were attempted
         assert call_count["n"] >= 1
         # Second org should be cached
-        assert org_id_1 in inventory._networks
+        assert org_id_1 in inventory._networks.entries
 
     async def test_warm_cache_handles_org_fetch_failure(self, mock_api, mock_settings):
         """warm_cache should exit gracefully if fetching organizations fails."""
@@ -484,8 +517,8 @@ class TestWarmCache:
         assert mock_api.organizations.getOrganizationDevices.call_count == 1
 
         # Data should be cached
-        assert org_id in inventory._networks
-        assert org_id in inventory._devices
+        assert org_id in inventory._networks.entries
+        assert org_id in inventory._devices.entries
 
 
 class TestCacheSizeMetrics:
@@ -497,6 +530,25 @@ class TestCacheSizeMetrics:
             return inventory._cache_size.labels(org_id=org_id, cache_type=cache_type)._value.get()
         except Exception:
             return None
+
+    async def test_license_cache_sizes(self, inventory, mock_api):
+        """Count each licence and the single overview, not its fields."""
+        mock_api.organizations.getOrganizationLicenses.return_value = [{}, {}]
+        await inventory.get_licenses("ORG")
+        assert self._get_gauge_value(inventory, "ORG", "licenses") == 2
+
+    async def test_license_cache_sizes_overview(self, inventory, mock_api):
+        """An empty overview is a cached record, not an unsupported response."""
+        mock_api.organizations.getOrganizationLicensesOverview.return_value = {}
+        await inventory.get_licenses_overview("ORG")
+        assert self._get_gauge_value(inventory, "ORG", "licenses_overview") == 1
+
+    async def test_invalidated_cache_size(self, inventory, mock_api):
+        """An invalidated cache no longer contains its last response."""
+        mock_api.organizations.getOrganizationNetworks.return_value = [{"id": "NET"}]
+        await inventory.get_networks("ORG")
+        await inventory.invalidate("ORG")
+        assert self._get_gauge_value(inventory, "ORG", "networks") == 0
 
     async def test_cache_size_updated_on_network_fetch(self, mock_api, mock_settings):
         """Cache size gauge should update when networks are fetched."""
