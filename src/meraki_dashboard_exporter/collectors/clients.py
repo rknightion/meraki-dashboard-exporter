@@ -32,6 +32,7 @@ from ..core.registry import register_collector
 from ..core.scheduler import EndpointGroup, EndpointGroupName, OrgShape
 from ..services.client_store import ClientStore
 from ..services.dns_resolver import DNSResolver
+from .steps import StepResult
 
 logger = structlog.get_logger(__name__)
 
@@ -529,7 +530,7 @@ class ClientsCollector(MetricCollector):
         batch_size = self.settings.api.client_batch_size
         delay_between_batches = self.settings.api.batch_delay
 
-        async def _process_network(network: dict[str, Any]) -> bool | None:
+        async def _process_network(network: dict[str, Any]) -> StepResult | None:
             return await self._collect_network_clients(
                 org_id,
                 org_name,
@@ -556,10 +557,19 @@ class ClientsCollector(MetricCollector):
             },
         )
 
-        # A per-network fetch counts as successful only when it returned the
-        # truthy sentinel; swallowed failures return None/False or surface as an
-        # Exception in the batch results (#629).
-        return any(result is True for _network, result in results)
+        # A 402 or 404 is an answer: there is no list to read (#629).
+        return any(
+            isinstance(result, StepResult)
+            and (result.ok or result.category is ErrorCategory.API_NOT_AVAILABLE)
+            for _network, result in results
+        )
+
+    def _client_failure(self, message: str, error: Exception, **context: str | int) -> StepResult:
+        """Classify once without logging server text or client identifiers."""
+        logger.error(message, error_type=type(error).__name__, **context)
+        category = categorize_error(error)
+        self._track_error(category)
+        return StepResult(category)
 
     @with_error_handling(
         operation="Collect network clients",
@@ -573,7 +583,7 @@ class ClientsCollector(MetricCollector):
         org_name: str,
         network_id: str,
         network_name: str,
-    ) -> bool:
+    ) -> StepResult:
         """Collect client data for a specific network.
 
         Parameters
@@ -589,14 +599,9 @@ class ClientsCollector(MetricCollector):
 
         Returns
         -------
-        bool
-            ``True`` when the ``getNetworkClients`` fetch for this network
-            succeeded or answered that it is not available, ``False`` when it
-            failed. The per-network success signal
-            lets ``_collect_impl`` mark the ``clients_list`` group ran only when
-            at least one network fetched successfully (#629). The outer
-            ``@with_error_handling(continue_on_error=True)`` wrapper returns
-            ``None`` if anything downstream raises, which also counts as failure.
+        StepResult
+            The client-list request outcome. Downstream exceptions caught by
+            the outer decorator leave no result and do not count as answers.
 
         """
         logger.debug(
@@ -626,16 +631,13 @@ class ClientsCollector(MetricCollector):
             )
             clients = [NetworkClient.model_validate(client) for client in clients_data]
         except Exception as e:
-            logger.error(
+            return self._client_failure(
                 "Failed to fetch clients",
+                e,
                 org_id=org_id,
                 network_id=network_id,
                 network_name=network_name,
-                error_type=type(e).__name__,
             )
-            self._track_logged_failure(e)
-            # A 402 or 404 is an answer: there is no list to read (#629).
-            return categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE
 
         # Accumulate for the aggregate INFO summary emitted by _collect_impl (F-171).
         self._collection_networks += 1
@@ -699,7 +701,7 @@ class ClientsCollector(MetricCollector):
         # The getNetworkClients fetch (the clients_list group) succeeded for this
         # network; downstream app-usage / signal-quality collection belong to
         # their own groups and their failures are swallowed independently (#629).
-        return True
+        return StepResult()
 
     def _apply_emission_cap(
         self, org_id: str, network_id: str, network_name: str, clients: list[NetworkClient]
@@ -1406,7 +1408,7 @@ class ClientsCollector(MetricCollector):
         # 1000 client IDs, but passing that many as a comma-separated query param risks
         # an HTTP 414 (URI Too Long) at scale -- cap well below that (#525).
         batch_size = 100
-        answered = 0
+        answered = False
         for i in range(0, len(client_ids), batch_size):
             batch_ids = client_ids[i : i + batch_size]
 
@@ -1429,7 +1431,7 @@ class ClientsCollector(MetricCollector):
                     ),
                 )
 
-                answered += 1
+                answered = True
 
                 # Process usage data for each client
                 for client_usage in usage_data:
@@ -1487,18 +1489,14 @@ class ClientsCollector(MetricCollector):
                         )
 
             except Exception as e:
-                logger.error(
+                result = self._client_failure(
                     "Failed to fetch application usage data",
+                    e,
                     network_id=network_id,
                     batch_start=i,
                     batch_size=len(batch_ids),
-                    error_type=type(e).__name__,
                 )
-                self._track_logged_failure(e)
-                if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
-                    answered += 1
-                # Continue with next batch
-                continue
+                answered |= result.category is ErrorCategory.API_NOT_AVAILABLE
 
         if not answered:
             # Leave the interval open, so that the next client list tries again.
@@ -1606,7 +1604,7 @@ class ClientsCollector(MetricCollector):
         )
 
         # Process each wireless client individually. One API call per client.
-        answered = 0
+        answered = False
         for client in clients_to_query:
             try:
                 signal_response = await facade_for(self).call(
@@ -1626,7 +1624,7 @@ class ClientsCollector(MetricCollector):
                     ),
                 )
 
-                answered += 1
+                answered = True
 
                 if not signal_data:
                     logger.debug(
@@ -1691,16 +1689,10 @@ class ClientsCollector(MetricCollector):
                 )
 
             except Exception as e:
-                logger.error(
-                    "Failed to fetch client signal quality",
-                    network_id=network_id,
-                    error_type=type(e).__name__,
+                result = self._client_failure(
+                    "Failed to fetch client signal quality", e, network_id=network_id
                 )
-                self._track_logged_failure(e)
-                if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
-                    answered += 1
-                # Continue with next client
-                continue
+                answered |= result.category is ErrorCategory.API_NOT_AVAILABLE
 
         if not answered:
             # Leave the interval open, so that the next client list tries again.

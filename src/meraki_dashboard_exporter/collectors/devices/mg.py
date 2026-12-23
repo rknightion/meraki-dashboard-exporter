@@ -16,6 +16,7 @@ from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
 from ...core.metrics import LabelName, create_labels
 from ...core.scheduler import EndpointGroupName
+from ..steps import StepResult
 from .base import BaseDeviceCollector
 
 if TYPE_CHECKING:
@@ -848,23 +849,28 @@ class MGCollector(BaseDeviceCollector):
         if not self.parent._should_run_group(EndpointGroupName.MG_CELLULAR_CONFIG):
             return
 
-        bands_ok = await self._fetch_and_emit_cellular_bands(org_id, org_name, device_lookup)
-        towers_ok = await self._fetch_and_emit_serving_cells(org_id, org_name, device_lookup)
+        bands = StepResult(
+            await self._fetch_and_emit_cellular_bands(org_id, org_name, device_lookup)
+        )
+        towers = StepResult(
+            await self._fetch_and_emit_serving_cells(org_id, org_name, device_lookup)
+        )
 
         # A failed call leaves the group unmarked, so the scheduler counts the
         # failure and retries it (docs/upgrading.md).
-        if bands_ok and towers_ok:
+        if bands.ok and towers.ok:
             self.parent._mark_group_ran(EndpointGroupName.MG_CELLULAR_CONFIG)
 
     @log_api_call("getOrganizationDevicesCellularUplinksBandsByDevice")
     @with_error_handling(
         operation="Collect MG cellular band configuration",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
     async def _fetch_and_emit_cellular_bands(
         self, org_id: str, org_name: str, device_lookup: dict[str, dict[str, Any]]
-    ) -> bool:
+    ) -> ErrorCategory | None:
         """Fetch + emit per-(slot, connection_type, status) band counts (#304).
 
         Parameters
@@ -875,12 +881,6 @@ class MGCollector(BaseDeviceCollector):
             Organization name.
         device_lookup : dict[str, dict[str, Any]]
             Device lookup table keyed by serial.
-
-        Returns
-        -------
-        bool
-            True when the request was answered. The error decorator returns None
-            when it was not.
 
         """
         raw = await facade_for(self).call(
@@ -897,7 +897,7 @@ class MGCollector(BaseDeviceCollector):
         )
 
         if not rows:
-            return True
+            return None
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
         devices = await self.parent.inventory.allowed_rows(
@@ -935,17 +935,18 @@ class MGCollector(BaseDeviceCollector):
             device_count=len(rows),
             series_emitted=emitted,
         )
-        return True
+        return None
 
     @log_api_call("getOrganizationDevicesCellularUplinksTowersByDevice")
     @with_error_handling(
         operation="Collect MG serving cell info",
         continue_on_error=True,
+        return_error_category=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
     )
     async def _fetch_and_emit_serving_cells(
         self, org_id: str, org_name: str, device_lookup: dict[str, dict[str, Any]]
-    ) -> bool:
+    ) -> ErrorCategory | None:
         """Fetch + emit the current serving cell tower per MG device (#304).
 
         Parameters
@@ -956,12 +957,6 @@ class MGCollector(BaseDeviceCollector):
             Organization name.
         device_lookup : dict[str, dict[str, Any]]
             Device lookup table keyed by serial.
-
-        Returns
-        -------
-        bool
-            True when the request was answered. The error decorator returns None
-            when it was not.
 
         """
         raw = await facade_for(self).call(
@@ -978,7 +973,7 @@ class MGCollector(BaseDeviceCollector):
         )
 
         if not rows:
-            return True
+            return None
 
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MG_CELLULAR_CONFIG)
         devices = await self.parent.inventory.allowed_rows(
@@ -1021,7 +1016,7 @@ class MGCollector(BaseDeviceCollector):
             device_count=len(rows),
             series_emitted=emitted,
         )
-        return True
+        return None
 
     @log_api_call("getOrganizationCellularGatewayEsimsInventory")
     @with_error_handling(

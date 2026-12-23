@@ -1117,6 +1117,22 @@ class TestSchedule(MGBehaviour):
         succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
         assert exporter.value(succeeded, group=group) is None
 
+    @pytest.mark.parametrize("status", [404, 500])
+    async def test_both_cellular_requests_unanswered(
+        self, collector, dashboard, published, status
+    ) -> None:
+        """Both calls run. Neither absence nor failure completes cellular config."""
+        serve(dashboard)
+        for operation in (BANDS_OP, TOWERS_OP):
+            dashboard.reply(operation, {"errors": ["Upstream mentions 404"]}, status=status)
+
+        await collector.collect()
+
+        assert all(dashboard.sent(operation) for operation in (BANDS_OP, TOWERS_OP))
+        assert error_count(published) == (0 if status == 404 else 2)
+        succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
+        assert PublishedMetrics(REGISTRY).value(succeeded, group="mg_cellular_config") is None
+
     async def test_no_gateways_no_requests(self, collector, dashboard) -> None:
         """An organisation without cellular gateways costs no MG calls."""
         serve(dashboard, [device("Q2XX-0000-0004", "MT14", "sensor")])

@@ -983,6 +983,22 @@ class TestSchedule(SignalOn):
         succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
         assert PublishedMetrics(REGISTRY).value(succeeded, group=group) is None
 
+    @pytest.mark.parametrize("status", [404, 500])
+    async def test_client_status_controls_both_local_intervals(
+        self, collector, dashboard, inventory, monkeypatch, published, status
+    ) -> None:
+        """Only an actual 404 is an answer, even when the body mentions 404."""
+        serve(dashboard, client())
+        for operation in (APPS_OP, SIGNAL_OP):
+            dashboard.reply(operation, {"errors": ["Upstream mentions 404"]}, status=status)
+        collector.scheduler.resolve(await inventory.get_org_shape("1"))
+
+        await self.run_at(collector, inventory, monkeypatch, 0, 410)
+
+        for operation in (APPS_OP, SIGNAL_OP):
+            assert len(dashboard.sent(operation)) == (1 if status == 404 else 2)
+        assert error_count(published) == (0 if status == 404 else 4)
+
     async def test_a_failed_list_is_counted(self, collector, dashboard) -> None:
         """meraki_exporter_scheduler_group_failures_total names the group."""
         serve(dashboard, client())

@@ -529,6 +529,31 @@ class TestSchedule(InsightBehaviourTest):
         assert len(dashboard.sent(APPLICATIONS)) == 2
         assert len(dashboard.sent(HEALTH)) == len(health_networks) * (1 if health_succeeded else 2)
 
+    @pytest.mark.parametrize("status", [404, 500])
+    @pytest.mark.parametrize("operation", [APPLICATIONS, HEALTH])
+    async def test_status_takes_precedence_over_license_text(
+        self, collector, scheduler, dashboard, published, operation, status
+    ) -> None:
+        """Only unavailable Insight counts as an answer without data."""
+        body = {"errors": ["Upstream mentions 404"]}
+        dashboard.reply(operation, body, status=status)
+        if operation == HEALTH:
+            dashboard.reply(HEALTH, body, status=status, networkId="N_1")
+
+        if operation == APPLICATIONS and status == 500:
+            with pytest.raises(NothingCollectedError):
+                await collector.collect()
+        else:
+            await collector.collect()
+
+        group = (
+            EndpointGroupName.INSIGHT_APP_HEALTH
+            if operation == HEALTH
+            else EndpointGroupName.INSIGHT_APPLICATIONS
+        )
+        assert (scheduler.seconds_until_due([group]) > 300) is (status == 404)
+        assert bool(published.series(ERRORS)) is (status == 500)
+
     async def test_a_failed_application_list_fails_the_run(
         self, collector, scheduler, dashboard, published
     ) -> None:
