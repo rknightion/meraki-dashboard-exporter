@@ -1358,6 +1358,34 @@ class TestNetworkFilter(OrganizationBehaviour):
         for operation in (MODELS, CAPTURES):
             assert [item.query["networkIds"] for item in dashboard.sent(operation)] == [["N_1"]]
 
+    @pytest.mark.parametrize(
+        ("operation", "metrics"),
+        [
+            pytest.param(MODELS, ("meraki_org_devices_by_model",), id="models"),
+            pytest.param(
+                CAPTURES,
+                ("meraki_org_packetcaptures", "meraki_org_packetcaptures_remaining"),
+                id="captures",
+            ),
+        ],
+    )
+    async def test_empty_filter_never_requests_org_totals(
+        self, operation, metrics, collector, dashboard, published
+    ) -> None:
+        """If the last included network is renamed, the SDK must not request unscoped totals."""
+        await collector.collect()
+        assert all(published.series(metric) for metric in metrics)
+        requests = dashboard.sent(operation)
+        assert [item.query["networkIds"] for item in requests] == [["N_1"]]
+
+        dashboard.reply(NETWORKS, [network(name="Dropped")])
+        await self.next_run(collector)
+
+        assert dashboard.sent(operation) == requests, (
+            "Empty network filter sent an org-wide request"
+        )
+        assert all(not published.series(metric) for metric in metrics)
+
     async def test_rows_of_an_excluded_network_are_dropped(
         self, collector, dashboard, published
     ) -> None:
