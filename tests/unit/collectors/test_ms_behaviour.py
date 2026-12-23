@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.core.config import Settings
@@ -1106,6 +1107,53 @@ class TestNetworkSettings(MSBehaviour):
         assert published.value(STP_PRIORITY, serial=OTHER, network_id="N_1") == 32768
         # A switch the device list does not name yet.
         assert published.value(STP_PRIORITY, serial="Q2XX-0000-0009", org_id="1") == 32768
+
+    async def test_stp_priority_of_stacks(self, collector, dashboard, published) -> None:
+        """stpBridgePriority may name stacks: each member switch has the stack's priority."""
+        serve(dashboard, [device(), device(OTHER)])
+        dashboard.reply(
+            STP_OP, {"stpBridgePriority": [{"stpPriority": 8192, "stacks": ["8", "404"]}]}
+        )
+
+        await collector.collect()
+
+        assert published.value(STP_PRIORITY, **LABELS) == 8192
+        assert published.value(STP_PRIORITY, serial=OTHER, network_id="N_1") == 8192
+        assert len(dashboard.sent(STACKS_OP)) == 1
+
+    async def test_stp_priority_of_a_listed_switch_beats_its_stack(
+        self, collector, dashboard, published
+    ) -> None:
+        """An entry that names the switch is closer to it than one that names its stack."""
+        serve(dashboard)
+        dashboard.reply(
+            STP_OP,
+            {
+                "stpBridgePriority": [
+                    {"stpPriority": 4096, "switches": [SWITCH]},
+                    {"stpPriority": 8192, "stacks": ["8"]},
+                ]
+            },
+        )
+
+        await collector.collect()
+
+        assert published.value(STP_PRIORITY, serial=SWITCH) == 4096
+        assert published.value(STP_PRIORITY, serial=OTHER) == 8192
+
+    async def test_stp_priority_of_switch_profiles(self, collector, dashboard, published) -> None:
+        """No request the exporter makes names a profile's switches, so it is logged once."""
+        serve(dashboard, networks=("N_1", "N_2"))
+        dashboard.reply(
+            STP_OP, {"stpBridgePriority": [{"stpPriority": 8192, "switchProfiles": ["1098"]}]}
+        )
+
+        with capture_logs() as logs:
+            await collector.collect()
+
+        assert published.series(STP_PRIORITY) == {}
+        (entry,) = [log for log in logs if "switch profile" in log["event"]]
+        assert entry["log_level"] == "debug"
 
     async def test_dhcp_servers(self, collector, dashboard, published) -> None:
         """Both labels always exist, so a network without unauthorised servers reads 0."""
