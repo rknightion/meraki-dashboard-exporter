@@ -18,42 +18,42 @@ _CACHE_CASES = (
         "organizations",
         "get_organizations",
         "getOrganizations",
-        "_org_timestamp",
+        "_organizations",
         [{"id": "ORG"}],
     ),
     (
         "networks",
         "get_networks",
         "getOrganizationNetworks",
-        "_network_timestamps",
+        "_networks",
         [{"id": "NET"}],
     ),
     (
         "devices",
         "get_devices",
         "getOrganizationDevices",
-        "_device_timestamps",
+        "_devices",
         [{"serial": "SERIAL"}],
     ),
     (
         "availabilities",
         "get_device_availabilities",
         "getOrganizationDevicesAvailabilities",
-        "_availability_timestamps",
+        "_device_availabilities",
         [{"serial": "SERIAL", "status": "online"}],
     ),
     (
         "license overview",
         "get_licenses_overview",
         "getOrganizationLicensesOverview",
-        "_license_timestamps",
+        "_licenses_overview",
         {"status": "OK"},
     ),
     (
         "licenses",
         "get_licenses",
         "getOrganizationLicenses",
-        "_license_list_timestamps",
+        "_licenses",
         [{"deviceSerial": "SERIAL"}],
     ),
 )
@@ -263,9 +263,8 @@ async def test_successful_cache_write_timestamp_is_after_slow_fetch(
 
     await _fetch_cache(inventory, method_name)
 
-    timestamp = getattr(inventory, timestamp_store)
-    if isinstance(timestamp, dict):
-        timestamp = timestamp["ORG"]
+    cache = getattr(inventory, timestamp_store)
+    timestamp = cache.entries["global" if family == "organizations" else "ORG"].timestamp
     assert timestamp == OrganizationInventory.TTL_AVAILABILITY * 1.25 + 100.0, family
 
     # An early timestamp would make availability stale immediately after the
@@ -330,16 +329,14 @@ async def test_successful_cache_write_timestamp_is_after_lock_wait(
     fetcher = getattr(mock_api.organizations, api_method)
     fetcher.return_value = response
 
-    await inventory._lock.acquire()
-    pending = asyncio.create_task(_fetch_cache(inventory, method_name))
-    await asyncio.wait_for(first_read.wait(), timeout=1.0)
-    clock.now = 200.0
-    inventory._lock.release()
+    cache = getattr(inventory, timestamp_store)
+    async with cache.lock:
+        pending = asyncio.create_task(_fetch_cache(inventory, method_name))
+        await asyncio.wait_for(first_read.wait(), timeout=1.0)
+        clock.now = 200.0
     await pending
 
-    timestamp = getattr(inventory, timestamp_store)
-    if isinstance(timestamp, dict):
-        timestamp = timestamp["ORG"]
+    timestamp = cache.entries["global" if family == "organizations" else "ORG"].timestamp
     assert timestamp == 200.0, family
 
 
@@ -367,9 +364,9 @@ async def test_failed_fetch_does_not_refresh_cache_timestamp(
     fetcher.return_value = response
 
     await _fetch_cache(inventory, method_name)
-    timestamp = getattr(inventory, timestamp_store)
-    if isinstance(timestamp, dict):
-        timestamp = timestamp["ORG"]
+    cache = getattr(inventory, timestamp_store)
+    key = "global" if family == "organizations" else "ORG"
+    timestamp = cache.entries[key].timestamp
 
     clock.now = 200.0
     fetcher.reset_mock()
@@ -378,9 +375,7 @@ async def test_failed_fetch_does_not_refresh_cache_timestamp(
     with pytest.raises(RuntimeError, match="upstream failed"):
         await _fetch_cache(inventory, method_name, force_refresh=True)
 
-    updated_timestamp = getattr(inventory, timestamp_store)
-    if isinstance(updated_timestamp, dict):
-        updated_timestamp = updated_timestamp["ORG"]
+    updated_timestamp = cache.entries[key].timestamp
     assert updated_timestamp == timestamp, family
 
 
@@ -459,8 +454,8 @@ class TestWarmCache:
         assert mock_api.organizations.getOrganizationDevices.call_count == 2
 
         # The filtered org should not be in cache
-        assert org_id_1 not in inventory._networks
-        assert org_id_1 not in inventory._devices
+        assert org_id_1 not in inventory._networks.entries
+        assert org_id_1 not in inventory._devices.entries
 
     async def test_warm_cache_handles_api_errors_gracefully(self, mock_api, mock_settings):
         """warm_cache should continue warming other orgs if one fails."""
@@ -488,7 +483,7 @@ class TestWarmCache:
         # Both orgs were attempted
         assert call_count["n"] >= 1
         # Second org should be cached
-        assert org_id_1 in inventory._networks
+        assert org_id_1 in inventory._networks.entries
 
     async def test_warm_cache_handles_org_fetch_failure(self, mock_api, mock_settings):
         """warm_cache should exit gracefully if fetching organizations fails."""
@@ -522,8 +517,8 @@ class TestWarmCache:
         assert mock_api.organizations.getOrganizationDevices.call_count == 1
 
         # Data should be cached
-        assert org_id in inventory._networks
-        assert org_id in inventory._devices
+        assert org_id in inventory._networks.entries
+        assert org_id in inventory._devices.entries
 
 
 class TestCacheSizeMetrics:

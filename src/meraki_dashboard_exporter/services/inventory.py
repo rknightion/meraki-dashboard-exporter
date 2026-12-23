@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from collections.abc import Callable, Iterable, Set
+from collections.abc import Awaitable, Callable, Iterable, Set
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypedDict, TypeVar, cast
 
 import structlog
@@ -57,6 +59,28 @@ def filter_network_rows[T](
         return keep_unscoped if network_id is None else network_id in allowed_ids
 
     return filter(includes, rows)
+
+
+type _Rows = list[dict[str, Any]]
+
+
+@dataclass
+class _CacheEntry[Value]:
+    """A validated response, aged from completion rather than request start."""
+
+    value: Value
+    timestamp: float = 0.0
+    retry_at: float | None = None
+
+
+@dataclass
+class _ResourceCache[Value]:
+    """Serialise misses only within one inventory resource."""
+
+    name: str
+    ttl: float
+    entries: dict[str, _CacheEntry[Value]] = field(default_factory=dict)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class OrganizationInventory:
@@ -130,31 +154,14 @@ class OrganizationInventory:
         self.rate_limiter = rate_limiter
         self._network_filter = network_filter
 
-        # Determine TTL based on fastest tier in use
-        # Use MEDIUM tier TTL as a reasonable default
-        self._ttl = self.TTL_MEDIUM
-
-        # Cache storage
-        self._organizations: list[dict[str, Any]] | None = None
-        self._networks: dict[str, list[dict[str, Any]]] = {}
-        self._devices: dict[str, list[dict[str, Any]]] = {}
-        self._device_availabilities: dict[str, list[dict[str, Any]]] = {}
-        self._licenses_overview: dict[str, dict[str, Any]] = {}
-        self._licenses: dict[str, list[dict[str, Any]]] = {}
-
-        # Cache timestamps
-        self._org_timestamp: float = 0.0
-        # Wall-clock deadline for retrying a failed single-org name lookup; while set,
-        # it replaces the TTL check for the organisations cache.
-        self._org_retry_at: float | None = None
-        self._network_timestamps: dict[str, float] = {}
-        self._device_timestamps: dict[str, float] = {}
-        self._availability_timestamps: dict[str, float] = {}
-        self._license_timestamps: dict[str, float] = {}
-        self._license_list_timestamps: dict[str, float] = {}
-
-        # Lock for thread-safe cache updates
-        self._lock = asyncio.Lock()
+        self._organizations = _ResourceCache[_Rows]("organizations", self.TTL_MEDIUM)
+        self._networks = _ResourceCache[_Rows]("networks", self.TTL_MEDIUM)
+        self._devices = _ResourceCache[_Rows]("devices", self.TTL_MEDIUM)
+        self._device_availabilities = _ResourceCache[_Rows]("availabilities", self.TTL_AVAILABILITY)
+        self._licenses_overview = _ResourceCache[dict[str, Any]](
+            "licenses_overview", self.TTL_LICENSE
+        )
+        self._licenses = _ResourceCache[_Rows]("licenses", self.TTL_LICENSE)
 
         # Metrics
         self._cache_hits = 0
@@ -191,7 +198,7 @@ class OrganizationInventory:
 
         logger.info(
             "Initialized organization inventory cache",
-            ttl_seconds=self._ttl,
+            ttl_seconds=self.TTL_MEDIUM,
         )
 
     def _maybe_filter_networks(
@@ -284,17 +291,49 @@ class OrganizationInventory:
         jittered_ttl = ttl * (0.9 + random.random() * 0.2)
         return (time.time() - timestamp) >= jittered_ttl
 
-    def _organizations_fresh(self) -> bool:
-        """Return whether the cached organisations can be served without a fetch.
+    async def _get_cached[Value: (_Rows, dict[str, Any])](
+        self,
+        cache: _ResourceCache[Value],
+        org_id: str,
+        force_refresh: bool,
+        fetch: Callable[[], Awaitable[_CacheEntry[Value]]],
+    ) -> Value:
+        """Share successful refreshes. A waiter still counts as one cache miss."""
 
-        After a failed single-org name lookup the cache is fresh only until the
-        retry deadline, so the lookup is retried soon instead of after a full TTL.
-        """
-        if self._organizations is None:
-            return False
-        if self._org_retry_at is not None:
-            return time.time() < self._org_retry_at
-        return not self._is_expired(self._org_timestamp, self._ttl)
+        def fresh() -> _CacheEntry[Value] | None:
+            entry = cache.entries.get(org_id)
+            if force_refresh or entry is None:
+                return None
+            if entry.retry_at is not None:
+                return entry if time.time() < entry.retry_at else None
+            return None if self._is_expired(entry.timestamp, cache.ttl) else entry
+
+        now = time.time()
+        resource = (
+            "device availabilities"
+            if cache.name == "availabilities"
+            else cache.name.replace("_", " ")
+        )
+        context = {} if cache is self._organizations else {"org_id": org_id}
+        if entry := fresh():
+            self._cache_hits += 1
+            logger.debug(
+                f"Cache hit for {resource}", cache_age_seconds=now - entry.timestamp, **context
+            )
+            return entry.value
+
+        self._cache_misses += 1
+        logger.debug(f"Cache miss for {resource}, fetching from API", **context)
+        async with cache.lock:
+            if entry := fresh():
+                return entry.value
+            entry = await fetch()
+            if entry.retry_at is None:
+                entry.timestamp = time.time()
+            cache.entries[org_id] = entry
+            size = len(entry.value) if isinstance(entry.value, list) else 1
+            self._cache_size.labels(org_id=org_id, cache_type=cache.name).set(size)
+            return entry.value
 
     async def _make_api_call(
         self,
@@ -355,29 +394,8 @@ class OrganizationInventory:
             List of organization data.
 
         """
-        current_time = time.time()
 
-        # Check cache validity
-        cached_orgs = self._organizations
-        if not force_refresh and cached_orgs is not None and self._organizations_fresh():
-            self._cache_hits += 1
-            logger.debug(
-                "Cache hit for organizations",
-                cache_age_seconds=current_time - self._org_timestamp,
-            )
-            return cached_orgs
-
-        # Cache miss - fetch from API
-        self._cache_misses += 1
-        logger.debug("Cache miss for organizations, fetching from API")
-
-        async with self._lock:
-            # Double-check after acquiring lock
-            cached_orgs = self._organizations
-            if not force_refresh and cached_orgs is not None and self._organizations_fresh():
-                return cached_orgs
-
-            # Fetch from API
+        async def fetch() -> _CacheEntry[_Rows]:
             if self.settings.meraki.org_id:
                 # Single org mode - fetch the real organization name via
                 # getOrganization so org_name labels aren't just the numeric
@@ -403,23 +421,12 @@ class OrganizationInventory:
                         org_id=org_id,
                         error_type=type(exc).__name__,
                     )
-                    if self._organizations is not None:
-                        organizations = self._organizations
-                    else:
-                        organizations = [
-                            {
-                                "id": org_id,
-                                # Use org_id as a placeholder name when nothing is cached
-                                "name": org_id,
-                            }
-                        ]
-                    # The retry deadline, not the timestamp, now governs freshness.
-                    self._organizations = organizations
-                    self._org_retry_at = time.time() + self.ORG_NAME_RETRY_SECONDS
-                    self._cache_size.labels(org_id="global", cache_type="organizations").set(
-                        len(organizations)
+                    cached = self._organizations.entries.get("global")
+                    return _CacheEntry(
+                        cached.value if cached else [{"id": org_id, "name": org_id}],
+                        timestamp=cached.timestamp if cached else 0.0,
+                        retry_at=time.time() + self.ORG_NAME_RETRY_SECONDS,
                     )
-                    return organizations
             else:
                 # Multi-org mode
                 orgs_result = await self._make_api_call(
@@ -432,20 +439,10 @@ class OrganizationInventory:
                 )
                 organizations = cast(list[dict[str, Any]], orgs_result)
 
-            # Update cache
-            self._organizations = organizations
-            self._org_timestamp = time.time()
-            self._org_retry_at = None
-            self._cache_size.labels(org_id="global", cache_type="organizations").set(
-                len(organizations)
-            )
+            logger.info("Updated organization cache", org_count=len(organizations))
+            return _CacheEntry(organizations)
 
-            logger.info(
-                "Updated organization cache",
-                org_count=len(organizations),
-            )
-
-            return organizations
+        return await self._get_cached(self._organizations, "global", force_refresh, fetch)
 
     async def get_networks(
         self,
@@ -474,38 +471,8 @@ class OrganizationInventory:
             unless ``unfiltered=True``).
 
         """
-        current_time = time.time()
 
-        # Check cache validity
-        cache_timestamp = self._network_timestamps.get(org_id, 0.0)
-        if (
-            not force_refresh
-            and org_id in self._networks
-            and not self._is_expired(cache_timestamp, self._ttl)
-        ):
-            self._cache_hits += 1
-            logger.debug(
-                "Cache hit for networks",
-                org_id=org_id,
-                cache_age_seconds=current_time - cache_timestamp,
-            )
-            return self._maybe_filter_networks(self._networks[org_id], unfiltered=unfiltered)
-
-        # Cache miss - fetch from API
-        self._cache_misses += 1
-        logger.debug("Cache miss for networks, fetching from API", org_id=org_id)
-
-        async with self._lock:
-            # Double-check after acquiring lock
-            cache_timestamp = self._network_timestamps.get(org_id, 0.0)
-            if (
-                not force_refresh
-                and org_id in self._networks
-                and not self._is_expired(cache_timestamp, self._ttl)
-            ):
-                return self._maybe_filter_networks(self._networks[org_id], unfiltered=unfiltered)
-
-            # Fetch from API
+        async def fetch() -> _CacheEntry[_Rows]:
             networks_result = await self._make_api_call(
                 "getOrganizationNetworks",
                 self.api.organizations.getOrganizationNetworks,
@@ -517,10 +484,6 @@ class OrganizationInventory:
             )
             networks = cast(list[dict[str, Any]], networks_result)
 
-            # Update cache (full, unfiltered list — filter applies on read)
-            self._networks[org_id] = networks
-            self._network_timestamps[org_id] = time.time()
-            self._cache_size.labels(org_id=org_id, cache_type="networks").set(len(networks))
             self._emit_filter_metrics(org_id, networks)
 
             logger.info(
@@ -529,7 +492,10 @@ class OrganizationInventory:
                 network_count=len(networks),
             )
 
-            return self._maybe_filter_networks(networks, unfiltered=unfiltered)
+            return _CacheEntry(networks)
+
+        networks = await self._get_cached(self._networks, org_id, force_refresh, fetch)
+        return self._maybe_filter_networks(networks, unfiltered=unfiltered)
 
     def _emit_filter_metrics(self, org_id: str, networks: list[dict[str, Any]]) -> None:
         """Emit per-network filter-match metrics and summary gauges.
@@ -597,59 +563,24 @@ class OrganizationInventory:
             unless ``unfiltered=True``).
 
         """
-        current_time = time.time()
 
-        # Check cache validity
-        cache_timestamp = self._device_timestamps.get(org_id, 0.0)
-        if (
-            not force_refresh
-            and org_id in self._devices
-            and not self._is_expired(cache_timestamp, self._ttl)
-        ):
-            self._cache_hits += 1
-            logger.debug(
-                "Cache hit for devices",
-                org_id=org_id,
-                cache_age_seconds=current_time - cache_timestamp,
+        async def fetch() -> _CacheEntry[_Rows]:
+            result = await self._make_api_call(
+                "getOrganizationDevices",
+                self.api.organizations.getOrganizationDevices,
+                org_id,
+                total_pages="all",
             )
-            devices = self._devices[org_id]
-        else:
-            # Cache miss - fetch from API
-            self._cache_misses += 1
-            logger.debug("Cache miss for devices, fetching from API", org_id=org_id)
+            devices = cast(
+                _Rows,
+                validate_response_format(
+                    result, expected_type=list, operation="getOrganizationDevices"
+                ),
+            )
+            logger.info("Updated device cache", org_id=org_id, device_count=len(devices))
+            return _CacheEntry(devices)
 
-            async with self._lock:
-                # Double-check after acquiring lock
-                cache_timestamp = self._device_timestamps.get(org_id, 0.0)
-                if (
-                    not force_refresh
-                    and org_id in self._devices
-                    and not self._is_expired(cache_timestamp, self._ttl)
-                ):
-                    devices = self._devices[org_id]
-                else:
-                    # Fetch from API
-                    devices_result = await self._make_api_call(
-                        "getOrganizationDevices",
-                        self.api.organizations.getOrganizationDevices,
-                        org_id,
-                        total_pages="all",
-                    )
-                    devices_result = validate_response_format(
-                        devices_result, expected_type=list, operation="getOrganizationDevices"
-                    )
-                    devices = cast(list[dict[str, Any]], devices_result)
-
-                    # Update cache
-                    self._devices[org_id] = devices
-                    self._device_timestamps[org_id] = time.time()
-                    self._cache_size.labels(org_id=org_id, cache_type="devices").set(len(devices))
-
-                    logger.info(
-                        "Updated device cache",
-                        org_id=org_id,
-                        device_count=len(devices),
-                    )
+        devices = await self._get_cached(self._devices, org_id, force_refresh, fetch)
 
         # Filter by network if requested
         if network_id:
@@ -699,68 +630,30 @@ class OrganizationInventory:
             applied unless ``unfiltered=True``).
 
         """
-        current_time = time.time()
 
-        # Check cache validity (using shorter TTL for availabilities)
-        cache_timestamp = self._availability_timestamps.get(org_id, 0.0)
-        if (
-            not force_refresh
-            and org_id in self._device_availabilities
-            and not self._is_expired(cache_timestamp, self.TTL_AVAILABILITY)
-        ):
-            self._cache_hits += 1
-            logger.debug(
-                "Cache hit for device availabilities",
+        async def fetch() -> _CacheEntry[_Rows]:
+            result = await self._make_api_call(
+                "getOrganizationDevicesAvailabilities",
+                self.api.organizations.getOrganizationDevicesAvailabilities,
+                org_id,
+                total_pages="all",
+            )
+            availabilities = cast(
+                _Rows,
+                validate_response_format(
+                    result, expected_type=list, operation="getOrganizationDevicesAvailabilities"
+                ),
+            )
+            logger.info(
+                "Updated device availabilities cache",
                 org_id=org_id,
-                cache_age_seconds=current_time - cache_timestamp,
+                device_count=len(availabilities),
             )
-            return await self._maybe_filter_availabilities(
-                org_id, self._device_availabilities[org_id], unfiltered=unfiltered
-            )
+            return _CacheEntry(availabilities)
 
-        # Cache miss - fetch from API
-        self._cache_misses += 1
-        logger.debug("Cache miss for device availabilities, fetching from API", org_id=org_id)
-
-        async with self._lock:
-            # Double-check after acquiring lock
-            cache_timestamp = self._availability_timestamps.get(org_id, 0.0)
-            if (
-                not force_refresh
-                and org_id in self._device_availabilities
-                and not self._is_expired(cache_timestamp, self.TTL_AVAILABILITY)
-            ):
-                availabilities = self._device_availabilities[org_id]
-            else:
-                # Fetch from API
-                availabilities_result = await self._make_api_call(
-                    "getOrganizationDevicesAvailabilities",
-                    self.api.organizations.getOrganizationDevicesAvailabilities,
-                    org_id,
-                    total_pages="all",
-                )
-                availabilities_result = validate_response_format(
-                    availabilities_result,
-                    expected_type=list,
-                    operation="getOrganizationDevicesAvailabilities",
-                )
-                availabilities = cast(list[dict[str, Any]], availabilities_result)
-
-                # Update cache (full, unfiltered list — filter applies on read)
-                self._device_availabilities[org_id] = availabilities
-                self._availability_timestamps[org_id] = time.time()
-                self._cache_size.labels(org_id=org_id, cache_type="availabilities").set(
-                    len(availabilities)
-                )
-
-                logger.info(
-                    "Updated device availabilities cache",
-                    org_id=org_id,
-                    device_count=len(availabilities),
-                )
-
-        # Filter after releasing the lock, as get_devices does: with a cold network
-        # cache the filter calls get_networks, which takes the same non-reentrant lock.
+        availabilities = await self._get_cached(
+            self._device_availabilities, org_id, force_refresh, fetch
+        )
         return await self._maybe_filter_availabilities(
             org_id, availabilities, unfiltered=unfiltered
         )
@@ -798,46 +691,29 @@ class OrganizationInventory:
             If None, invalidate all cached data.
 
         """
-        async with self._lock:
-            if org_id is None:
-                # Invalidate all
-                self._organizations = None
-                self._networks.clear()
-                self._devices.clear()
-                self._device_availabilities.clear()
-                self._licenses_overview.clear()
-                self._licenses.clear()
-                self._org_timestamp = 0.0
-                self._org_retry_at = None
-                self._network_timestamps.clear()
-                self._device_timestamps.clear()
-                self._availability_timestamps.clear()
-                self._license_timestamps.clear()
-                self._license_list_timestamps.clear()
-                logger.info("Invalidated all inventory cache")
-            else:
-                # Invalidate specific org
-                if org_id in self._networks:
-                    del self._networks[org_id]
-                if org_id in self._devices:
-                    del self._devices[org_id]
-                if org_id in self._device_availabilities:
-                    del self._device_availabilities[org_id]
-                if org_id in self._licenses_overview:
-                    del self._licenses_overview[org_id]
-                if org_id in self._licenses:
-                    del self._licenses[org_id]
-                if org_id in self._network_timestamps:
-                    del self._network_timestamps[org_id]
-                if org_id in self._device_timestamps:
-                    del self._device_timestamps[org_id]
-                if org_id in self._availability_timestamps:
-                    del self._availability_timestamps[org_id]
-                if org_id in self._license_timestamps:
-                    del self._license_timestamps[org_id]
-                if org_id in self._license_list_timestamps:
-                    del self._license_list_timestamps[org_id]
-                logger.info("Invalidated inventory cache for organization", org_id=org_id)
+        caches = [
+            self._networks,
+            self._devices,
+            self._device_availabilities,
+            self._licenses_overview,
+            self._licenses,
+        ]
+        if org_id is None:
+            caches.append(self._organizations)
+
+        # Only invalidation takes multiple locks. Drain earlier writes in a fixed
+        # order, then clear atomically so cancellation cannot leave a partial reset.
+        async with AsyncExitStack() as locks:
+            for cache in caches:
+                await locks.enter_async_context(cache.lock)
+            for cache in caches:
+                for key in list(cache.entries) if org_id is None else [org_id]:
+                    if cache.entries.pop(key, None) is not None:
+                        self._cache_size.labels(org_id=key, cache_type=cache.name).set(0)
+        if org_id is None:
+            logger.info("Invalidated all inventory cache")
+        else:
+            logger.info("Invalidated inventory cache for organization", org_id=org_id)
 
     def get_cache_stats(self) -> dict[str, Any]:
         """Get cache statistics for monitoring.
@@ -856,12 +732,12 @@ class OrganizationInventory:
             "cache_misses": self._cache_misses,
             "total_requests": total_requests,
             "hit_rate_percent": hit_rate,
-            "cached_orgs": 1 if self._organizations else 0,
-            "cached_networks": len(self._networks),
-            "cached_devices": len(self._devices),
-            "cached_availabilities": len(self._device_availabilities),
-            "cached_licenses": len(self._licenses_overview),
-            "cached_license_lists": len(self._licenses),
+            "cached_orgs": int(any(entry.value for entry in self._organizations.entries.values())),
+            "cached_networks": len(self._networks.entries),
+            "cached_devices": len(self._devices.entries),
+            "cached_availabilities": len(self._device_availabilities.entries),
+            "cached_licenses": len(self._licenses_overview.entries),
+            "cached_license_lists": len(self._licenses.entries),
         }
 
     @staticmethod
@@ -1031,71 +907,26 @@ class OrganizationInventory:
             other failure is raised, so that the caller can count it.
 
         """
-        current_time = time.time()
 
-        # Check cache validity (using longer TTL for licenses)
-        cache_timestamp = self._license_timestamps.get(org_id, 0.0)
-        if (
-            not force_refresh
-            and org_id in self._licenses_overview
-            and not self._is_expired(cache_timestamp, self.TTL_LICENSE)
-        ):
-            self._cache_hits += 1
-            logger.debug(
-                "Cache hit for licenses overview",
-                org_id=org_id,
-                cache_age_seconds=current_time - cache_timestamp,
+        async def fetch() -> _CacheEntry[dict[str, Any]]:
+            result = await self._make_api_call(
+                "getOrganizationLicensesOverview",
+                self.api.organizations.getOrganizationLicensesOverview,
+                org_id,
             )
-            return self._licenses_overview[org_id]
+            overview = validate_response_format(
+                result, expected_type=dict, operation="getOrganizationLicensesOverview"
+            )
+            logger.info("Updated licenses overview cache", org_id=org_id)
+            return _CacheEntry(cast(dict[str, Any], overview))
 
-        # Cache miss - fetch from API
-        self._cache_misses += 1
-        logger.debug("Cache miss for licenses overview, fetching from API", org_id=org_id)
-
-        async with self._lock:
-            # Double-check after acquiring lock
-            cache_timestamp = self._license_timestamps.get(org_id, 0.0)
-            if (
-                not force_refresh
-                and org_id in self._licenses_overview
-                and not self._is_expired(cache_timestamp, self.TTL_LICENSE)
-            ):
-                return self._licenses_overview[org_id]
-
-            # Fetch from API
-            try:
-                overview_result = await self._make_api_call(
-                    "getOrganizationLicensesOverview",
-                    self.api.organizations.getOrganizationLicensesOverview,
-                    org_id,
-                )
-                overview_result = validate_response_format(
-                    overview_result,
-                    expected_type=dict,
-                    operation="getOrganizationLicensesOverview",
-                )
-                overview = cast(dict[str, Any], overview_result)
-
-                # Update cache
-                self._licenses_overview[org_id] = overview
-                self._license_timestamps[org_id] = time.time()
-
-                logger.info(
-                    "Updated licenses overview cache",
-                    org_id=org_id,
-                )
-
-                return overview
-            except Exception as error:
-                # None (not {}) keeps "not supported" apart from an empty
-                # overview (F-100). Errors are never cached.
-                if not self._is_unsupported(error):
-                    raise
-                logger.debug(
-                    "Licenses overview is not supported by this organization",
-                    org_id=org_id,
-                )
-                return None
+        try:
+            return await self._get_cached(self._licenses_overview, org_id, force_refresh, fetch)
+        except Exception as error:
+            if not self._is_unsupported(error):
+                raise
+            logger.debug("Licenses overview is not supported by this organization", org_id=org_id)
+            return None
 
     async def get_licenses(
         self,
@@ -1125,73 +956,30 @@ class OrganizationInventory:
             is raised, so that the caller can count it.
 
         """
-        current_time = time.time()
 
-        # Check cache validity (using the same longer TTL as the overview)
-        cache_timestamp = self._license_list_timestamps.get(org_id, 0.0)
-        if (
-            not force_refresh
-            and org_id in self._licenses
-            and not self._is_expired(cache_timestamp, self.TTL_LICENSE)
-        ):
-            self._cache_hits += 1
-            logger.debug(
-                "Cache hit for licenses",
-                org_id=org_id,
-                cache_age_seconds=current_time - cache_timestamp,
+        async def fetch() -> _CacheEntry[_Rows]:
+            result = await self._make_api_call(
+                "getOrganizationLicenses",
+                self.api.organizations.getOrganizationLicenses,
+                org_id,
+                total_pages="all",
             )
-            return self._licenses[org_id]
+            licenses = cast(
+                _Rows,
+                validate_response_format(
+                    result, expected_type=list, operation="getOrganizationLicenses"
+                ),
+            )
+            logger.info("Updated licenses cache", org_id=org_id, license_count=len(licenses))
+            return _CacheEntry(licenses)
 
-        # Cache miss - fetch from API
-        self._cache_misses += 1
-        logger.debug("Cache miss for licenses, fetching from API", org_id=org_id)
-
-        async with self._lock:
-            # Double-check after acquiring lock
-            cache_timestamp = self._license_list_timestamps.get(org_id, 0.0)
-            if (
-                not force_refresh
-                and org_id in self._licenses
-                and not self._is_expired(cache_timestamp, self.TTL_LICENSE)
-            ):
-                return self._licenses[org_id]
-
-            # Fetch from API
-            try:
-                licenses_result = await self._make_api_call(
-                    "getOrganizationLicenses",
-                    self.api.organizations.getOrganizationLicenses,
-                    org_id,
-                    total_pages="all",
-                )
-                licenses_result = validate_response_format(
-                    licenses_result,
-                    expected_type=list,
-                    operation="getOrganizationLicenses",
-                )
-                licenses = cast(list[dict[str, Any]], licenses_result)
-
-                # Update cache
-                self._licenses[org_id] = licenses
-                self._license_list_timestamps[org_id] = time.time()
-
-                logger.info(
-                    "Updated licenses cache",
-                    org_id=org_id,
-                    license_count=len(licenses),
-                )
-
-                return licenses
-            except Exception as error:
-                # None (not []) keeps "not supported" apart from an empty
-                # list. Errors are never cached.
-                if not self._is_unsupported(error):
-                    raise
-                logger.debug(
-                    "The license list is not supported by this organization",
-                    org_id=org_id,
-                )
-                return None
+        try:
+            return await self._get_cached(self._licenses, org_id, force_refresh, fetch)
+        except Exception as error:
+            if not self._is_unsupported(error):
+                raise
+            logger.debug("The license list is not supported by this organization", org_id=org_id)
+            return None
 
     async def get_org_shape(self, org_id: str) -> OrgShape:
         """Compute the sizing snapshot for the adaptive scheduler (#617).
