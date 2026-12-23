@@ -690,6 +690,24 @@ def categorize_error(error: Exception) -> ErrorCategory:
 _categorize_error = categorize_error
 
 
+def raise_for_response_errors(response: Any, operation: str) -> None:
+    """Reject Dashboard error envelopes before merging pages or extracting items."""
+    if not isinstance(response, dict) or "errors" not in response:
+        return
+    errors = response["errors"]
+    error_msg = "; ".join(str(e) for e in errors) if isinstance(errors, list) else str(errors)
+    error_lower = error_msg.lower()
+    if any(pattern in error_lower for pattern in RATE_LIMIT_PATTERNS):
+        raise RetryableAPIError(
+            f"{operation}: API rate limit error: {error_msg}",
+            context={"errors": errors, "operation": operation},
+        )
+    raise DataValidationError(
+        f"{operation}: API returned errors: {error_msg}",
+        {"errors": errors, "operation": operation},
+    )
+
+
 def validate_response_format(
     response: Any,
     expected_type: type,
@@ -725,27 +743,7 @@ def validate_response_format(
         If response format is unexpected or contains non-retryable errors.
 
     """
-    # Check for API error responses (e.g., rate limit errors)
-    if isinstance(response, dict) and "errors" in response:
-        errors = response["errors"]
-        error_msg = "; ".join(str(e) for e in errors) if isinstance(errors, list) else str(errors)
-
-        # Check if this is a retryable rate limit error
-        error_lower = error_msg.lower()
-        is_rate_limit = any(pattern in error_lower for pattern in RATE_LIMIT_PATTERNS)
-
-        if is_rate_limit:
-            raise RetryableAPIError(
-                f"{operation}: API rate limit error: {error_msg}",
-                retry_after=None,  # Will use default backoff
-                context={"errors": errors, "operation": operation},
-            )
-
-        # Non-retryable error
-        raise DataValidationError(
-            f"{operation}: API returned errors: {error_msg}",
-            {"errors": errors, "operation": operation},
-        )
+    raise_for_response_errors(response, operation)
 
     # Handle wrapped responses
     if unwrap_items and isinstance(response, dict) and "items" in response:
