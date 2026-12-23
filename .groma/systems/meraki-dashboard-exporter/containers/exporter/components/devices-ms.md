@@ -16,7 +16,7 @@ groma:
 description: Switch ports, power supplies and stacks
 ---
 
-`MSCollector` reads port status, usage and packet statistics, link aggregation, STP and DHCP security, preferring the org-level port-status endpoint and falling back to per-device calls where the SDK lacks it. `ms_power.py` and `ms_stack.py` cover power-supply status and stack health and are instantiated by the device collector.
+`MSCollector` reads port status, usage and packet statistics, link aggregation, STP and DHCP security. Port status and usage come from org-level endpoints, and port status is read switch by switch only when `ms_port_status_use_org_endpoint` is false. `ms_power.py` and `ms_stack.py` cover power-supply status and stack health and are instantiated by the device collector.
 
 ## Relationships
 

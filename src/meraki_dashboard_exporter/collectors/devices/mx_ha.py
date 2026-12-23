@@ -131,11 +131,7 @@ class MXHACollector(SubCollectorMixin):
         # mode/serial label churn is reclaimed by the metric expiration manager via
         # parent._set_metric tracking instead.
 
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
         emitted = 0
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_HA)

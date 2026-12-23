@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
@@ -94,7 +94,6 @@ def _bare_manager() -> CollectorManager:
     manager.collector_health = {}
     manager._collector_succeeded = set()
     manager._parallel_collections_active = MagicMock()
-    manager._collection_errors = MagicMock()
     manager._collection_utilization = MagicMock()
     manager._collector_failure_streak = MagicMock()
     manager._task_metrics = get_task_admission_metrics()
@@ -114,8 +113,6 @@ def _collector() -> MagicMock:
 async def test_collector_admission_expiry_is_distinct_from_upstream_timeout() -> None:
     """A run that cannot start is not reported as a slow collector execution."""
     manager = _bare_manager()
-    collection_errors = MagicMock()
-    manager._collection_errors = collection_errors
     collector = _collector()
     collector_name = collector.__class__.__name__
     manager.collector_health[collector_name] = {
@@ -130,7 +127,7 @@ async def test_collector_admission_expiry_is_distinct_from_upstream_timeout() ->
     await manager._run_collector_with_timeout(collector, timeout=0)
 
     collector.collect.assert_not_awaited()
-    collection_errors.labels.assert_not_called()
+    collector.record_failed_run.assert_not_called()
     assert manager.collector_health[collector_name]["total_runs"] == 0
     assert manager.collector_health[collector_name]["total_failures"] == 0
     assert manager.collector_health[collector_name]["failure_streak"] == 0
@@ -144,9 +141,6 @@ async def test_collector_admission_expiry_is_distinct_from_upstream_timeout() ->
     collector.collect.side_effect = slow_collection
     await manager._run_collector_with_timeout(collector, timeout=0.01)
 
-    collection_errors.labels.assert_called_once_with(
-        collector=collector_name,
-        error_type="TimeoutError",
-    )
+    collector.record_failed_run.assert_called_once_with(ANY, "TimeoutError")
     assert manager.collector_health[collector_name]["total_runs"] == 1
     assert manager.collector_health[collector_name]["total_failures"] == 1

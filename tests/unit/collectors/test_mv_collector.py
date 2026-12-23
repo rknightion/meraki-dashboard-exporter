@@ -25,6 +25,7 @@ from meraki_dashboard_exporter.core.domain_models import (
     CameraQualityAndRetention,
 )
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -49,7 +50,7 @@ class TestMVCollector:
         # The mv_analytics gate reads its interval from the scheduler
         # (parent._group_interval), not from any settings attribute.
         parent.rate_limiter = None
-        parent.inventory = None
+        parent.inventory = empty_inventory()
 
         # #617 scheduler gate helpers for the mv_analytics group. The MV
         # collector is a per-camera fan-out, so it self-gates via a per-serial

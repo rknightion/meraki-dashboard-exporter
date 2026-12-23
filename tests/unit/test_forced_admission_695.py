@@ -14,6 +14,7 @@ from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.constants.metrics_constants import CollectorMetricName
+from tests.helpers.inventory import empty_inventory
 
 
 def _bare_manager(limit: int) -> CollectorManager:
@@ -23,7 +24,6 @@ def _bare_manager(limit: int) -> CollectorManager:
     manager.collector_health = {}
     manager._collector_succeeded = set()
     manager._parallel_collections_active = MagicMock()
-    manager._collection_errors = MagicMock()
     manager._collector_failure_streak = MagicMock()
     manager._collection_utilization = MagicMock()
     manager._task_metrics = MagicMock()
@@ -103,7 +103,9 @@ async def test_racing_forced_runs_produce_one_duration_observation(
     monkeypatch.setattr(MetricCollector, "_collector_api_calls", None)
 
     manager = _bare_manager(0)
-    collector = DeviceCollector(api=MagicMock(), settings=_settings(), registry=registry)
+    collector = DeviceCollector(
+        api=MagicMock(), settings=_settings(), inventory=empty_inventory(), registry=registry
+    )
 
     first = asyncio.create_task(manager._run_collector_with_timeout(collector, 30, force=True))
     await asyncio.sleep(0)
@@ -121,7 +123,7 @@ async def test_racing_forced_runs_produce_one_duration_observation(
 
     count = registry.get_sample_value(
         f"{CollectorMetricName.COLLECTOR_DURATION_SECONDS.value}_count",
-        {"collector": "DeviceCollector"},
+        {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": ""},
     )
     assert count == 1
 
@@ -177,12 +179,14 @@ async def test_active_trace_produces_one_duration_observation(
         lambda: span,
     )
 
-    collector = DeviceCollector(api=MagicMock(), settings=_settings(), registry=registry)
+    collector = DeviceCollector(
+        api=MagicMock(), settings=_settings(), inventory=empty_inventory(), registry=registry
+    )
     await collector.collect()
 
     count = registry.get_sample_value(
         f"{CollectorMetricName.COLLECTOR_DURATION_SECONDS.value}_count",
-        {"collector": "DeviceCollector"},
+        {"io_m7kni_exporter_collector_name": "DeviceCollector", "error_type": ""},
     )
     assert count == 1
 

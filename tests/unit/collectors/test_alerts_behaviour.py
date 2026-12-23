@@ -382,7 +382,7 @@ class TestSensorAlerts(AlertsBehaviour):
         await collector.collect()
 
         assert published.series("meraki_sensor_alerts_count") == {}
-        assert published.series("meraki_exporter_collector_errors_total") == {}
+        assert published.series("io_m7kni_exporter_collector_errors_total") == {}
 
     async def test_an_empty_list_publishes_nothing(self, collector, published) -> None:
         """A network with no buckets has no count to publish."""
@@ -429,7 +429,7 @@ class TestFailures(AlertsBehaviour):
         assert {name: total(published, name) for name in ALERT_METRICS} == dict.fromkeys(
             ALERT_METRICS, 1
         )
-        assert total(published, "meraki_exporter_collector_errors_total") >= 1
+        assert total(published, "io_m7kni_exporter_collector_errors_total") >= 1
 
     async def test_a_first_failure_publishes_no_counts(
         self, collector, dashboard, published, failure
@@ -453,7 +453,7 @@ class TestFailures(AlertsBehaviour):
         with pytest.raises(Exception, match="Internal error"):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
     async def test_a_key_without_organizations_is_not_a_failure(
         self, collector, dashboard, published
@@ -464,7 +464,7 @@ class TestFailures(AlertsBehaviour):
         await collector.collect()
 
         assert dashboard.sent(ALERTS) == []
-        assert total(published, "meraki_exporter_collector_success_timestamp_seconds") > 0
+        assert total(published, "io_m7kni_exporter_collector_last_success_timestamp_seconds") > 0
 
 
 class TwoOrganizations(AlertsBehaviour):
@@ -553,7 +553,7 @@ class TestAllInBackoff(AlertsBehaviour):
         assert (raised.value.attempted, raised.value.failed) == (0, 0)
         assert raised.value.skipped_backoff == 1
         assert dashboard.sent(ALERTS) == dashboard.sent(SENSORS) == []
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
 
 class TestConfiguredOrganization(TwoOrganizations):
@@ -593,8 +593,8 @@ class TestNetworkFilter(AlertsBehaviour):
         assert [item.path["networkId"] for item in dashboard.sent(SENSORS)] == ["N_1"]
 
 
-class TestWithoutInventory(AlertsBehaviour):
-    """The collector can run without the shared inventory and asks for the lists itself."""
+class TestLists(AlertsBehaviour):
+    """The organisations and networks that the collector works through."""
 
     @pytest.fixture
     def settings(self, monkeypatch: pytest.MonkeyPatch) -> Settings:
@@ -602,18 +602,17 @@ class TestWithoutInventory(AlertsBehaviour):
         monkeypatch.setenv("MERAKI_EXPORTER_NETWORK_FILTER__EXCLUDE_IDS", "N_2")
         return Settings()
 
-    @pytest.fixture
-    def inventory(self) -> None:
-        """Leave the inventory out."""
-        return None
-
     async def test_lists_are_fetched_and_the_filter_applied(
         self, collector, dashboard, published
     ) -> None:
-        """AGENTS.md: the fallback reapplies the network filter itself."""
+        """Every page of networks is read, and the excluded one is left out."""
         dashboard.reply(ALERTS, [alert()])
         dashboard.reply(
             "getOrganizationNetworks", pages=[[network("N_1"), network("N_2")], [network("N_3")]]
+        )
+        dashboard.reply(
+            "getOrganizationDevices",
+            [device(f"Q2XX-0000-000{n}", f"N_{n}", "sensor") for n in (1, 2, 3)],
         )
         dashboard.reply(SENSORS, [bucket(door=1)])
 
@@ -626,19 +625,17 @@ class TestWithoutInventory(AlertsBehaviour):
         assert {item.path["networkId"] for item in dashboard.sent(SENSORS)} == {"N_1", "N_3"}
         assert published.value("meraki_sensor_alerts_count", org_id="1", network_id="N_1") == 1
 
-    @pytest.mark.parametrize("org_id", ["", "1"])
     async def test_an_error_shape_is_not_an_organization(
-        self, collector, dashboard, settings, published, org_id
+        self, collector, dashboard, settings, published
     ) -> None:
-        """The exhausted-retry shape must not be read as an organisation (#519)."""
-        settings.meraki.org_id = org_id or None
-        dashboard.reply("getOrganizations", SDK_ERROR)
+        """The exhausted-retry shape is not an answer, so the configured id is used (#519)."""
+        settings.meraki.org_id = "1"
         dashboard.reply("getOrganization", SDK_ERROR)
 
         await collector.collect()
 
-        assert dashboard.sent(ALERTS) == []
-        assert total(published, "meraki_exporter_collector_errors_total") == 1
+        assert [item.path["organizationId"] for item in dashboard.sent(ALERTS)] == ["1"]
+        assert total(published, "io_m7kni_exporter_collector_errors_total") == 0
 
     async def test_the_configured_organization_is_fetched(
         self, collector, dashboard, settings
@@ -701,8 +698,18 @@ class TestLoad(AlertsBehaviour):
         await collector.collect()
 
         calls = "meraki_exporter_collector_api_calls_total"
-        assert published.value(calls, collector="AlertsCollector", endpoint=ALERTS) == 1
-        assert published.value(calls, collector="AlertsCollector", endpoint=SENSORS) == 2
+        assert (
+            published.value(
+                calls, io_m7kni_exporter_collector_name="AlertsCollector", endpoint=ALERTS
+            )
+            == 1
+        )
+        assert (
+            published.value(
+                calls, io_m7kni_exporter_collector_name="AlertsCollector", endpoint=SENSORS
+            )
+            == 2
+        )
 
 
 class Clock:

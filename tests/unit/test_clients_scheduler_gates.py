@@ -182,7 +182,6 @@ class TestClientsAppUsageDemand(BaseCollectorTest):
             registry=isolated_registry,
             inventory=inventory,
         )
-        collector.api_helper.api = api
 
         with patch.object(collector.dns_resolver, "resolve_multiple", return_value={}):
             await collector.collect()
@@ -223,7 +222,6 @@ class TestClientsListGate(BaseCollectorTest):
             inventory=inventory,
             scheduler=sched,
         )
-        collector.api_helper.api = api
         return collector
 
     @staticmethod
@@ -304,7 +302,6 @@ class TestClientsAppUsageIntervalSource(BaseCollectorTest):
             inventory=inventory,
             scheduler=sched,
         )
-        collector.api_helper.api = api
         # Seed a run 700s ago: gated if the scheduler interval (1200) is used,
         # but would run if the raw 300s setting were consulted.
         collector._last_app_usage_by_network["N_123"] = time.time() - 700
@@ -376,7 +373,6 @@ class TestClientsSignalQualityIntervalSource(BaseCollectorTest):
             inventory=inventory,
             scheduler=sched,
         )
-        collector.api_helper.api = api
         collector._last_signal_quality_by_network["N_123"] = time.time() - 700
         return collector
 

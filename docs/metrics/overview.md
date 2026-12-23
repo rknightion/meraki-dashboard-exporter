@@ -60,11 +60,14 @@ stretched a group to fit the API budget (see [Scheduler Architecture](../observa
 
 ## Metric Naming Convention
 
-All metrics follow Prometheus best practices:
+Meraki product metrics use this naming pattern:
 
 ```text
 meraki_<category>_<metric>_<unit>
 ```
+
+Exporter self-metrics also use `meraki_exporter_*`, `io_m7kni_exporter_*` and
+`otel_sdk_exporter_*` prefixes. See the [Complete Metrics Reference](metrics.md) for their names.
 
 Examples:
 - `meraki_org_devices` - Current device count
@@ -225,17 +228,17 @@ The exporter is designed to work efficiently with Meraki's API:
 The exporter tracks its own performance:
 
 ```prometheus
-# Collection duration
-meraki_exporter_collector_duration_seconds{collector="OrganizationCollector"} 2.5
+# Collection duration (a histogram); error_type is empty for a successful run
+io_m7kni_exporter_collector_duration_seconds_sum{error_type="",io_m7kni_exporter_collector_name="OrganizationCollector"} 2.5
 
 # API calls made
-meraki_exporter_collector_api_calls_total{collector="DeviceCollector"} 145
+meraki_exporter_collector_api_calls_total{endpoint="getOrganizationDevices",io_m7kni_exporter_collector_name="DeviceCollector"} 145
 
-# Collection errors
-meraki_exporter_collector_errors_total{collector="MTSensorCollector"} 0
+# Errors a collector met, by type; absent until the first one
+io_m7kni_exporter_collector_errors_total{error_type="timeout",io_m7kni_exporter_collector_name="MTSensorCollector"} 1
 
-# Timestamp of last successful collection
-meraki_exporter_collector_success_timestamp_seconds{collector="AlertsCollector"} 1705320000
+# Timestamp of last successful collection; absent until the first one
+io_m7kni_exporter_collector_last_success_timestamp_seconds{io_m7kni_exporter_collector_name="AlertsCollector"} 1705320000
 ```
 
 ## Best Practices

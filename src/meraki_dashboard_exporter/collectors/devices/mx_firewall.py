@@ -94,7 +94,7 @@ class MXFirewallCollector(SubCollectorMixin):
     def _should_collect_firewall_rules(self, network_id: str) -> bool:
         """Return whether enough time has elapsed to (re)collect firewall rules.
 
-        Mirrors the ``_should_collect_port_usage``/``_mark_port_usage_collected``
+        Mirrors the ``_should_collect_packet_stats``/``_mark_packet_stats_collected``
         throttle pattern in ``ms.py``. The interval is read from the
         ``mx_firewall_config`` endpoint group's solved interval (#617, floor
         900s), so the adaptive scheduler can stretch it; this collector is
@@ -876,8 +876,6 @@ class MXFirewallCollector(SubCollectorMixin):
         attribution available" from "no devices" and avoid writing a zero for keys it
         simply could not resolve this pass (#992, F-015).
         """
-        if self.parent.inventory is None:
-            return {}
         try:
             devices = await self.parent.inventory.get_devices(org_id, unfiltered=True)
         except Exception as e:
@@ -952,11 +950,7 @@ class MXFirewallCollector(SubCollectorMixin):
         )
 
         # Resolve allowed network IDs for filter enforcement on this org-wide response.
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         resolved_by_mac = await self._appliance_network_by_mac(org_id)
         # A failed device-inventory read is a failed fetch (F-015): events cannot be
         # attributed to networks, so this pass must not zero or replace the seen keys.

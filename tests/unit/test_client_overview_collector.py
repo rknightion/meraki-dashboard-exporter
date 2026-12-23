@@ -10,6 +10,7 @@ from meraki_dashboard_exporter.collectors.organization_collectors.client_overvie
     ClientOverviewCollector,
 )
 from meraki_dashboard_exporter.core.error_handling import RetryableAPIError
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -58,6 +59,7 @@ class TestClientOverviewCollector:
             def __init__(self) -> None:
                 self.api = mock_api_builder.build()
                 self.settings = settings
+                self.inventory = empty_inventory()
                 self._api_calls: dict[str, int] = {}
                 self._metrics: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 

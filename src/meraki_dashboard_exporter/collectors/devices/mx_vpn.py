@@ -177,11 +177,7 @@ class MXVpnCollector(SubCollectorMixin):
             )
 
             # Resolve allowed network IDs for filter enforcement on org-wide responses.
-            allowed_network_ids = (
-                await self.parent.inventory.get_allowed_network_ids(org_id)
-                if self.parent.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
             skipped = 0
             ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VPN)
 
@@ -268,9 +264,6 @@ class MXVpnCollector(SubCollectorMixin):
 
         """
         if not self.parent._should_run_group(EndpointGroupName.MX_VPN_CONFIG):
-            return
-
-        if self.parent.inventory is None:
             return
 
         networks = await self.parent.inventory.get_networks(org_id)
@@ -419,11 +412,7 @@ class MXVpnCollector(SubCollectorMixin):
         )
 
         # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
         emitted = 0
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_VPN)

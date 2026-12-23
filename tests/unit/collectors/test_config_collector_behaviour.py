@@ -433,7 +433,7 @@ class TestFailures(ConfigBehaviourTest):
             # The providers are asked for only when single sign-on is known to be on.
             expected.add("getOrganizationSamlIdps")
         assert absent == expected
-        errors = published.series("meraki_exporter_collector_errors_total")
+        errors = published.series("io_m7kni_exporter_collector_errors_total")
         assert sum(errors.values()) >= 1
 
     @pytest.mark.parametrize("operation", FAMILIES)
@@ -460,7 +460,7 @@ class TestFailures(ConfigBehaviourTest):
         with pytest.raises(NothingCollectedError):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
     async def test_a_failed_organisation_list_fails_the_cycle(
         self, collector, dashboard, published
@@ -471,7 +471,7 @@ class TestFailures(ConfigBehaviourTest):
         with pytest.raises(APIError):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
 
 class TestOrganisations(ConfigBehaviourTest):
@@ -549,40 +549,16 @@ class TestConfiguredOrganisation(ConfigBehaviourTest):
         for metric in FAMILIES.values():
             assert {dict(key)["org_id"] for key in published.series(metric)} == {"7"}
 
-
-class TestWithoutInventory(ConfigBehaviourTest):
-    """The collector asks for the organisations itself when it has no inventory."""
-
-    @pytest.fixture
-    def inventory(self) -> None:
-        """Leave the inventory out."""
-
-    async def test_every_visible_organisation_is_collected(
+    async def test_an_error_body_is_not_an_organisation(
         self, collector, dashboard, published
     ) -> None:
-        """No organisation is configured."""
-        dashboard.reply("getOrganizations", [{"id": "1", "name": "A"}, {"id": "2", "name": "B"}])
+        """The exhausted-retry shape is not an answer, so the configured id is used (#519)."""
+        dashboard.reply("getOrganization", {"errors": ["retries exhausted"]}, organizationId="7")
 
         await collector.collect()
 
         for metric in FAMILIES.values():
-            assert {dict(key)["org_id"] for key in published.series(metric)} == {"1", "2"}
-
-    @pytest.mark.parametrize(
-        ("body", "expected"),
-        [({"id": "7", "name": "Seven"}, {"7"}), ({"errors": ["retries exhausted"]}, set())],
-    )
-    async def test_the_configured_organisation_is_checked(
-        self, body, expected, collector, dashboard, published
-    ) -> None:
-        """An error body must not be taken for an organisation (#519)."""
-        collector.settings.meraki.org_id = "7"
-        dashboard.reply("getOrganization", body, organizationId="7")
-
-        await collector.collect()
-
-        for metric in FAMILIES.values():
-            assert {dict(key)["org_id"] for key in published.series(metric)} == expected
+            assert {dict(key)["org_id"] for key in published.series(metric)} == {"7"}
 
 
 class ScheduledConfigTest(ConfigBehaviourTest):

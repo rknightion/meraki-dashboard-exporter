@@ -20,6 +20,9 @@ PROM_METRIC_TYPES = {
     "Counter": "counter",
     "Histogram": "histogram",
     "Info": "info",
+    # Import aliases in core/otel_metrics.py, where the OTel classes have the same names.
+    "PromGauge": "gauge",
+    "PromHistogram": "histogram",
 }
 
 EXCLUDED_CLASS_NAMES = {
@@ -72,8 +75,34 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def parse_registry_constants(constants_dir: Path) -> dict[str, str]:
+    """Parse the names generated from the telemetry registry, keyed as ``semconv.NAME``."""
+    semconv_file = constants_dir / "semconv.py"
+    tree = ast.parse(read_text(semconv_file), filename=str(semconv_file))
+    return {
+        f"semconv.{stmt.targets[0].id}": stmt.value.value
+        for stmt in tree.body
+        if isinstance(stmt, ast.Assign)
+        and isinstance(stmt.targets[0], ast.Name)
+        and isinstance(stmt.value, ast.Constant)
+        and isinstance(stmt.value.value, str)
+    }
+
+
+def resolve_constant(node: ast.AST | None, registry_names: dict[str, str]) -> str | None:
+    """Resolve a string literal or a ``semconv.NAME`` reference."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Attribute):
+        name = ".".join(flatten_attribute(node))
+        if name.startswith("semconv."):
+            return registry_names[name]
+    return None
+
+
 def parse_metric_constants(constants_dir: Path) -> dict[str, str]:
     """Parse metric name constants from *_constants.py files using AST."""
+    registry_names = parse_registry_constants(constants_dir)
     metric_name_map: dict[str, str] = {}
 
     for constants_file in constants_dir.glob("*_constants.py"):
@@ -84,18 +113,20 @@ def parse_metric_constants(constants_dir: Path) -> dict[str, str]:
             for stmt in node.body:
                 if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
                     target = stmt.targets[0]
-                    if isinstance(target, ast.Name) and isinstance(stmt.value, ast.Constant):
-                        if isinstance(stmt.value.value, str):
-                            metric_name_map[f"{node.name}.{target.id}"] = stmt.value.value
+                    value = resolve_constant(stmt.value, registry_names)
+                    if isinstance(target, ast.Name) and value is not None:
+                        metric_name_map[f"{node.name}.{target.id}"] = value
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                    if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                        metric_name_map[f"{node.name}.{stmt.target.id}"] = stmt.value.value
+                    value = resolve_constant(stmt.value, registry_names)
+                    if value is not None:
+                        metric_name_map[f"{node.name}.{stmt.target.id}"] = value
 
     return metric_name_map
 
 
 def parse_label_constants(metrics_file: Path) -> dict[str, str]:
     """Parse LabelName constants from core/metrics.py using AST."""
+    registry_names = parse_registry_constants(metrics_file.parent / "constants")
     label_map: dict[str, str] = {}
     tree = ast.parse(read_text(metrics_file), filename=str(metrics_file))
     for node in tree.body:
@@ -104,12 +135,13 @@ def parse_label_constants(metrics_file: Path) -> dict[str, str]:
         for stmt in node.body:
             if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
                 target = stmt.targets[0]
-                if isinstance(target, ast.Name) and isinstance(stmt.value, ast.Constant):
-                    if isinstance(stmt.value.value, str):
-                        label_map[f"LabelName.{target.id}"] = stmt.value.value
+                value = resolve_constant(stmt.value, registry_names)
+                if isinstance(target, ast.Name) and value is not None:
+                    label_map[f"LabelName.{target.id}"] = value
             if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                    label_map[f"LabelName.{stmt.target.id}"] = stmt.value.value
+                value = resolve_constant(stmt.value, registry_names)
+                if value is not None:
+                    label_map[f"LabelName.{stmt.target.id}"] = value
     return label_map
 
 

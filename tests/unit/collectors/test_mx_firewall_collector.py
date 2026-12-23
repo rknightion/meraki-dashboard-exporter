@@ -12,6 +12,7 @@ from prometheus_client import Gauge
 from meraki_dashboard_exporter.collectors.devices.mx_firewall import MXFirewallCollector
 from meraki_dashboard_exporter.core.constants.metrics_constants import MXMetricName
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -43,7 +44,7 @@ class TestMXFirewallCollector:
         parent.settings = MagicMock()
         parent.rate_limiter = None
         # No inventory means no NetworkFilter — collector emits all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         parent._create_gauge = MagicMock(side_effect=_make_gauge)
         # #617: the firewall-config throttle reads its interval from the
         # mx_firewall_config endpoint group via the parent's _group_interval.

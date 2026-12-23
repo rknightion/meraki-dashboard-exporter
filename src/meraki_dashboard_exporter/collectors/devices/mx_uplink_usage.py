@@ -118,11 +118,7 @@ class MXUplinkUsageCollector(SubCollectorMixin):
             return
 
         # Resolve allowed network IDs for filter enforcement on org-wide responses.
-        allowed_network_ids = (
-            await self.parent.inventory.get_allowed_network_ids(org_id)
-            if self.parent.inventory is not None
-            else None
-        )
+        allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
         skipped = 0
         emitted = 0
         ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MX_UPLINK_USAGE)

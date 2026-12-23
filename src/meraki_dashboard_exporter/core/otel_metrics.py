@@ -13,8 +13,12 @@ Design invariants
   output. The registry is the single source of truth — no OTel instruments are
   created, no ``MeterProvider`` exists, ``_create_gauge``/``_create_counter``/
   ``MetricExpirationManager`` are untouched. The only ``/metrics`` change when
-  enabled is the four self-observability series this module registers (mirroring
+  enabled is the self-observability families this module registers (mirroring
   ``DataLogEmitter``: registered *only when enabled*).
+- **Shared names go out in OpenTelemetry form.** Families the telemetry registry
+  defines with a dotted name (``io.m7kni.exporter.*``, ``otel.sdk.exporter.*``)
+  are pushed under that name, with its unit and attribute keys, so that every
+  exporter looks the same over OTLP. Every other family keeps its scrape name.
 - **Bespoke periodic snapshotter, no ``MeterProvider``.** There is no supported
   hook to feed foreign metric families through a ``MetricReader``; hand-building
   ``MetricsData`` gives byte-exact control over metric names (the whole of parity
@@ -31,7 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from opentelemetry.sdk.metrics.export import (
@@ -50,10 +54,12 @@ from opentelemetry.sdk.metrics.export import (
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from prometheus_client import CollectorRegistry, Counter
 from prometheus_client import Gauge as PromGauge
+from prometheus_client import Histogram as PromHistogram
 from prometheus_client.core import REGISTRY
 
 from ..__version__ import get_version
 from .config_logger import redact_url_setting
+from .constants import semconv
 from .constants.metrics_constants import CollectorMetricName
 from .logging import get_logger
 from .metrics import LabelName
@@ -78,6 +84,15 @@ HEARTBEAT_METRIC_NAME: str = CollectorMetricName.OTLP_METRICS_LAST_SUCCESS_TIMES
 
 #: Cap so the SDK splits requests under gRPC's 4 MB limit for large fleets.
 _MAX_EXPORT_BATCH_SIZE = 10_000
+
+#: This bridge's identity on OpenTelemetry's own exporter metrics.
+_COMPONENT_LABELS: dict[str, str] = {
+    LabelName.OTEL_COMPONENT_TYPE.value: "otlp_grpc_metric_exporter",
+    LabelName.OTEL_COMPONENT_NAME.value: "otlp_grpc_metric_exporter/0",
+}
+
+#: OpenTelemetry's fallback ``error.type`` when the exporter gives no cause.
+_ERROR_TYPE_OTHER = "_OTHER"
 
 #: One-time debug-log dedupe for skipped Summary families (no OTLP Summary type).
 _SUMMARY_WARNED: set[str] = set()
@@ -250,6 +265,36 @@ def _translate_histogram(
     )
 
 
+def _apply_registry_names(metric: Metric) -> Metric:
+    """Give a family that the telemetry registry defines its OpenTelemetry form.
+
+    A dotted registry name replaces the scrape name and brings its unit, because the
+    scrape name's suffixes (``_seconds``, ``_total``) are derived from them. The
+    attribute keys are replaced on every registered family. An empty ``error.type``
+    means "no error", which OpenTelemetry expresses by leaving the attribute out.
+    """
+    definition = semconv.METRICS.get(metric.name)
+    if definition is None:
+        return metric
+    keys = {key.replace(".", "_"): key for key in definition.attributes if "." in key}
+    if keys:
+        points = [
+            replace(
+                point,
+                attributes={
+                    keys.get(label, label): value
+                    for label, value in (point.attributes or {}).items()
+                    if value or keys.get(label) != semconv.ATTR_ERROR_TYPE
+                },
+            )
+            for point in metric.data.data_points
+        ]
+        metric = replace(metric, data=replace(metric.data, data_points=points))
+    if "." not in definition.name:
+        return metric
+    return replace(metric, name=definition.name, unit=definition.unit)
+
+
 def translate_families(
     families: Iterable[PrometheusMetricFamily],
     *,
@@ -262,8 +307,9 @@ def translate_families(
     Pure and deterministic (logging only). Routes each family by name prefix per
     ``include`` (with the heartbeat exemption), then applies the frozen
     translation table. ``Summary`` families are skipped (no OTLP Summary type)
-    with a one-time debug log. ``Metric.unit`` is always ``""`` (our names embed
-    units); ``Metric.description`` is the family documentation.
+    with a one-time debug log. ``Metric.unit`` is ``""`` (our names embed units),
+    except for the shared names, which carry the unit the registry gives them;
+    ``Metric.description`` is the family documentation.
 
     Parameters
     ----------
@@ -317,7 +363,7 @@ def translate_families(
                     family, now_unix_nano, name=family.name, sample_name=family.name
                 )
             )
-    return metrics
+    return [_apply_registry_names(metric) for metric in metrics]
 
 
 def _count_points(metrics_data: MetricsData) -> int:
@@ -372,25 +418,36 @@ class OTelMetricsBridge:
         self._task: asyncio.Task[None] | None = None
         self._last_dropped: int = 0
 
-        self._exports_counter: Counter | None = None
+        self._export_duration: PromHistogram | None = None
         self._points_exported_counter: Counter | None = None
         self._points_dropped_counter: Counter | None = None
         self._heartbeat_gauge: PromGauge | None = None
+        self._heartbeat_registered = False
 
         if not self._enabled:
             logger.info("OTel metrics bridge disabled (otel.metrics.enabled is False)")
             return
 
         reg = self._registry
-        self._exports_counter = Counter(
-            CollectorMetricName.OTLP_METRICS_EXPORTS_TOTAL.value,
-            "OTLP metrics-bridge export attempts, by result status (#339/#313).",
-            labelnames=[LabelName.STATUS.value],
+        self._export_duration = PromHistogram(
+            CollectorMetricName.OTEL_SDK_EXPORTER_OPERATION_DURATION_SECONDS.value,
+            "Time one OTLP metrics export took. A failed export carries error_type",
+            labelnames=[
+                LabelName.OTEL_COMPONENT_NAME.value,
+                LabelName.OTEL_COMPONENT_TYPE.value,
+                LabelName.ERROR_TYPE.value,
+            ],
             registry=reg,
         )
         self._points_exported_counter = Counter(
-            CollectorMetricName.OTLP_METRICS_POINTS_EXPORTED_TOTAL.value,
-            "Metric data points successfully shipped via the OTLP metrics bridge (#339/#313).",
+            CollectorMetricName.OTEL_SDK_EXPORTER_METRIC_DATA_POINT_EXPORTED_TOTAL.value,
+            "Metric data points whose OTLP export finished. Points of a failed export carry "
+            "error_type",
+            labelnames=[
+                LabelName.OTEL_COMPONENT_NAME.value,
+                LabelName.OTEL_COMPONENT_TYPE.value,
+                LabelName.ERROR_TYPE.value,
+            ],
             registry=reg,
         )
         self._points_dropped_counter = Counter(
@@ -405,10 +462,12 @@ class OTelMetricsBridge:
             CollectorMetricName.OTLP_METRICS_LAST_SUCCESS_TIMESTAMP.value,
             (
                 "Unix timestamp of the last successful OTLP metrics export; the "
-                "OTLP-only liveness heartbeat (gap 2). Always pushed regardless "
-                "of include mode."
+                "OTLP-only liveness heartbeat (gap 2). Absent until the first "
+                "success, then always pushed regardless of include mode."
             ),
-            registry=reg,
+            # An unlabelled gauge reads 0 from the moment it is registered, so it
+            # is registered on the first success instead.
+            registry=None,
         )
 
         self._setup_exporter(exporter)
@@ -498,40 +557,50 @@ class OTelMetricsBridge:
         if not self._enabled or exporter is None:
             return
 
+        start = time.perf_counter()
         try:
             metrics_data = await asyncio.to_thread(self._snapshot)
-        except Exception:
+        except Exception as error:
             logger.exception("OTLP metrics snapshot failed")
-            self._record_failure()
+            self._record_export(time.perf_counter() - start, 0, type(error).__name__)
             return
 
         if self._last_dropped and self._points_dropped_counter is not None:
             self._points_dropped_counter.inc(self._last_dropped)
 
+        points = _count_points(metrics_data)
+        start = time.perf_counter()
+        error_type = ""
         try:
             result = await asyncio.to_thread(exporter.export, metrics_data)
-        except Exception:
+        except Exception as error:
             logger.exception("OTLP metrics export failed")
-            self._record_failure()
-            return
-
-        if result == MetricExportResult.SUCCESS:
-            self._record_success(metrics_data)
+            error_type = type(error).__name__
         else:
-            logger.warning("OTLP metrics export returned a failure result")
-            self._record_failure()
+            if result != MetricExportResult.SUCCESS:
+                logger.warning("OTLP metrics export returned a failure result")
+                error_type = _ERROR_TYPE_OTHER
 
-    def _record_success(self, metrics_data: MetricsData) -> None:
-        if self._exports_counter is not None:
-            self._exports_counter.labels(**{LabelName.STATUS.value: "success"}).inc()
-        if self._points_exported_counter is not None:
-            self._points_exported_counter.inc(_count_points(metrics_data))
-        if self._heartbeat_gauge is not None:
-            self._heartbeat_gauge.set(time.time())
+        self._record_export(time.perf_counter() - start, points, error_type)
+        if not error_type:
+            self._record_heartbeat()
 
-    def _record_failure(self) -> None:
-        if self._exports_counter is not None:
-            self._exports_counter.labels(**{LabelName.STATUS.value: "failure"}).inc()
+    def _record_export(self, duration: float, points: int, error_type: str) -> None:
+        """Record one finished export; ``error_type`` is empty when it succeeded."""
+        labels = {**_COMPONENT_LABELS, LabelName.ERROR_TYPE.value: error_type}
+        if self._export_duration is not None:
+            self._export_duration.labels(**labels).observe(duration)
+        if self._points_exported_counter is not None and points:
+            self._points_exported_counter.labels(**labels).inc(points)
+
+    def _record_heartbeat(self) -> None:
+        """Stamp the heartbeat, publishing it on the first success."""
+        if self._heartbeat_gauge is None:
+            return
+        self._heartbeat_gauge.set(time.time())
+        if not self._heartbeat_registered:
+            self._registry.register(self._heartbeat_gauge)
+            self._heartbeat_registered = True
 
     def _snapshot(self) -> MetricsData:
         """Collect the registry, translate per-family (best-effort), wrap in MetricsData."""

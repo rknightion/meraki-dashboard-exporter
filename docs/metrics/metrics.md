@@ -6,9 +6,9 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 ## Summary
 
 - **Total metrics:** 375
-- **Gauges:** 335
-- **Counters:** 35
-- **Histograms:** 4
+- **Gauges:** 336
+- **Counters:** 33
+- **Histograms:** 5
 - **Info metrics:** 1
 
 ## Collector Metrics
@@ -495,11 +495,10 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 
 | Metric | Type | Labels | Description | Notes |
 |--------|------|--------|-------------|-------|
-| `meraki_exporter_collection_errors_total` | counter | `collector`, `error_type` | Total number of collection errors by collector and phase |  |
-| `meraki_exporter_collection_utilization_ratio` | gauge | `collector` | Fraction of the collector's cadence consumed by collector execution, excluding admission queue wait (0=instant, 1=full cadence) |  |
-| `meraki_exporter_collections_active` | gauge | `collector` | Number of parallel organization collections currently active |  |
-| `meraki_exporter_collector_cadence_seconds` | gauge | `collector` | Effective cadence of a collector (smallest solved interval of its enabled endpoint groups) |  |
-| `meraki_exporter_collector_failure_streak` | gauge | `collector` | Consecutive failures for each collector since last success |  |
+| `meraki_exporter_collection_utilization_ratio` | gauge | `io_m7kni_exporter_collector_name` | Fraction of the collector's cadence consumed by collector execution, excluding admission queue wait (0=instant, 1=full cadence) |  |
+| `meraki_exporter_collections_active` | gauge | `io_m7kni_exporter_collector_name` | Number of parallel organization collections currently active |  |
+| `meraki_exporter_collector_cadence_seconds` | gauge | `io_m7kni_exporter_collector_name` | Effective cadence of a collector (smallest solved interval of its enabled endpoint groups) |  |
+| `meraki_exporter_collector_failure_streak` | gauge | `io_m7kni_exporter_collector_name` | Consecutive failures for each collector since last success |  |
 
 ### DataLogEmitter
 
@@ -544,28 +543,29 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 
 | Metric | Type | Labels | Description | Notes |
 |--------|------|--------|-------------|-------|
-| `meraki_exporter_collection_smoothing_window_seconds` | gauge | `collector` | Configured smoothing window for collector runs |  |
-| `meraki_exporter_collector_api_calls_total` | counter | `collector`, `endpoint` | Total number of API calls made by collectors |  |
-| `meraki_exporter_collector_duration_seconds` | histogram | `collector` | Per-run wall-clock time spent executing the admitted collector body; excludes per-collector lock and global-capacity admission wait |  |
-| `meraki_exporter_collector_errors_total` | counter | `collector`, `error_type` | Total number of collector errors |  |
-| `meraki_exporter_collector_start_offset_seconds` | gauge | `collector` | Configured collector start offset within smoothing window |  |
-| `meraki_exporter_collector_success_timestamp_seconds` | gauge | `collector` | Unix timestamp of last successful collection |  |
+| `io_m7kni_exporter_collector_duration_seconds` | histogram | `io_m7kni_exporter_collector_name`, `error_type` | Per-run wall-clock time spent executing the admitted collector body; excludes per-collector lock and global-capacity admission wait. A failed run carries error_type |  |
+| `io_m7kni_exporter_collector_errors_total` | counter | `io_m7kni_exporter_collector_name`, `error_type` | Errors a collector met, including errors that did not fail the whole run |  |
+| `io_m7kni_exporter_collector_last_success_timestamp_seconds` | gauge | `io_m7kni_exporter_collector_name` | Unix timestamp of last successful collection. Absent until the first success |  |
+| `meraki_exporter_collection_smoothing_window_seconds` | gauge | `io_m7kni_exporter_collector_name` | Configured smoothing window for collector runs |  |
+| `meraki_exporter_collector_api_calls_total` | counter | `io_m7kni_exporter_collector_name`, `endpoint` | Total number of API calls made by collectors |  |
+| `meraki_exporter_collector_start_offset_seconds` | gauge | `io_m7kni_exporter_collector_name` | Configured collector start offset within smoothing window |  |
 
 ### MetricExpirationManager
 
 | Metric | Type | Labels | Description | Notes |
 |--------|------|--------|-------------|-------|
 | `meraki_exporter_cardinality_limit_reached_total` | counter | `metric` | Number of times a metric family exceeded its cardinality budget (cardinality.max_series_per_family). With action=warn (default) series are kept; with action=drop the oldest series in the family are shed. |  |
-| `meraki_exporter_collection_errors_expired_total` | counter | `collector` | Total number of metrics expired due to TTL |  |
-| `meraki_exporter_expiration_tracked_metrics` | gauge | `collector` | Number of metrics currently tracked for expiration |  |
+| `meraki_exporter_collection_errors_expired_total` | counter | `io_m7kni_exporter_collector_name` | Total number of metrics expired due to TTL |  |
+| `meraki_exporter_expiration_tracked_metrics` | gauge | `io_m7kni_exporter_collector_name` | Number of metrics currently tracked for expiration |  |
 
 ### OTelMetricsBridge
 
 | Metric | Type | Labels | Description | Notes |
 |--------|------|--------|-------------|-------|
-| `meraki_exporter_otlp_metrics_exports_total` | counter | `status` | OTLP metrics-bridge export attempts, by result status (#339/#313). |  |
+| `meraki_exporter_otlp_metrics_last_success_timestamp_seconds` | gauge | — | Unix timestamp of the last successful OTLP metrics export; the OTLP-only liveness heartbeat (gap 2). Absent until the first success, then always pushed regardless of include mode. |  |
 | `meraki_exporter_otlp_metrics_points_dropped_total` | counter | — | Metric data points dropped before export due to translation failures, best-effort (#339/#313). |  |
-| `meraki_exporter_otlp_metrics_points_exported_total` | counter | — | Metric data points successfully shipped via the OTLP metrics bridge (#339/#313). |  |
+| `otel_sdk_exporter_metric_data_point_exported_total` | counter | `otel_component_name`, `otel_component_type`, `error_type` | Metric data points whose OTLP export finished. Points of a failed export carry error_type |  |
+| `otel_sdk_exporter_operation_duration_seconds` | histogram | `otel_component_name`, `otel_component_type`, `error_type` | Time one OTLP metrics export took. A failed export carries error_type |  |
 
 ### OrgRateLimiter
 

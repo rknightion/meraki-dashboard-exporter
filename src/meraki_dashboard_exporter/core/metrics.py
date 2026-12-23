@@ -9,6 +9,8 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from .constants import semconv
+
 if TYPE_CHECKING:
     pass
 
@@ -100,7 +102,9 @@ class LabelName(StrEnum):
     LINK_SPEED = "link_speed"  # 10, 100, 1000, etc in Mbps
 
     # Collector infrastructure labels
-    COLLECTOR = "collector"  # Collector name
+    COLLECTOR = semconv.LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME  # Shared by every exporter
+    OTEL_COMPONENT_NAME = semconv.LABEL_OTEL_COMPONENT_NAME  # OTLP exporter instance
+    OTEL_COMPONENT_TYPE = semconv.LABEL_OTEL_COMPONENT_TYPE  # OTLP exporter kind
     GROUP = "group"  # Adaptive-scheduler endpoint group (#617); bounded, ~40 static values
     OPERATION = "operation"  # Meraki SDK operation ID
     PROFILE = "profile"  # Active collection profile (#701)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..core.api_facade import facade_for
 from ..core.batch_processing import process_in_batches_with_errors
@@ -15,7 +15,6 @@ from ..core.error_handling import (
     ErrorCategory,
     NothingCollectedError,
     validate_response_format,
-    with_error_handling,
 )
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
@@ -161,22 +160,6 @@ class ConfigCollector(MetricCollector):
             labelnames=[LabelName.ORG_ID],
         )
 
-    async def _get_organizations(self) -> list[dict[str, Any]]:
-        """Get organizations from inventory cache or direct API.
-
-        Uses inventory cache if available, otherwise falls back to direct API call.
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            List of organization data.
-
-        """
-        if not self.inventory:
-            logger.debug("Inventory not available, fetching organizations directly")
-            return await self._fetch_organizations_direct() or []
-        return await self.inventory.get_organizations()
-
     async def _collect_impl(self) -> None:
         """Collect configuration metrics."""
         start_time = time.time()
@@ -190,16 +173,13 @@ class ConfigCollector(MetricCollector):
             logger.debug("config_org group not due this heartbeat; skipping config collection")
             return
 
-        # Get organizations from cache or API. Org-fetch failure propagates
+        # An organization-fetch failure propagates
         # out of _collect_impl (no blanket except) so the manager records a
         # real cycle failure instead of a swallowed one (#509).
-        organizations = await self._get_organizations()
+        organizations = await self.inventory.get_organizations()
         if not organizations:
             logger.warning("No organizations found for config collection")
             return
-        # Only count as API call if we didn't use cache
-        if not self.inventory:
-            api_calls_made += 1
 
         # Collect metrics for each organization with bounded concurrency
         # (never raw asyncio.gather) so we respect the API concurrency budget
@@ -247,42 +227,6 @@ class ConfigCollector(MetricCollector):
 
         # Record a successful config cycle so the gate throttles the next one.
         self._mark_group_ran(EndpointGroupName.CONFIG_ORG)
-
-    @log_api_call("getOrganization")
-    @with_error_handling(
-        operation="Fetch organizations",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_organizations_direct(self) -> list[dict[str, Any]] | None:
-        """Fetch organizations directly from API (fallback when inventory unavailable).
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of organizations or None on error.
-
-        """
-        if self.settings.meraki.org_id:
-            # Single organization
-            org = await facade_for(self).call(
-                "getOrganization",
-                self.api.organizations.getOrganization,
-                self.settings.meraki.org_id,
-            )
-            # Normalize the SDK exhausted-retry error shape so an error-shaped
-            # dict raises instead of masquerading as a real organization (#519).
-            org = validate_response_format(org, expected_type=dict, operation="getOrganization")
-            return [cast(dict[str, Any], org)]
-        else:
-            # All accessible organizations
-            organizations = await facade_for(self).call(
-                "getOrganizations", self.api.organizations.getOrganizations
-            )
-            organizations = validate_response_format(
-                organizations, expected_type=list, operation="getOrganizations"
-            )
-            return cast(list[dict[str, Any]], organizations)
 
     async def _collect_org_config(self, org: dict[str, Any]) -> None:
         """Collect configuration for a specific organization.
@@ -656,11 +600,7 @@ class ConfigCollector(MetricCollector):
             # Rows scoped to a network outside the configured NetworkFilter must
             # not be counted (#513); org-level rows (networkId is None) are
             # always retained. None => no filter active, accept every row.
-            allowed_network_ids = (
-                await self.inventory.get_allowed_network_ids(org_id)
-                if self.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
 
             # Parse changes using domain model for validation
             parsed_changes = []

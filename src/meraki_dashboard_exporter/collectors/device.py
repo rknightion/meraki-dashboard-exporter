@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from ..core.api_facade import facade_for
 from ..core.async_utils import ManagedTaskGroup
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
@@ -20,12 +19,11 @@ from ..core.error_handling import (
     ErrorCategory,
     NothingCollectedError,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ..core.label_helpers import create_device_labels
 from ..core.logging import get_logger
-from ..core.logging_decorators import log_api_call, log_batch_operation
+from ..core.logging_decorators import log_batch_operation
 from ..core.logging_helpers import LogContext, log_metric_collection_summary
 from ..core.metrics import LabelName
 from ..core.otel_tracing import trace_method
@@ -459,8 +457,8 @@ class DeviceCollector(MetricCollector):
         self,
         api: DashboardAPI,
         settings: Settings,
+        inventory: OrganizationInventory,
         registry: CollectorRegistry | None = None,
-        inventory: OrganizationInventory | None = None,
         expiration_manager: MetricExpirationManager | None = None,
         rate_limiter: Any | None = None,
         scheduler: Any | None = None,
@@ -472,8 +470,8 @@ class DeviceCollector(MetricCollector):
         super().__init__(
             api,
             settings,
-            registry,
             inventory,
+            registry,
             expiration_manager,
             rate_limiter,
             scheduler=scheduler,
@@ -495,7 +493,7 @@ class DeviceCollector(MetricCollector):
         self.mr_collector = MRCollector(self)
         self.ms_collector = MSCollector(self)
         self.ms_stack_collector = MSStackCollector(self)
-        self.mt_collector = MTCollector.as_subcollector(self)
+        self.mt_collector = MTCollector(self)
         self.mv_collector = MVCollector(self)
         self.mx_collector = MXCollector(self)
         # Org-wide standalone sub-collectors (not per-device-type dispatched)
@@ -728,18 +726,7 @@ class DeviceCollector(MetricCollector):
         list[dict[str, Any]]
             List of organizations.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for DeviceCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         return await self.inventory.get_organizations()
 
     @trace_method("process.organization")
@@ -794,29 +781,22 @@ class DeviceCollector(MetricCollector):
                 availability_due = self._should_run_group(EndpointGroupName.DEVICE_AVAILABILITY)
                 availabilities: list[dict[str, Any]] = []
                 if availability_due:
-                    # #629 / #974: the two fetch paths fail differently and both are
-                    # handled here. The inventory path (always taken in production)
-                    # raises on an API error, rate-limit exhaustion or timeout; the
-                    # direct path (no inventory) returns None instead. Either way
-                    # the failure must not cancel the other device families, and
-                    # must not be written as "every device is offline".
-                    # Only mark the group ran when the fetch succeeded (a list,
-                    # including a successful-empty []). On failure the group is
+                    # #629 / #974: the inventory raises on an API error, rate-limit
+                    # exhaustion or timeout. The failure must not cancel the other
+                    # device families, and must not be written as "every device is
+                    # offline". Only mark the group ran when the fetch succeeded
+                    # (including a successful-empty []). On failure the group is
                     # left unmarked so the scheduler spaces the retry, and
                     # availability_due is cleared so this pass skips device_up and
                     # device_status_info and those series ride their TTL.
                     # Only Exception is caught: cancellation must propagate.
-                    fetched: list[dict[str, Any]] | None
                     try:
-                        fetched = await self._fetch_device_availabilities(org_id)
+                        availabilities = await self.inventory.get_device_availabilities(org_id)
                     except Exception as exc:
                         logger.exception("Failed to fetch device availabilities", org_id=org_id)
                         self._track_error(categorize_error(exc))
-                        fetched = None
-                    if fetched is None:
                         availability_due = False
                     else:
-                        availabilities = fetched
                         self._mark_group_ran(EndpointGroupName.DEVICE_AVAILABILITY)
 
                 logger.debug(
@@ -955,72 +935,23 @@ class DeviceCollector(MetricCollector):
                 spread_window = self._get_smoothing_window()
                 min_delay = self.settings.api.smoothing_min_batch_delay
                 max_delay = self.settings.api.smoothing_max_batch_delay
-                used_fallback = False
+                read_per_switch = False
 
                 if self.settings.api.ms_port_status_use_org_endpoint:
-                    status_result = await self.ms_collector.collect_port_statuses_by_switch(
+                    await self.ms_collector.collect_port_statuses_by_switch(
                         org_id,
                         org_name,
                         ms_devices,
                     )
-                    if status_result is False:
-                        # #997: False means the SDK lacks the org endpoint. A
-                        # transient failure returns None and is not answered
-                        # with a call per switch.
-                        used_fallback = True
-                        logger.warning(
-                            "Org-level switch port status endpoint unavailable; falling back to per-device status",
-                            org_id=org_id,
-                        )
-                        # Record an attempt for MS_PORT_USAGE so a failed pass is
-                        # finalised as failed; the result is not needed.
-                        self._should_run_group(EndpointGroupName.MS_PORT_USAGE)
-                        await self._collect_ms_per_switch_pass(
-                            org_id, ms_devices, spread_window, min_delay, max_delay
-                        )
-                    elif status_result is None:
-                        logger.warning(
-                            "Org-level switch port status collection failed; "
-                            "skipping the per-device fallback this cycle",
-                            org_id=org_id,
-                        )
 
-                    if not used_fallback:
-                        usage_devices = [
-                            device
-                            for device in ms_devices
-                            if self.ms_collector._should_collect_port_usage(
-                                device.get("serial", "")
-                            )
-                        ]
-
-                        if usage_devices:
-                            # Prefer the org-wide usage/PoE endpoints (2 calls per
-                            # org) over the per-switch loop (~1 call per switch) -
-                            # F-168. Falls back to the per-device batched loop only
-                            # when the SDK lacks the org-wide endpoints.
-                            usage_result = await self.ms_collector.collect_port_usage_by_switch(
-                                org_id,
-                                org_name,
-                                usage_devices,
-                            )
-                            if usage_result is False:
-                                await process_in_batches_with_errors(
-                                    usage_devices,
-                                    self.ms_collector.collect_device_port_usage_metrics,
-                                    batch_size=self.settings.api.device_batch_size,
-                                    delay_between_batches=self.settings.api.batch_delay,
-                                    spread_over_seconds=spread_window,
-                                    initial_delay=self._get_smoothing_offset(f"{org_id}:ms_usage"),
-                                    min_batch_delay=min_delay,
-                                    max_batch_delay=max_delay,
-                                    max_concurrency=self.settings.api.concurrency_limit,
-                                    item_description="MS port usage",
-                                    error_context_func=lambda device: {"serial": device["serial"]},
-                                    on_error=lambda error: self._track_error(
-                                        categorize_error(error)
-                                    ),
-                                )
+                    if self.settings.api.ms_port_metrics_enabled and self._should_run_group(
+                        EndpointGroupName.MS_PORT_USAGE
+                    ):
+                        await self.ms_collector.collect_port_usage_by_switch(
+                            org_id,
+                            org_name,
+                            ms_devices,
+                        )
                 else:
                     # Per-switch collection is the only path here. Gate it on both
                     # port groups (no short-circuit: each needs its attempt
@@ -1031,22 +962,22 @@ class DeviceCollector(MetricCollector):
                     #
                     # Register every switch whether or not the pass runs (same as
                     # collect_port_statuses_by_switch on the org path): the
-                    # end-of-cycle eviction drops the packet-stats and port-usage
-                    # throttle timestamps of any serial not registered, which would
-                    # make every switch due again on the next wake.
+                    # end-of-cycle eviction drops the packet-stats throttle
+                    # timestamp of any serial not registered, which would make
+                    # every switch due again on the next wake.
                     self.ms_collector._active_serials.update(
                         serial for device in ms_devices if (serial := device.get("serial"))
                     )
                     status_due = self._should_run_group(EndpointGroupName.MS_PORT_STATUS)
                     usage_due = self._should_run_group(EndpointGroupName.MS_PORT_USAGE)
                     if status_due or usage_due:
-                        used_fallback = True
+                        read_per_switch = True
                         await self._collect_ms_per_switch_pass(
                             org_id, ms_devices, spread_window, min_delay, max_delay
                         )
 
                 # Collect packet statistics with smoothing and interval gating
-                if not used_fallback:
+                if not read_per_switch:
                     # Filter before batching: the batch helper sleeps its smoothing
                     # delays for every item it is given, due or not (#975).
                     packet_devices = [
@@ -1328,9 +1259,7 @@ class DeviceCollector(MetricCollector):
         """
         try:
             # Get networks for connection stats collection
-            networks: list[dict[str, Any]] = []
-            if self.inventory:
-                networks = await self.inventory.get_networks(org_id)
+            networks = await self.inventory.get_networks(org_id)
 
             # Collect wireless client counts (org-wide - replaces per-device getDeviceWirelessStatus)
             try:
@@ -1423,9 +1352,7 @@ class DeviceCollector(MetricCollector):
 
             # Collect switch stack metrics
             try:
-                networks: list[dict[str, Any]] = []
-                if self.inventory:
-                    networks = await self.inventory.get_networks(org_id)
+                networks = await self.inventory.get_networks(org_id)
                 await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
             except Exception as exc:
                 logger.exception("Failed to collect switch stack metrics")
@@ -1530,9 +1457,7 @@ class DeviceCollector(MetricCollector):
 
             # Collect firewall rules (SLOW tier: per-network API calls)
             try:
-                networks: list[dict[str, Any]] = []
-                if self.inventory:
-                    networks = await self.inventory.get_networks(org_id)
+                networks = await self.inventory.get_networks(org_id)
                 vmx_only_by_network: dict[str, bool] = {}
                 for info in device_lookup.values():
                     network_id = info.get("network_id")
@@ -1800,11 +1725,6 @@ class DeviceCollector(MetricCollector):
             List of networks (filtered by the configured NetworkFilter).
 
         """
-        if self.inventory is None:
-            raise RuntimeError(
-                "Inventory service not configured for DeviceCollector. "
-                "POE aggregation requires inventory to apply the network filter."
-            )
         with LogContext(org_id=org_id):
             return await self.inventory.get_networks(org_id)
 
@@ -1875,73 +1795,6 @@ class DeviceCollector(MetricCollector):
         list[dict[str, Any]] | None
             List of devices or None on error.
 
-        Raises
-        ------
-        RuntimeError
-            If inventory service is not configured.
-
         """
-        if not self.inventory:
-            raise RuntimeError(
-                "Inventory service not configured for DeviceCollector. "
-                "This is a programming error - collectors must be initialized with inventory service."
-            )
-
         self._track_api_call("getOrganizationDevices")
         return await self.inventory.get_devices(org_id)
-
-    async def _fetch_device_availabilities(self, org_id: str) -> list[dict[str, Any]] | None:
-        """Fetch device availabilities for an organization.
-
-        Uses inventory cache if available (1-min TTL), otherwise falls back to direct API call.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of device availabilities or None on error.
-
-        """
-        if self.inventory:
-            logger.debug("Using inventory cache for device availabilities", org_id=org_id)
-            return await self.inventory.get_device_availabilities(org_id)
-
-        # Fallback to direct API call
-        result = await self._fetch_device_availabilities_direct(org_id)
-        return cast(list[dict[str, Any]] | None, result)
-
-    @log_api_call("getOrganizationDevicesAvailabilities")
-    @with_error_handling(
-        operation="Fetch device availabilities",
-        continue_on_error=True,
-        error_category=ErrorCategory.API_CLIENT_ERROR,
-    )
-    async def _fetch_device_availabilities_direct(self, org_id: str) -> list[dict[str, Any]] | None:
-        """Fetch device availabilities directly from API (fallback when inventory unavailable).
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]] | None
-            List of device availabilities or None on error.
-
-        """
-        with LogContext(org_id=org_id):
-            availabilities = await facade_for(self).call(
-                "getOrganizationDevicesAvailabilities",
-                self.api.organizations.getOrganizationDevicesAvailabilities,
-                org_id,
-                total_pages="all",
-            )
-            availabilities = validate_response_format(
-                availabilities, expected_type=list, operation="getOrganizationDevicesAvailabilities"
-            )
-            return cast(list[dict[str, Any]], availabilities)

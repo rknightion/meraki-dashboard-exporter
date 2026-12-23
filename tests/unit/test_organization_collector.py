@@ -18,6 +18,7 @@ from meraki_dashboard_exporter.core.error_handling import (
     NothingCollectedError,
 )
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName
+from meraki_dashboard_exporter.services.inventory import OrganizationInventory
 from tests.helpers.base import BaseCollectorTest
 from tests.helpers.factories import (
     NetworkFactory,
@@ -56,7 +57,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         async def _devices(_org_id: str):
             return [{"model": "MS210-8"}, {"model": "MR36"}, {"model": "MS120-8"}]
 
-        collector.api_helper.get_organization_devices = _devices  # type: ignore[method-assign]
+        collector.inventory.get_devices = _devices  # type: ignore[method-assign]
         await collector._collect_device_metrics(org_id, org_name)
 
         # Devices-by-model
@@ -157,7 +158,7 @@ class TestOrganizationCollector(BaseCollectorTest):
     async def test_device_type_count_zeroed_when_type_disappears(self, collector, metrics):
         """A device type that clears reads 0, including when the list goes empty."""
         org_id, org_name = "999", "Zero Org"
-        collector.api_helper.get_organization_devices = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_devices = AsyncMock(  # type: ignore[method-assign]
             side_effect=[
                 [{"model": "MS210-8"}, {"model": "MR36"}],
                 [{"model": "MR36"}],
@@ -235,9 +236,6 @@ class TestOrganizationCollector(BaseCollectorTest):
         )
         collector.api = api
 
-        # Initialize API helper with the same API
-        collector.api_helper.api = api
-
         # Run collection
         await self.run_collector(collector)
 
@@ -289,7 +287,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
 
         # Run collection
         await self.run_collector(collector)
@@ -331,7 +328,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
 
         # Run collection - should not raise exception
         await self.run_collector(collector)
@@ -379,7 +375,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
 
         # Run collection
         await self.run_collector(collector)
@@ -455,7 +450,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
 
         # Run collection
         await self.run_collector(collector)
@@ -655,7 +649,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
 
         # Run collection
         await self.run_collector(collector)
@@ -690,7 +683,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
 
         # Run collection - should not raise exception
         await self.run_collector(collector)
@@ -762,7 +754,7 @@ class TestOrganizationCollector(BaseCollectorTest):
     async def test_partial_subcollection_failure_increments_error_counter(self, collector, metrics):
         """RES-04/#511: a tolerated sub-collection failure increments the error counter.
 
-        `meraki_exporter_collector_errors_total` must increment so the failure
+        `io_m7kni_exporter_collector_errors_total` must increment so the failure
         is visible in metrics even though the org cycle itself still succeeds
         (F-040's resilience property is preserved - see the sibling test above).
         """
@@ -834,7 +826,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             .build()
         )
         collector.api = api
-        collector.api_helper.api = api
         # network_metrics/device_metrics/device_availability_metrics read
         # through the inventory cache (NetworkFilter enforcement point), not
         # collector.api directly, so it must be repointed at the same mock too.
@@ -1172,7 +1163,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         self, collector, isolated_registry
     ):
         """Emit one tag series per distinct tag without multiplying name carriers."""
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             return_value=[
                 {"id": "N_1", "name": "HQ", "tags": ["critical", "branch", "critical"]},
                 {"id": "N_2", "name": "Lab", "tags": []},
@@ -1192,7 +1183,7 @@ class TestOrganizationCollector(BaseCollectorTest):
 
     async def test_network_tags_removed_on_successful_refresh(self, collector, isolated_registry):
         """Retire removed tags and departed networks in the same collection pass."""
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             side_effect=[
                 [
                     {"id": "N_1", "name": "HQ", "tags": ["branch", "critical"]},
@@ -1218,38 +1209,13 @@ class TestOrganizationCollector(BaseCollectorTest):
         self, collector, isolated_registry
     ):
         """A successful empty inventory retires the last network's tag series."""
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             side_effect=[[{"id": "N_1", "name": "HQ", "tags": ["critical"]}], []]
         )
 
         await collector._collect_network_metrics("org-1", "Org")
         await collector._collect_network_metrics("org-1", "Org")
 
-        assert self._network_tag_samples(isolated_registry) == []
-
-    async def test_network_tags_fallback_distinguishes_empty_from_failure(
-        self, mock_api, settings, isolated_registry
-    ):
-        """The direct fallback keeps tags on failure and removes them on empty success."""
-        collector = OrganizationCollector(
-            api=mock_api,
-            settings=settings,
-            registry=isolated_registry,
-            inventory=None,
-        )
-        collector.api_helper._fetch_networks_direct = AsyncMock(  # type: ignore[method-assign]
-            side_effect=[
-                [{"id": "N_1", "name": "HQ", "tags": ["critical"]}],
-                None,
-                [],
-            ]
-        )
-
-        await collector._collect_network_metrics("org-1", "Org")
-        await collector._collect_network_metrics("org-1", "Org")
-        assert len(self._network_tag_samples(isolated_registry)) == 1
-
-        await collector._collect_network_metrics("org-1", "Org")
         assert self._network_tag_samples(isolated_registry) == []
 
     async def test_network_info_emitted_one_series_per_network(
@@ -1266,7 +1232,7 @@ class TestOrganizationCollector(BaseCollectorTest):
             {"id": "N_1", "name": "HQ"},
             {"id": "N_2", "name": "Branch"},
         ]
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             return_value=networks
         )
 
@@ -1312,7 +1278,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         org_id, org_name = "org-9", "Org Nine"
 
         # Cycle 1 at base_time: both networks present.
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             return_value=[{"id": "N_1", "name": "HQ"}, {"id": "N_2", "name": "Branch"}]
         )
         base_time = 1_000_000.0
@@ -1325,7 +1291,7 @@ class TestOrganizationCollector(BaseCollectorTest):
         assert len(self._network_info_samples(isolated_registry)) == 2
 
         # Cycle 2 much later: N_2 is gone, only N_1 refreshed to a recent time.
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             return_value=[{"id": "N_1", "name": "HQ"}]
         )
         refresh_time = base_time + 100_000
@@ -1352,13 +1318,13 @@ class TestOrganizationCollector(BaseCollectorTest):
         """#990: a renamed network never exposes the old and new name together."""
         org_id, org_name = "org-r", "Rename Org"
 
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             return_value=[{"id": "N_1", "name": "Old"}]
         )
         await collector._collect_network_metrics(org_id, org_name)
         assert len(self._network_info_samples(isolated_registry)) == 1
 
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
             return_value=[{"id": "N_1", "name": "New"}]
         )
         await collector._collect_network_metrics(org_id, org_name)
@@ -1371,19 +1337,21 @@ class TestOrganizationCollector(BaseCollectorTest):
         ]
 
     async def test_network_info_not_expired_when_fetch_fails(self, collector, isolated_registry):
-        """#990: a failed fallback fetch expires no network info series."""
+        """#990: a failed fetch expires no network info or tag series."""
         org_id, org_name = "org-f", "Fail Org"
 
-        collector.api_helper.get_organization_networks = AsyncMock(  # type: ignore[method-assign]
-            return_value=[{"id": "N_1", "name": "HQ"}]
+        collector.inventory.get_networks = AsyncMock(  # type: ignore[method-assign]
+            side_effect=[
+                [{"id": "N_1", "name": "HQ", "tags": ["critical"]}],
+                ValueError("unexpected answer"),
+            ]
         )
         await collector._collect_network_metrics(org_id, org_name)
-
-        collector.inventory = None
-        collector.api_helper._fetch_networks_direct = AsyncMock(return_value=None)  # type: ignore[method-assign]
-        await collector._collect_network_metrics(org_id, org_name)
+        with pytest.raises(CollectorError):
+            await collector._collect_network_metrics(org_id, org_name)
 
         assert len(self._network_info_samples(isolated_registry)) == 1
+        assert len(self._network_tag_samples(isolated_registry)) == 1
 
     @staticmethod
     def _device_firmware_info_samples(registry) -> list[dict[str, str]]:
@@ -1470,7 +1438,6 @@ class TestOrganizationCollector(BaseCollectorTest):
             registry=isolated_registry,
             inventory=inventory,
         )
-        collector.api_helper.api = api
 
         await collector._collect_network_metrics(org_id, org_name)
 
@@ -1598,7 +1565,6 @@ class TestOrganizationCollector(BaseCollectorTest):
         )
         collector.api = api
         collector.inventory.api = api
-        collector.api_helper.api = api
         for sub in (
             collector.api_usage_collector,
             collector.license_collector,
@@ -1730,6 +1696,7 @@ class TestLicenseCollectorSubscription:
             def __init__(self) -> None:
                 self.api = mock_api_builder.build()
                 self.settings = test_settings
+                self.inventory = OrganizationInventory(self.api, test_settings)
                 self._api_calls: dict[str, int] = {}
                 self._metrics: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 
@@ -1779,7 +1746,7 @@ class TestLicenseCollectorSubscription:
         api = mock_api_builder.with_custom_response(
             "getOrganizationLicensesOverview", overview_response
         ).build()
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         result = await license_collector.collect(org_id, org_name)
 
@@ -1830,7 +1797,7 @@ class TestLicenseCollectorSubscription:
             )
             .build()
         )
-        license_collector.api = api
+        license_collector.api = license_collector.inventory.api = api
 
         result = await license_collector.collect(org_id, org_name)
 

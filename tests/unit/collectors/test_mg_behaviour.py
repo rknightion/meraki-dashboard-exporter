@@ -30,7 +30,7 @@ ESIM_INFO = "meraki_mg_esim_info"
 ESIM_ACTIVE = "meraki_mg_esim_active"
 HA_ENABLED = "meraki_mg_ha_enabled"
 HA_ROLE = "meraki_mg_ha_role"
-ERRORS = "meraki_exporter_collector_errors_total"
+ERRORS = "io_m7kni_exporter_collector_errors_total"
 ALL_METRICS = (
     INFO,
     RSRP,

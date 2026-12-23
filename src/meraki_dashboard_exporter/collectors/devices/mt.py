@@ -3,19 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import Any, ClassVar, cast
 
 from ...core.api_facade import facade_for
-
-if TYPE_CHECKING:
-    from meraki import DashboardAPI
-
-    from ...core.config import Settings
-    from ..device import DeviceCollector
-
 from ...core.constants import (
     DeviceType,
-    ProductType,
     SensorDataField,
     SensorMetricType,
 )
@@ -43,73 +35,6 @@ class MTCollector(BaseDeviceCollector):
     This collector handles both device-level metrics (through DeviceCollector)
     and sensor-specific environmental metrics with FAST tier updates.
     """
-
-    # Sensor data updates frequently
-
-    # Shared rate limiter. None for sub-collectors (the @log_api_call decorator
-    # falls back to self.parent.rate_limiter); set directly by as_standalone (#270).
-    rate_limiter: Any | None = None
-
-    def __init__(self, parent: DeviceCollector) -> None:
-        """Initialize MT collector as a sub-collector.
-
-        Parameters
-        ----------
-        parent : DeviceCollector
-            Parent DeviceCollector instance.
-
-        """
-        super().__init__(parent)
-
-    @classmethod
-    def as_subcollector(cls, parent: DeviceCollector) -> MTCollector:
-        """Create as a sub-collector of DeviceCollector.
-
-        Parameters
-        ----------
-        parent : DeviceCollector
-            Parent DeviceCollector instance.
-
-        Returns
-        -------
-        MTCollector
-            Initialized sub-collector.
-
-        """
-        return cls(parent)
-
-    @classmethod
-    def as_standalone(
-        cls,
-        api: DashboardAPI,
-        settings: Settings,
-        rate_limiter: Any | None = None,
-    ) -> MTCollector:
-        """Create as an independent collector for MTSensorCollector.
-
-        Parameters
-        ----------
-        api : DashboardAPI
-            Meraki API client.
-        settings : Settings
-            Application settings.
-        rate_limiter : Any | None
-            Shared OrgRateLimiter. Threaded through so the standalone MT
-            fetchers (parent is None) still throttle via @log_api_call, which
-            resolves ``self.rate_limiter`` (#270).
-
-        Returns
-        -------
-        MTCollector
-            Initialized standalone collector.
-
-        """
-        instance = object.__new__(cls)
-        instance.parent = None
-        instance.api = api
-        instance.settings = settings
-        instance.rate_limiter = rate_limiter
-        return instance
 
     async def collect(self, device: dict[str, Any]) -> None:
         """Collect device-level MT metrics.
@@ -149,23 +74,13 @@ class MTCollector(BaseDeviceCollector):
             not a silently-swallowed success.
 
         """
-        # Prefer the shared inventory cache (injected on the parent) over
-        # per-cycle API calls on the FAST 60s tier.
-        inventory = self.parent.inventory if self.parent is not None else None
-
         # Get organizations
         if org_id:
             org_ids = [org_id]
-        elif self.settings and self.settings.meraki.org_id:
+        elif self.settings.meraki.org_id:
             org_ids = [self.settings.meraki.org_id]
-        elif inventory is not None:
-            orgs = await inventory.get_organizations()
-            org_ids = [org["id"] for org in orgs]
         else:
-            if not self.api:
-                logger.error("API client not initialized")
-                return
-            orgs = await self._fetch_organizations()
+            orgs = await self.parent.inventory.get_organizations()
             org_ids = [org["id"] for org in orgs]
 
         # #617: gate both org-wide fetches (readings + gateway connections) as a
@@ -173,7 +88,7 @@ class MTCollector(BaseDeviceCollector):
         # (fail-open) and this heartbeat marks the group ran only on success so
         # the scheduler's last-ran clock advances exactly once per real cycle.
         group = EndpointGroupName.MT_SENSOR_READINGS
-        due = self.parent._should_run_group(group) if self.parent is not None else True
+        due = self.parent._should_run_group(group)
 
         # Collect sensors for each organization
         succeeded = 0
@@ -181,7 +96,7 @@ class MTCollector(BaseDeviceCollector):
         for organization_id in org_ids:
             try:
                 # Reuse a caller-provided org_name for the requested org;
-                # otherwise resolve it (from the inventory cache when available).
+                # otherwise resolve it from the inventory cache.
                 if org_name is not None and organization_id == org_id:
                     current_org_name = org_name
                 else:
@@ -215,7 +130,7 @@ class MTCollector(BaseDeviceCollector):
             )
 
         # Mark the group ran only when it was due and at least one org succeeded.
-        if due and succeeded > 0 and self.parent is not None:
+        if due and succeeded > 0:
             self.parent._mark_group_ran(group)
 
     def _record_org_failure(self, org_id: str, exc: Exception) -> None:
@@ -225,29 +140,7 @@ class MTCollector(BaseDeviceCollector):
             org_id=org_id,
             exc_info=exc,
         )
-        if self.parent is not None:
-            self.parent._track_error(categorize_error(exc))
-
-    @log_api_call("getOrganizations")
-    async def _fetch_organizations(self) -> list[dict[str, Any]]:
-        """Fetch all organizations.
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            List of organizations.
-
-        """
-        if self.api is None:
-            raise RuntimeError("API client not initialized")
-        # Access the API - self.api should already be the DashboardAPI
-        raw = await facade_for(self).call(
-            "getOrganizations", self.api.organizations.getOrganizations
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(raw, expected_type=list, operation="getOrganizations"),
-        )
+        self.parent._track_error(categorize_error(exc))
 
     async def _get_org_name(self, org_id: str) -> str:
         """Get organization name.
@@ -264,53 +157,12 @@ class MTCollector(BaseDeviceCollector):
 
         """
         try:
-            # Prefer the shared inventory cache to avoid a per-cycle getOrganization
-            # call on the FAST tier.
-            inventory = self.parent.inventory if self.parent is not None else None
-            if inventory is not None:
-                for org in await inventory.get_organizations():
-                    if org.get("id") == org_id:
-                        return str(org.get("name", org_id))
-
-            if self.api is None:
-                return org_id
-            # Fallback direct call: the facade owns pacing and retries.
-            org = await facade_for(self).call(
-                "getOrganization", self.api.organizations.getOrganization, org_id
-            )
-            return str(org.get("name", org_id))
+            for org in await self.parent.inventory.get_organizations():
+                if org.get("id") == org_id:
+                    return str(org.get("name", org_id))
         except Exception:
             logger.debug("Failed to get org name", org_id=org_id)
-            return org_id
-
-    @log_api_call("getOrganizationDevices")
-    async def _fetch_sensor_devices(self, org_id: str) -> list[dict[str, Any]]:
-        """Fetch sensor devices for an organization.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            List of sensor devices.
-
-        """
-        if self.api is None:
-            raise RuntimeError("API client not initialized")
-        raw = await facade_for(self).call(
-            "getOrganizationDevices",
-            self.api.organizations.getOrganizationDevices,
-            org_id,
-            total_pages="all",
-            productTypes=[ProductType.SENSOR],
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(raw, expected_type=list, operation="getOrganizationDevices"),
-        )
+        return org_id
 
     @log_api_call("getOrganizationSensorReadingsLatest")
     async def _fetch_sensor_readings(self, org_id: str) -> list[dict[str, Any]]:
@@ -337,8 +189,6 @@ class MTCollector(BaseDeviceCollector):
         are simply skipped in ``collect_batch``.
 
         """
-        if self.api is None:
-            raise RuntimeError("API client not initialized")
         raw = await facade_for(self).call(
             "getOrganizationSensorReadingsLatest",
             self.api.sensor.getOrganizationSensorReadingsLatest,
@@ -377,33 +227,17 @@ class MTCollector(BaseDeviceCollector):
 
         """
         try:
-            if not self.api:
-                logger.error("API client not initialized")
-                return
-
             # #617 gate: skip the sensor-readings fetch when the group is not due.
             if not due:
                 return
 
-            inventory = self.parent.inventory if self.parent is not None else None
-
-            # Get MT devices. Prefer the shared inventory cache (also enforces the
-            # configured NetworkFilter); fall back to a direct fetch when inventory
-            # is unavailable.
             with LogContext(org_id=org_id):
-                if inventory is not None:
-                    devices = await inventory.get_devices(org_id)
-                else:
-                    devices = await self._fetch_sensor_devices(org_id)
+                devices = await self.parent.inventory.get_devices(org_id)
 
             if not devices:
                 return
 
-            # Org-wide device list may reference networks outside the configured
-            # NetworkFilter — resolve the allow-list and skip excluded rows.
-            allowed_network_ids = (
-                await inventory.get_allowed_network_ids(org_id) if inventory is not None else None
-            )
+            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
             # Build device lookup map (with org info) for MT sensors only.
             sensor_serials: list[str] = []
@@ -428,11 +262,7 @@ class MTCollector(BaseDeviceCollector):
 
                 # Process readings (#617: thread the group's per-series TTL so a
                 # stretched-interval poll does not flap the emitted series).
-                ttl_seconds = (
-                    self.parent._group_ttl_seconds(EndpointGroupName.MT_SENSOR_READINGS)
-                    if self.parent is not None
-                    else None
-                )
+                ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MT_SENSOR_READINGS)
                 self.collect_batch(readings, device_map, ttl_seconds=ttl_seconds)
 
         except Exception:
@@ -457,8 +287,6 @@ class MTCollector(BaseDeviceCollector):
             List of sensor-to-gateway connection data.
 
         """
-        if self.api is None:
-            raise RuntimeError("API client not initialized")
         raw = await facade_for(self).call(
             "getOrganizationSensorGatewaysConnectionsLatest",
             self.api.sensor.getOrganizationSensorGatewaysConnectionsLatest,
@@ -497,10 +325,6 @@ class MTCollector(BaseDeviceCollector):
 
         """
         try:
-            if not self.api:
-                logger.error("API client not initialized")
-                return False
-
             # #617 gate: sensor-to-gateway connections share the readings group.
             # ``due`` is threaded in from the caller — do not re-evaluate the gate
             # here (``_should_run_group`` mutates the scheduler attempt clock).
@@ -515,17 +339,9 @@ class MTCollector(BaseDeviceCollector):
 
             # Org-wide endpoint - enforce NetworkFilter (rows may reference networks
             # outside the configured filter).
-            allowed_network_ids = (
-                await self.parent.inventory.get_allowed_network_ids(org_id)
-                if self.parent is not None and self.parent.inventory is not None
-                else None
-            )
+            allowed_network_ids = await self.parent.inventory.get_allowed_network_ids(org_id)
 
-            ttl_seconds = (
-                self.parent._group_ttl_seconds(EndpointGroupName.MT_SENSOR_READINGS)
-                if self.parent is not None
-                else None
-            )
+            ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.MT_SENSOR_READINGS)
 
             for raw_item in connections:
                 item = SensorGatewayConnection.model_validate(raw_item)
@@ -555,8 +371,7 @@ class MTCollector(BaseDeviceCollector):
                 "Failed to collect sensor gateway connections for organization",
                 org_id=org_id,
             )
-            if self.parent is not None:
-                self.parent._track_error(categorize_error(exc))
+            self.parent._track_error(categorize_error(exc))
             return False
 
         return True
@@ -940,11 +755,6 @@ class MTCollector(BaseDeviceCollector):
             attach the reading timestamp (#993) to exactly the emitted readings.
 
         """
-        # Validate parent exists (skip check in standalone mode)
-        if not self.parent:
-            logger.error("Parent collector not set for MTCollector")
-            return False
-
         # Extract org info from device data
         org_id = device.get("orgId", "")
         org_name = device.get("orgName", org_id)
@@ -987,6 +797,5 @@ class MTCollector(BaseDeviceCollector):
                 serial=device.get("serial", ""),
                 metric_type=metric_type,
             )
-            if self.parent is not None:
-                self.parent._track_error(ErrorCategory.UNKNOWN)
+            self.parent._track_error(ErrorCategory.UNKNOWN)
             return False

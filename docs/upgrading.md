@@ -47,7 +47,53 @@ honoured. Earlier releases ignored both and used 5 and 30. The default of
 `max_consecutive_failures` is now 5, matching that behaviour, where the reference used to say 10.
 If you set either value, it now takes effect.
 
+## Changes after 4.1.2
+
+### The exporter's own metrics use the shared exporter names
+
+The metrics about collectors now have the names that every exporter from this author uses, so one
+dashboard and one alert can cover them all. Delivery over the OTLP metrics bridge uses
+OpenTelemetry's own exporter metrics. Metrics about Meraki devices, networks and organisations keep
+their names. There is no release with both names, so update dashboards and alerts with the upgrade.
+
+| Old Prometheus name | New Prometheus name | New OTLP name |
+|---|---|---|
+| `meraki_exporter_collector_success_timestamp_seconds` | `io_m7kni_exporter_collector_last_success_timestamp_seconds` | `io.m7kni.exporter.collector.last_success.timestamp` |
+| `meraki_exporter_collector_duration_seconds` | `io_m7kni_exporter_collector_duration_seconds` | `io.m7kni.exporter.collector.duration` |
+| `meraki_exporter_collector_errors_total` | `io_m7kni_exporter_collector_errors_total` | `io.m7kni.exporter.collector.errors` |
+| `meraki_exporter_collection_errors_total` | `io_m7kni_exporter_collector_duration_seconds_count{error_type!=""}` | `io.m7kni.exporter.collector.duration` with `error.type` |
+| label `collector` | label `io_m7kni_exporter_collector_name` | attribute `io.m7kni.exporter.collector.name` |
+| `meraki_exporter_otlp_metrics_exports_total{status}` | `otel_sdk_exporter_operation_duration_seconds_count{error_type}` | `otel.sdk.exporter.operation.duration` |
+| `meraki_exporter_otlp_metrics_points_exported_total` | `otel_sdk_exporter_metric_data_point_exported_total{error_type=""}` | `otel.sdk.exporter.metric_data_point.exported` |
+
+The old OTLP names were the same as the old Prometheus names. The label changes on every metric that
+had it, so that they still join: `meraki_exporter_collections_active`,
+`meraki_exporter_collector_cadence_seconds`, `meraki_exporter_collector_failure_streak`,
+`meraki_exporter_collector_api_calls_total`, `meraki_exporter_collector_start_offset_seconds`,
+`meraki_exporter_collection_smoothing_window_seconds`,
+`meraki_exporter_collection_utilization_ratio`, `meraki_exporter_collection_errors_expired_total`
+and `meraki_exporter_expiration_tracked_metrics`. The recorded series
+`meraki:collector_errors:rate5m` and `meraki:collector_duration_seconds:p95` carry the new label
+too. Check your own `by (...)` and `on(...)` clauses, alert routes and silences.
+
+These also behave differently:
+
+- The duration now covers failed runs as well. A failed run carries `error_type`, and a successful
+  one has it empty. Add `error_type=""` to a query that should count successful runs only.
+- A run that goes over `collectors.collector_timeout` now also adds one `TimeoutError` to the error
+  counter, so `MerakiCollectorErrorsHigh` can fire for it.
+- `meraki_exporter_otlp_metrics_last_success_timestamp_seconds` is absent until the first successful
+  export. It used to read `0`.
+
 ## Changes after 3.0.0
+
+### Switch port collection with a custom SDK
+
+If you use a Meraki SDK without the organisation-wide switch port status or usage endpoints,
+install the exporter's pinned SDK dependency. The exporter no longer automatically falls back to
+per-switch requests when those endpoints are unavailable, so the affected port metrics fail to
+refresh. You can instead select per-switch collection, which increases API requests; see
+[Scaling Guide](scaling-guide.md#cutting-api-demand).
 
 ### Tagged image build information
 
@@ -118,18 +164,22 @@ or a staleness rule.
 
 `meraki_ms_poe_network_total_energy_joules` used to read `0` for every network with a switch when
 the port usage request failed or port metrics were switched off. The series is now absent until at
-least one switch in the network has an energy reading.
+least one switch in the network has an energy reading. The total includes only switches with a
+reading, so it can be incomplete if some readings are missing.
 
 ### Failed SAML and change log requests no longer read as 0
 
 `meraki_org_saml_enabled`, `meraki_org_saml_idps` and `meraki_org_configuration_changes_count` used
-to read `0` when Meraki answered their request with a 400 or 404. They are now absent, and the failure
-is counted in `meraki_exporter_collector_errors_total`. The login security, SAML and change log series
-also expire when their requests keep failing, instead of holding the last value until a restart.
+to read `0` when Meraki answered their request with a 400 or 404. A failed request now leaves the
+affected series absent if it has never been collected, or at its last value until it expires. The
+failure is counted in `io_m7kni_exporter_collector_errors_total`. When the SAML settings request
+succeeds but the identity provider request fails, the enabled series is still refreshed. Login
+security and change log series also expire when their requests keep failing, instead of holding the
+last value until a restart.
 
 ### More failures reach the collector error counter
 
-`meraki_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
+`io_m7kni_exporter_collector_errors_total` now also counts failed wireless, switch and device memory
 requests that were only logged before. An endpoint that answers 402 or 404 adds nothing here. The
 collector error alert can fire for failures it used to miss. The same now holds for the wireless
 power mode, RF profile, wireless controller, packet loss, signal quality and client log requests.

@@ -72,11 +72,7 @@ class MSCollector(BaseDeviceCollector):
 
         """
         super().__init__(parent)
-        self._last_port_usage: dict[str, float] = {}
         self._last_packet_stats: dict[str, float] = {}
-        self._org_port_status_supported: bool | None = None
-        # Cached probe for the org-wide port usage/PoE endpoints (F-168).
-        self._org_port_usage_supported: bool | None = None
         # Tracks which device serials were seen during the current collection cycle
         self._active_serials: set[str] = set()
         # Tracks the last emitted STP state(s) / 802.1X status(es) per
@@ -546,37 +542,19 @@ class MSCollector(BaseDeviceCollector):
         ----------
         active_serials : set[str]
             Device serials that were processed during the current cycle.
-            Entries for serials absent from this set are evicted from both
-            ``_last_port_usage`` and ``_last_packet_stats``.
+            Entries for serials absent from this set are evicted from
+            ``_last_packet_stats``.
 
         """
-        stale = (set(self._last_port_usage) | set(self._last_packet_stats)) - active_serials
+        stale = set(self._last_packet_stats) - active_serials
         for serial in stale:
-            self._last_port_usage.pop(serial, None)
             self._last_packet_stats.pop(serial, None)
         if stale:
             logger.debug(
                 "Evicted stale MS collector serial cache entries",
                 evicted_count=len(stale),
-                remaining_port_usage=len(self._last_port_usage),
                 remaining_packet_stats=len(self._last_packet_stats),
             )
-
-    def _should_collect_port_usage(self, serial: str) -> bool:
-        if not self.settings.api.ms_port_metrics_enabled:
-            return False
-        if not self.parent._group_enabled(EndpointGroupName.MS_PORT_USAGE):
-            return False
-        # Interval sourced from the scheduler's solved MS_PORT_USAGE interval
-        # (#617): floor 600s, stretchable, pinnable via ms_port_usage_interval.
-        interval: float = self.parent._group_interval(EndpointGroupName.MS_PORT_USAGE)
-        if interval <= 0:
-            return True
-        last = self._last_port_usage.get(serial, 0.0)
-        return (time.time() - last) >= interval
-
-    def _mark_port_usage_collected(self, serial: str) -> None:
-        self._last_port_usage[serial] = time.time()
 
     def _should_collect_packet_stats(self, serial: str) -> bool:
         if not self.settings.api.ms_port_metrics_enabled:
@@ -946,7 +924,15 @@ class MSCollector(BaseDeviceCollector):
         org_name: str,
         devices: list[dict[str, Any]],
     ) -> bool:
-        """Collect port status metrics using the org-level switch endpoint."""
+        """Collect port status metrics using the org-level switch endpoint.
+
+        Returns
+        -------
+        bool
+            ``True`` when the request was answered or nothing was due. The error
+            decorator returns ``None`` after a failed request.
+
+        """
         # #971: register every switch seen this cycle before any gate can return.
         # collect() never runs on this path, so without this the coordinator's
         # end-of-cycle eviction empties the per-serial throttle timestamps and
@@ -955,9 +941,7 @@ class MSCollector(BaseDeviceCollector):
             serial for device in devices if (serial := device.get("serial"))
         )
         if not self.settings.api.ms_port_metrics_enabled:
-            # The coordinator treats ``False`` as an org-endpoint failure and
-            # falls back to the per-switch dense collection path. Mark the
-            # disabled groups as handled instead, so readiness does not wait
+            # Mark the disabled groups as handled, so readiness does not wait
             # for intentionally suppressed work.
             for group_name in (
                 EndpointGroupName.MS_PORT_STATUS,
@@ -966,26 +950,10 @@ class MSCollector(BaseDeviceCollector):
             ):
                 self.parent._mark_group_ran(group_name)
             return True
-        # #617 gate: skip when MS_PORT_STATUS is not due this cycle. Return True
-        # (not a failure) so the coordinator does not fall back to per-device.
+        # #617 gate: skip when MS_PORT_STATUS is not due this cycle.
         if not self.parent._should_run_group(EndpointGroupName.MS_PORT_STATUS):
             return True
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.MS_PORT_STATUS)
-
-        if self._org_port_status_supported is None:
-            self._org_port_status_supported = hasattr(
-                self.api.switch,
-                "getOrganizationSwitchPortsStatusesBySwitch",
-            )
-            if not self._org_port_status_supported:
-                logger.warning(
-                    "Org-level switch port status endpoint not available in SDK; "
-                    "falling back to per-device collection",
-                    org_id=org_id,
-                )
-
-        if not self._org_port_status_supported:
-            return False
 
         device_lookup = {device.get("serial"): device for device in devices}
         if not devices:
@@ -1080,7 +1048,7 @@ class MSCollector(BaseDeviceCollector):
 
         """
         if not self.settings.api.ms_port_metrics_enabled:
-            # This is the fallback when the org status endpoint is disabled.
+            # This is the path when the org status endpoint is disabled.
             # Keep its scheduler groups satisfied without issuing the
             # per-switch calls that would recreate the disabled port series.
             for group_name in (
@@ -1102,9 +1070,8 @@ class MSCollector(BaseDeviceCollector):
         serial_key = device_labels["serial"]
         self._active_serials.add(serial_key)
 
-        # #617 / #997: this is the per-device path (org endpoint absent from the
-        # SDK, or ms_port_status_use_org_endpoint off), invoked once per device
-        # inside a batch fan-out, so it is NOT group-gated or marked here (a mark
+        # #617 / #997: this is the per-device path (ms_port_status_use_org_endpoint
+        # off), invoked once per device inside a batch fan-out, so it is NOT group-gated or marked here (a mark
         # mid-batch would skip the remaining devices). The coordinator gates the
         # pass and marks MS_PORT_STATUS and MS_PORT_USAGE after a batch in which at
         # least one switch returned True. It emits both the port-status family and
@@ -1288,7 +1255,6 @@ class MSCollector(BaseDeviceCollector):
 
             # Collect packet statistics
             await self._collect_packet_statistics(device)
-            self._mark_port_usage_collected(device_labels["serial"])
             return True
 
         except Exception as exc:
@@ -1298,176 +1264,6 @@ class MSCollector(BaseDeviceCollector):
                 serial=device_labels["serial"],
             )
             return False
-
-    @log_api_call("getDeviceSwitchPortsStatuses")
-    @with_error_handling(
-        operation="Collect MS port usage metrics",
-        continue_on_error=True,
-    )
-    async def collect_device_port_usage_metrics(self, device: dict[str, Any]) -> None:
-        """Collect per-port usage and POE metrics for a switch."""
-        if not self.settings.api.ms_port_metrics_enabled:
-            return
-        serial = device.get("serial")
-        if not serial:
-            return
-
-        if not self._should_collect_port_usage(serial):
-            logger.debug(
-                "Skipping switch port usage collection",
-                serial=serial,
-                interval_seconds=self.parent._group_interval(EndpointGroupName.MS_PORT_USAGE),
-            )
-            return
-
-        org_id = device.get("orgId", "")
-        org_name = device.get("orgName", org_id)
-        device_labels = create_device_labels(device, org_id=org_id, org_name=org_name)
-        # #617: per-device usage fallback, gated per-serial above; thread the
-        # MS_PORT_USAGE solved TTL onto every emission.
-        usage_ttl = self.parent._group_ttl_seconds(EndpointGroupName.MS_PORT_USAGE)
-
-        # MDE-0066: the display name comes from the device input, never from the label
-        # map — create_device_labels deliberately omits it (#534), so reading it here
-        # raised KeyError before the API call and silently emptied this fallback.
-        with LogContext(serial=device_labels["serial"], name=device.get("name", "")):
-            port_statuses = await facade_for(self).call(
-                "getDeviceSwitchPortsStatuses",
-                self.api.switch.getDeviceSwitchPortsStatuses,
-                device_labels["serial"],
-                timespan=3600,
-            )
-            port_statuses = validate_response_format(
-                port_statuses, expected_type=list, operation="getDeviceSwitchPortsStatuses"
-            )
-
-        for port in port_statuses:
-            # Traffic counters (rate in bytes per second)
-            if "trafficInKbps" in port:
-                traffic_counters = port["trafficInKbps"]
-
-                if "recv" in traffic_counters:
-                    rx_labels = create_port_labels(
-                        device, port, org_id=org_id, org_name=org_name, direction="rx"
-                    )
-                    self.parent._set_metric(
-                        self._switch_port_traffic,
-                        rx_labels,
-                        traffic_counters["recv"] * 1000 / 8,
-                        MSMetricName.MS_PORT_TRAFFIC_BYTES_PER_SECOND.value,
-                        ttl_seconds=usage_ttl,
-                    )
-
-                if "sent" in traffic_counters:
-                    tx_labels = create_port_labels(
-                        device, port, org_id=org_id, org_name=org_name, direction="tx"
-                    )
-                    self.parent._set_metric(
-                        self._switch_port_traffic,
-                        tx_labels,
-                        traffic_counters["sent"] * 1000 / 8,
-                        MSMetricName.MS_PORT_TRAFFIC_BYTES_PER_SECOND.value,
-                        ttl_seconds=usage_ttl,
-                    )
-
-            # Usage counters (total bytes over timespan)
-            if "usageInKb" in port:
-                usage_counters = port["usageInKb"]
-
-                if "recv" in usage_counters:
-                    rx_labels = create_port_labels(
-                        device, port, org_id=org_id, org_name=org_name, direction="rx"
-                    )
-                    self.parent._set_metric(
-                        self._switch_port_usage,
-                        rx_labels,
-                        usage_counters["recv"] * MERAKI_KB_BYTES,
-                        MSMetricName.MS_PORT_USAGE_BYTES.value,
-                        ttl_seconds=usage_ttl,
-                    )
-
-                if "sent" in usage_counters:
-                    tx_labels = create_port_labels(
-                        device, port, org_id=org_id, org_name=org_name, direction="tx"
-                    )
-                    self.parent._set_metric(
-                        self._switch_port_usage,
-                        tx_labels,
-                        usage_counters["sent"] * MERAKI_KB_BYTES,
-                        MSMetricName.MS_PORT_USAGE_BYTES.value,
-                        ttl_seconds=usage_ttl,
-                    )
-
-                if "total" in usage_counters:
-                    total_labels = create_port_labels(
-                        device, port, org_id=org_id, org_name=org_name, direction="total"
-                    )
-                    self.parent._set_metric(
-                        self._switch_port_usage,
-                        total_labels,
-                        usage_counters["total"] * MERAKI_KB_BYTES,
-                        MSMetricName.MS_PORT_USAGE_BYTES.value,
-                        ttl_seconds=usage_ttl,
-                    )
-
-            # Client count
-            client_count = port.get("clientCount", 0)
-            port_labels_no_extra = create_port_labels(
-                device, port, org_id=org_id, org_name=org_name
-            )
-            self.parent._set_metric(
-                self._switch_port_client_count,
-                port_labels_no_extra,
-                client_count,
-                MSMetricName.MS_PORT_CLIENT_COUNT.value,
-                ttl_seconds=usage_ttl,
-            )
-
-        # Extract POE data from port statuses (POE data is included in port status)
-        total_poe_consumption = 0
-
-        for port in port_statuses:
-            port_labels = create_port_labels(device, port, org_id=org_id, org_name=org_name)
-            poe_info = port.get("poe", {})
-            if poe_info.get("isAllocated", False):
-                # API reports watt-hours (Wh); keep total_poe_consumption in Wh
-                # (also feeds the watts approximation below) and convert to
-                # joules (D3: x3600) only at the energy-metric emit sites.
-                power_used = port.get("powerUsageInWh", 0)
-                self.parent._set_metric(
-                    self._switch_poe_port_power,
-                    port_labels,
-                    power_used * 3600,  # Wh -> J
-                    MSMetricName.MS_POE_PORT_ENERGY_JOULES.value,
-                    ttl_seconds=usage_ttl,
-                )
-                total_poe_consumption += power_used
-            else:
-                self.parent._set_metric(
-                    self._switch_poe_port_power,
-                    port_labels,
-                    0,
-                    MSMetricName.MS_POE_PORT_ENERGY_JOULES.value,
-                    ttl_seconds=usage_ttl,
-                )
-
-        self.parent._set_metric(
-            self._switch_poe_total_power,
-            device_labels,
-            total_poe_consumption * 3600,  # Wh -> J
-            MSMetricName.MS_POE_TOTAL_ENERGY_JOULES.value,
-            ttl_seconds=usage_ttl,
-        )
-        # Unconverted (Wh treated as a watts stand-in) - MS_POWER_USAGE_WATTS is
-        # out of scope for #531 (checked-OK, see spec §3).
-        self.parent._set_metric(
-            self._switch_power,
-            device_labels,
-            total_poe_consumption,
-            MSMetricName.MS_POWER_USAGE_WATTS.value,
-            ttl_seconds=usage_ttl,
-        )
-        self._mark_port_usage_collected(serial)
 
     @log_api_call("getOrganizationSwitchPortsUsageHistoryByDeviceByInterval")
     @with_error_handling(
@@ -1482,18 +1278,19 @@ class MSCollector(BaseDeviceCollector):
     ) -> bool:
         """Collect per-port usage/traffic/PoE/client-count via org-wide endpoints.
 
-        Replaces the per-switch ``getDeviceSwitchPortsStatuses`` usage/PoE loop
-        with two org-wide bulk calls (F-168): the switch ports usage-history
+        Makes two org-wide bulk calls (F-168): the switch ports usage-history
         endpoint (per-port ``data.usage`` KB, ``bandwidth.usage`` kbps and
         ``energy.usage.total`` watt-hours - the PoE signal) and the switch ports
-        clients-overview endpoint (per-port online client counts). This cuts the
-        MS usage/PoE cost from ~1 call per switch to ~2 calls per org per cycle.
+        clients-overview endpoint (per-port online client counts).
 
-        Emits exactly the same metrics/labels as the per-device fallback
-        (``collect_device_port_usage_metrics``): ``meraki_ms_port_traffic_bytes_per_second``,
+        Emits the same usage metrics and labels as the switch-by-switch path
+        (``collect``): ``meraki_ms_port_traffic_bytes_per_second``,
         ``meraki_ms_port_usage_bytes``, ``meraki_ms_port_client_count``,
         ``meraki_ms_poe_port_energy_joules``,
         ``meraki_ms_poe_total_energy_joules`` and ``meraki_ms_power_usage_watts``.
+
+        The coordinator calls this only when MS_PORT_USAGE is due. The gate is not
+        repeated here, because each call counts as an API request.
 
         Parameters
         ----------
@@ -1508,36 +1305,11 @@ class MSCollector(BaseDeviceCollector):
         Returns
         -------
         bool
-            ``True`` when the org-wide path ran (and metrics were emitted);
-            ``False`` when the SDK lacks the usage-history endpoint, signalling
-            the coordinator to fall back to the per-device loop.
+            ``True`` when the requests were answered. The error decorator returns
+            ``None`` after a failed request.
 
         """
-        if not self.settings.api.ms_port_metrics_enabled:
-            return True
-        # #617 gate: skip when MS_PORT_USAGE is not due this cycle. Return True
-        # (not a failure) so the coordinator does not fall back to per-device.
-        if not self.parent._should_run_group(EndpointGroupName.MS_PORT_USAGE):
-            return True
         usage_ttl = self.parent._group_ttl_seconds(EndpointGroupName.MS_PORT_USAGE)
-
-        if self._org_port_usage_supported is None:
-            self._org_port_usage_supported = hasattr(
-                self.api.switch,
-                "getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
-            ) and hasattr(
-                self.api.switch,
-                "getOrganizationSwitchPortsClientsOverviewByDevice",
-            )
-            if not self._org_port_usage_supported:
-                logger.warning(
-                    "Org-level switch port usage endpoints not available in SDK; "
-                    "falling back to per-device usage collection",
-                    org_id=org_id,
-                )
-
-        if not self._org_port_usage_supported:
-            return False
 
         device_lookup = {device.get("serial"): device for device in devices}
         if not devices:
@@ -1756,8 +1528,6 @@ class MSCollector(BaseDeviceCollector):
                 ttl_seconds=usage_ttl,
             )
 
-            self._mark_port_usage_collected(serial)
-
         self.parent._mark_group_ran(EndpointGroupName.MS_PORT_USAGE)
         return True
 
@@ -1767,7 +1537,7 @@ class MSCollector(BaseDeviceCollector):
         STP bridge priority is near-static configuration; this collector is
         invoked every MEDIUM-tier (300s) DeviceCollector cycle but is
         self-gated here to the SLOW cadence (see F-037), mirroring the
-        ``_should_collect_port_usage`` throttle pattern.
+        ``_should_collect_packet_stats`` throttle pattern.
 
         The interval is sourced from the scheduler's solved MS_STP interval
         (#617, floor 900s) rather than the raw SLOW setting, so solver

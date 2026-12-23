@@ -6,7 +6,16 @@ from pathlib import Path
 
 import pytest
 
+from meraki_dashboard_exporter.core.constants.semconv import (
+    LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME,
+)
+
 DASHBOARDS = Path(__file__).resolve().parents[2] / "grafana" / "dashboards"
+# The collector label shares the prefix of the metrics that carry it.
+SELECTOR = re.compile(
+    rf"\b(?!{LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME}\b)"
+    r"(?:meraki|io_m7kni_exporter|otel_sdk_exporter)_\w+\s*(\{[^{}]*\})?"
+)
 PROMETHEUS_DASHBOARDS = (
     "meraki-clients.json",
     "meraki-devices.json",
@@ -66,7 +75,7 @@ def test_prometheus_expressions_select_job(path):
         if expression == "label_values(meraki_exporter_build_info, job)":
             continue
         assert not re.search(r'\bjob\s*=\s*"', expression), expression
-        selectors = re.findall(r"\bmeraki_\w+\s*(\{[^{}]*\})?", expression)
+        selectors = SELECTOR.findall(expression)
         assert selectors, expression
         for selector in selectors:
             assert 'job=~"$job"' in selector, expression

@@ -270,7 +270,7 @@ config: {}
   # otelMetricsInsecure: ""
   # -- Seconds between registry snapshots pushed via OTLP. (min: 10, max: 3600)
   # otelMetricsExportIntervalSeconds: "60"
-  # -- Which telemetry plane to push, keyed on the metric-name prefix split: "product" = meraki_* excluding meraki_exporter_*; "self" = everything else (meraki_exporter_* plus the process/python runtime families); "all" = both.
+  # -- Which telemetry plane to push, keyed on the metric-name prefix split: "product" = meraki_* excluding meraki_exporter_*; "self" = everything else (io_m7kni_exporter_*, otel_sdk_exporter_*, meraki_exporter_* and the process/python runtime families); "all" = both.
   # otelMetricsInclude: "all"
   # -- Counter/histogram temporality. v1 accepts only 'cumulative' (Grafana Cloud expects cumulative; prometheus_client counters are cumulative-since-start, so this is the only faithful translation).
   # otelMetricsTemporality: "cumulative"

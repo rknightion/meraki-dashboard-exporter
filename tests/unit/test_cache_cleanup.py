@@ -19,7 +19,6 @@ class TestMSCollectorCacheEviction:
         parent.api = MagicMock()
         parent.settings = MagicMock()
         parent.settings.api.ms_packet_stats_interval = 0
-        parent.settings.api.ms_port_usage_interval = 0
         parent.rate_limiter = None
         # Prevent real Gauge creation by returning a MagicMock
         parent._create_gauge = MagicMock(return_value=MagicMock())
@@ -30,42 +29,32 @@ class TestMSCollectorCacheEviction:
         """Create MSCollector instance without real metrics."""
         return MSCollector(mock_parent)
 
-    def test_evict_stale_serials_removes_stale_from_both_caches(
-        self, ms_collector: MSCollector
-    ) -> None:
-        """Serials not in the active set are removed from both timestamp caches."""
-        ms_collector._last_port_usage["S1"] = 100.0
-        ms_collector._last_port_usage["S2"] = 200.0
+    def test_evict_stale_serials_removes_absent_serials(self, ms_collector: MSCollector) -> None:
+        """Serials not in the active set are removed from the timestamp cache."""
         ms_collector._last_packet_stats["S1"] = 100.0
         ms_collector._last_packet_stats["S2"] = 200.0
 
         ms_collector._evict_stale_serials({"S1"})
 
-        assert "S1" in ms_collector._last_port_usage
-        assert "S2" not in ms_collector._last_port_usage
         assert "S1" in ms_collector._last_packet_stats
         assert "S2" not in ms_collector._last_packet_stats
 
     def test_evict_stale_serials_preserves_active_serials(self, ms_collector: MSCollector) -> None:
-        """Active serials are not removed from the timestamp caches."""
-        ms_collector._last_port_usage["S1"] = 100.0
+        """Active serials are not removed from the timestamp cache."""
         ms_collector._last_packet_stats["S1"] = 100.0
 
         ms_collector._evict_stale_serials({"S1"})
 
-        assert ms_collector._last_port_usage["S1"] == 100.0
         assert ms_collector._last_packet_stats["S1"] == 100.0
 
     def test_evict_stale_serials_empty_active_set_clears_all(
         self, ms_collector: MSCollector
     ) -> None:
-        """When active set is empty, both timestamp caches are fully cleared."""
-        ms_collector._last_port_usage["S1"] = 1.0
+        """When active set is empty, the timestamp cache is fully cleared."""
         ms_collector._last_packet_stats["S1"] = 1.0
 
         ms_collector._evict_stale_serials(set())
 
-        assert len(ms_collector._last_port_usage) == 0
         assert len(ms_collector._last_packet_stats) == 0
 
     async def test_org_endpoint_path_keeps_throttle_timestamps(
@@ -78,13 +67,11 @@ class TestMSCollectorCacheEviction:
         MS_PORT_STATUS gate is closed and nothing is fetched or written.
         """
         mock_parent._should_run_group.return_value = False
-        ms_collector._last_port_usage["S1"] = 100.0
         ms_collector._last_packet_stats["S1"] = 100.0
 
         await ms_collector.collect_port_statuses_by_switch("o", "O", [{"serial": "S1"}])
         ms_collector._evict_stale_serials(ms_collector._active_serials)
 
-        assert "S1" in ms_collector._last_port_usage
         assert "S1" in ms_collector._last_packet_stats
 
     async def test_org_endpoint_path_still_evicts_absent_switch(
@@ -93,7 +80,6 @@ class TestMSCollectorCacheEviction:
         """A switch missing from the next cycle's device list is evicted (#971)."""
         mock_parent._should_run_group.return_value = False
         for serial in ("S1", "S2"):
-            ms_collector._last_port_usage[serial] = 100.0
             ms_collector._last_packet_stats[serial] = 100.0
 
         await ms_collector.collect_port_statuses_by_switch(
@@ -101,13 +87,11 @@ class TestMSCollectorCacheEviction:
         )
         ms_collector._evict_stale_serials(ms_collector._active_serials)
 
-        assert set(ms_collector._last_port_usage) == {"S1"}
         assert set(ms_collector._last_packet_stats) == {"S1"}
 
     def test_evict_stale_serials_empty_caches_is_noop(self, ms_collector: MSCollector) -> None:
-        """Eviction on empty caches does not raise."""
+        """Eviction on an empty cache does not raise."""
         ms_collector._evict_stale_serials({"S1", "S2"})
-        assert len(ms_collector._last_port_usage) == 0
         assert len(ms_collector._last_packet_stats) == 0
 
     def test_active_serials_tracked_on_collect_call(self, ms_collector: MSCollector) -> None:

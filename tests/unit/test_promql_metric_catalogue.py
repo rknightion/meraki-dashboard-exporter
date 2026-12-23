@@ -10,6 +10,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from meraki_dashboard_exporter.core.constants.semconv import (
+    LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME,
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import generate_metrics_docs as metrics_docs  # noqa: E402
@@ -37,7 +41,11 @@ SOURCES = [
 # Include newly shipped files in the gate as well as the fixed baseline floors.
 ALL_SOURCES = sorted(set(SOURCES) | set(DASHBOARDS.glob("*.json")) | set(ALERTS.glob("*.yaml")))
 QUOTED = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`""")
-METRIC = re.compile(r"\bmeraki[A-Za-z0-9_:]*")
+# The collector label shares the prefix of the metrics that carry it.
+METRIC = re.compile(
+    rf"\b(?!{LABEL_IO_M7KNI_EXPORTER_COLLECTOR_NAME}\b)"
+    r"(?:meraki|io_m7kni_exporter|otel_sdk_exporter)[A-Za-z0-9_:]*"
+)
 
 
 def _emitted_names() -> set[str]:
@@ -139,6 +147,10 @@ def test_name_check(catalogue: set[str]) -> None:
     assert _unknown_names('meraki_device_upp{job="meraki_dashboard"}', catalogue) == {
         "meraki_device_upp"
     }
+    assert _unknown_names(
+        "sum by (io_m7kni_exporter_collector_name) (io_m7kni_exporter_collector_error_total)",
+        catalogue,
+    ) == {"io_m7kni_exporter_collector_error_total"}
     assert not _unknown_names(
         "meraki_exporter_task_queue_wait_seconds_bucket + meraki_org_info + "
         "meraki:device_up:ratio + 'meraki_fake' + `meraki_fake`",

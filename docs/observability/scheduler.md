@@ -107,7 +107,7 @@ Each collector owns a fixed set of endpoint groups and runs its own asyncio loop
    skipped immediately after a cold start/restart so readiness isn't delayed.
 
 A collector's **cadence** (`MetricCollector.collector_cadence_seconds()`) — the number surfaced
-on `/status` and in `meraki_exporter_collector_cadence_seconds{collector}` — is the smallest
+on `/status` and in `meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name}` — is the smallest
 solved interval among its own enabled, gated groups; it falls back to
 `scheduler.resolve_interval_seconds` if the collector has no scheduler or no enabled gated
 groups. It also drives the fan-out smoothing window and the metric-TTL fallback for that
@@ -121,6 +121,10 @@ collector closes it with `mark_ran` (at least one fetch succeeded, so a partial 
 advances the clock) or `mark_not_applicable` (there was nothing to fetch). When the run ends,
 `finish_run` counts any attempt still open as one failure. This includes a run that hit
 `collectors.collector_timeout`.
+
+The sensor alert overview group also records success when there are no sensor networks to query.
+If the configuration collector receives an empty organisation list after opening its group, that
+group is counted as a failure even though there was nothing to fetch.
 
 | How the last attempt ended | When the group is next due |
 | --- | --- |
@@ -139,8 +143,9 @@ not be fetched. That group has no attempt to space it, so `finish_run` makes the
 failure spacing before it wakes for the group again. Only the wake waits. If another group wakes the
 collector sooner, the unreached group runs then.
 
-A group shed by an over-budget plan adds one to `meraki_exporter_scheduler_group_skips_total` for
-each interval it misses, not for each time the loop wakes.
+When a collector checks a group shed by an over-budget plan, the scheduler increments
+`meraki_exporter_scheduler_group_skips_total` at most once per interval. If the collector wakes
+less often than the group's interval, the counter can miss deferred runs.
 
 ## Config knobs
 
@@ -169,6 +174,6 @@ concurrency for large estates.
   `meraki_exporter_scheduler_estimated_demand_rps`, `meraki_exporter_scheduler_budget_rps`,
   `meraki_exporter_scheduler_effective_budget_rps`,
   `meraki_exporter_scheduler_budget_utilization_ratio` — live scheduler gauges.
-- `meraki_exporter_collector_cadence_seconds{collector}` — live effective cadence per collector.
+- `meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name}` — live effective cadence per collector.
 - See [Data Freshness & Alerting Guidance](../data-freshness.md) for how to turn these into
   staleness alert rules.

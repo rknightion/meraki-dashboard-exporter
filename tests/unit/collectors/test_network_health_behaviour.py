@@ -46,7 +46,7 @@ PER_NETWORK = (
 )
 # The shape the SDK returns when it runs out of retries.
 SDK_ERROR = {"errors": ["Internal error"]}
-ERRORS = "meraki_exporter_collector_errors_total"
+ERRORS = "io_m7kni_exporter_collector_errors_total"
 BLUETOOTH_COUNT = "meraki_network_bluetooth_clients_count"
 CONNECTION_COUNT = "meraki_network_wireless_connection_stats_count"
 DOWNLOAD = "meraki_network_wireless_download_bytes_per_second"
@@ -1009,7 +1009,7 @@ class TestFailures(NetworkHealthBehaviour):
         with pytest.raises(Exception, match="Internal error"):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
     async def test_failing_to_list_networks_fails_the_cycle(
         self, collector, dashboard, published
@@ -1020,7 +1020,7 @@ class TestFailures(NetworkHealthBehaviour):
         with pytest.raises(NothingCollectedError):
             await collector.collect()
 
-        assert published.series("meraki_exporter_collector_success_timestamp_seconds") == {}
+        assert published.series("io_m7kni_exporter_collector_last_success_timestamp_seconds") == {}
 
 
 class TestProfile(NetworkHealthBehaviour):

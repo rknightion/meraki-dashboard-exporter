@@ -6,6 +6,12 @@ snapshots:
       style: primary
       start: 55
       end: 101
+  "class AlertsCollector:\n    async def _fetch_networks_direct(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
+    labels:
+    - source: self.api.organizations.getOrganizationNetworks
+      style: primary
+      start: 145
+      end: 191
   "class AlertsCollector:\n    async def collect(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
     labels:
     - source: self.api.organizations.getOrganizationNetworks

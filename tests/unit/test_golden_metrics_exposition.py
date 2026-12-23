@@ -63,7 +63,7 @@ UPDATE_ENV = "UPDATE_METRICS_GOLDENS"
 # Metrics owned by the exporter's own instrumentation / other subsystems, not by
 # the data collectors under test. Excluded from every family golden so infra
 # churn does not bleed into the per-family contracts.
-_EXCLUDE_PREFIXES = ("meraki_exporter_", "meraki_webhook_")
+_EXCLUDE_PREFIXES = ("io_m7kni_exporter_", "meraki_exporter_", "meraki_webhook_")
 
 # Ordered prefix -> family split for the DeviceCollector registry. Anything that
 # does not match a device-type prefix falls through to "device_common".

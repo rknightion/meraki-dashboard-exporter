@@ -125,7 +125,10 @@ def test_liveness_quotes_job_regex(job: str, tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("alert", "matching"),
     [
-        ("MerakiExporterCollectorStale", "on(job, instance, collector)"),
+        (
+            "MerakiExporterCollectorStale",
+            "on(job, instance, io_m7kni_exporter_collector_name)",
+        ),
         ("MerakiExporterSchedulerGroupStale", "on(job, instance, group)"),
     ],
 )

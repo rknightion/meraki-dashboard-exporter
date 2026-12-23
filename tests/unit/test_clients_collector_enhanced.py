@@ -17,9 +17,9 @@ class TestClientsCollectorEnhanced(BaseCollectorTest):
     collector_class = ClientsCollector
 
     def _update_collector_api(self, collector: ClientsCollector, api: MagicMock) -> None:
-        """Update both collector API and API helper."""
+        """Point the collector and its inventory at the mock API."""
         collector.api = api
-        collector.api_helper.api = api
+        collector.inventory.api = api
 
     @pytest.fixture
     def settings_with_clients_enabled(self, settings):
@@ -28,10 +28,13 @@ class TestClientsCollectorEnhanced(BaseCollectorTest):
         return settings
 
     @pytest.fixture
-    def collector(self, mock_api, settings_with_clients_enabled, isolated_registry):
+    def collector(self, mock_api, settings_with_clients_enabled, isolated_registry, inventory):
         """Create the collector instance with clients enabled."""
         return self.collector_class(
-            api=mock_api, settings=settings_with_clients_enabled, registry=isolated_registry
+            api=mock_api,
+            settings=settings_with_clients_enabled,
+            inventory=inventory,
+            registry=isolated_registry,
         )
 
     async def test_collect_with_malformed_client_data(self, collector, mock_api_builder, metrics):

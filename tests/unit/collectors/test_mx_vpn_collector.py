@@ -10,6 +10,7 @@ from prometheus_client import Gauge
 
 from meraki_dashboard_exporter.collectors.devices.mx_vpn import MXVpnCollector
 from meraki_dashboard_exporter.core.constants.metrics_constants import MXMetricName
+from tests.helpers.inventory import empty_inventory
 
 if TYPE_CHECKING:
     pass
@@ -38,7 +39,7 @@ class TestMXVpnCollector:
         parent.settings = MagicMock()
         parent.rate_limiter = None
         # No inventory means no NetworkFilter — collector emits all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         # _create_gauge returns a real Gauge so metric initialisation works
         parent._create_gauge = MagicMock(side_effect=_make_gauge)
         return parent
@@ -569,7 +570,7 @@ class TestMXVpnStatsCollector:
         parent.settings = MagicMock()
         parent.rate_limiter = None
         # No inventory means no NetworkFilter — collector emits all rows.
-        parent.inventory = None
+        parent.inventory = empty_inventory()
         # _create_gauge returns a real Gauge so metric initialisation works
         parent._create_gauge = MagicMock(side_effect=_make_gauge)
         return parent
@@ -1089,20 +1090,6 @@ class TestMXVpnSiteToSiteTopology:
 
         mock_parent.inventory.get_networks.assert_not_called()
         mock_api.appliance.getNetworkApplianceVpnSiteToSiteVpn.assert_not_called()
-        mock_parent._mark_group_ran.assert_not_called()
-
-    async def test_no_inventory_is_a_no_op(
-        self,
-        vpn_collector: MXVpnCollector,
-        mock_api: MagicMock,
-        mock_parent: MagicMock,
-    ) -> None:
-        """Without an inventory, the fan-out must skip gracefully (no crash)."""
-        mock_parent.inventory = None
-
-        await vpn_collector.collect_site_to_site_topology("org1", "Test Org")
-
-        mock_parent._set_metric.assert_not_called()
         mock_parent._mark_group_ran.assert_not_called()
 
     async def test_filters_to_appliance_networks_only(

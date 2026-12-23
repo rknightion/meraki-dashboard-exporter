@@ -18,6 +18,7 @@ from meraki_dashboard_exporter.core.scheduler import (
     EndpointScheduler,
 )
 from tests.helpers.base import BaseCollectorTest
+from tests.helpers.inventory import empty_inventory
 
 
 class _VerdictCollector(MetricCollector):
@@ -50,6 +51,7 @@ def _collector(
     collector = _VerdictCollector(
         api=MagicMock(),
         settings=settings,
+        inventory=empty_inventory(),
         registry=registry,
         scheduler=scheduler,
     )

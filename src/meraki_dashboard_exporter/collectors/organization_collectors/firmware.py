@@ -117,11 +117,7 @@ class FirmwareCollector(BaseOrganizationCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 upgrades = await self._fetch_firmware_upgrades(org_id)
-                allowed_network_ids = (
-                    await self.inventory.get_allowed_network_ids(org_id)
-                    if self.inventory is not None
-                    else None
-                )
+                allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
 
             # Fetch succeeded — record the group ran so gating stretches.
             self.parent._mark_group_ran(EndpointGroupName.ORG_FIRMWARE)
@@ -335,19 +331,13 @@ class FirmwareCollector(BaseOrganizationCollector):
 
             with LogContext(org_id=org_id, org_name=org_name):
                 by_device = await self._fetch_firmware_upgrades_by_device(org_id)
-                if self.inventory is not None:
-                    devices = await self.inventory.get_devices(org_id)
-                    allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
-                else:
-                    devices = None
-                    allowed_network_ids = None
+                devices = await self.inventory.get_devices(org_id)
+                allowed_network_ids = await self.inventory.get_allowed_network_ids(org_id)
 
             self.parent._mark_group_ran(EndpointGroupName.ORG_FIRMWARE_COMPLIANCE)
-            # Without inventory there is no serial-to-network map, so no gauge is emitted.
-            if devices is not None:
-                self._process_firmware_compliance(
-                    org_id, org_name, by_device, devices, allowed_network_ids
-                )
+            self._process_firmware_compliance(
+                org_id, org_name, by_device, devices, allowed_network_ids
+            )
             return True
 
         except Exception as e:
@@ -371,9 +361,6 @@ class FirmwareCollector(BaseOrganizationCollector):
             Organization name.
 
         """
-        if self.inventory is None:
-            return
-
         # get_devices raises on a failed fetch, so nothing below runs (and nothing
         # is expired) unless the device list is current.
         devices = await self.inventory.get_devices(org_id)

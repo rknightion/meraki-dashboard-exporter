@@ -11,6 +11,7 @@ from meraki_dashboard_exporter.collectors.organization_collectors.webhooks impor
 )
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter, DataLogEvent
+from tests.helpers.inventory import empty_inventory
 
 
 def _make_emitter(
@@ -30,6 +31,7 @@ class _MockParent:
     def __init__(self, api, *, data_log_emitter=None) -> None:
         self.api = api
         self.settings = None
+        self.inventory = empty_inventory()
         self.data_log_emitter = data_log_emitter
         self._metrics: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 
