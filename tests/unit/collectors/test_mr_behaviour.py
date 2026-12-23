@@ -448,6 +448,34 @@ class TestEthernet(WirelessBehaviour):
         assert {metric for metric in every if AP not in serials(published, metric)} == missing
         assert all(AP2 in serials(published, metric) for metric in every)
 
+    async def test_changed_state_replaces_the_old_series(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """docs/stability.md: a superseded info series goes in the same pass."""
+        serve(dashboard, device(), device(AP2))
+        dashboard.reply(ETHERNET, [ethernet_row(), ethernet_row(AP2)])
+        await collector.collect()
+        low = {"mode": "low", "ac": {"isConnected": False}, "poe": {"isConnected": True}}
+        port = {
+            "name": "Ethernet 0",
+            "poe": {"standard": "802.3af"},
+            "linkNegotiation": {"duplex": "half", "speed": 100},
+        }
+        dashboard.reply(ETHERNET, [ethernet_row(power=low, ports=[port]), ethernet_row(AP2)])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert published.series(POWER) == {labels(mode="low"): 1, labels(AP2, mode="full"): 1}
+        assert published.series(STANDARD) == {
+            labels(port_name="Ethernet 0", standard="802.3af"): 1,
+            labels(AP2, port_name="Ethernet 0", standard="802.3at"): 1,
+        }
+        assert published.series(DUPLEX) == {
+            labels(port_name="Ethernet 0", duplex="half"): 1,
+            labels(AP2, port_name="Ethernet 0", duplex="full"): 1,
+        }
+
     async def test_two_ports(self, collector, dashboard, published) -> None:
         """Each port keeps its own speed."""
         serve(dashboard)
@@ -512,6 +540,19 @@ class TestPowerMode(WirelessBehaviour):
         await collector.collect()
 
         assert serials(published, self.METRIC) == {AP2}
+
+    async def test_changed_mode(self, collector, dashboard, published, inventory) -> None:
+        """An access point has one current mode."""
+        serve(dashboard)
+        dashboard.reply(MODES, {"items": [mode_row((self.EARLY, "full"))]})
+        await collector.collect()
+        dashboard.reply(MODES, {"items": [mode_row((self.EARLY, "full"), (self.LATE, "low"))]})
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        series = published.series(self.METRIC)
+        assert {key: value for key, value in series.items() if value} == {labels(mode="low"): 1}
 
     async def test_null_events(self, collector, dashboard, published) -> None:
         """No change in the last day says nothing about the mode."""
@@ -1087,6 +1128,24 @@ class TestRfProfiles(WirelessBehaviour):
             ): 1
         }
 
+    async def test_new_assignment_replaces_the_old_series(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """docs/stability.md: a superseded info series goes in the same pass."""
+        serve(dashboard, device(), device(AP2))
+        dashboard.reply(PROFILES, items(profile_row(), profile_row(AP2)))
+        await collector.collect()
+        dashboard.reply(PROFILES, items(profile_row(id="901", name="Office"), profile_row(AP2)))
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        found = {
+            (dict(key)["serial"], dict(key)["rf_profile_name"])
+            for key in published.series(self.METRIC)
+        }
+        assert found == {(AP, "Office"), (AP2, "Warehouse")}
+
     async def test_access_point_without_a_profile(self, collector, dashboard, published) -> None:
         """No assignment has no series. The next page is still read."""
         serve(dashboard, device(), device(AP2))
@@ -1153,6 +1212,22 @@ class TestControllers(WirelessBehaviour):
 
         assert serials(published, self.JOINED) == {AP2}
         assert serials(published, self.INFO) == {AP, AP2}
+
+    async def test_moved_access_point_has_one_controller(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """docs/stability.md: a superseded info series goes in the same pass."""
+        serve(dashboard, device(model="CW9166I"))
+        dashboard.reply(CONTROLLERS, items(controller_row()))
+        await collector.collect()
+        dashboard.reply(CONTROLLERS, items(controller_row(controller={"serial": "Q2XX-0000-0008"})))
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert [dict(key)["controller_serial"] for key in published.series(self.INFO)] == [
+            "Q2XX-0000-0008"
+        ]
 
 
 def ssid_row(number: int, name: str, enabled: bool = True) -> dict[str, Any]:
