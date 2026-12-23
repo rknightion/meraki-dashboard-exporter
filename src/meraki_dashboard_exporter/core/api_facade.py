@@ -21,6 +21,7 @@ from .error_handling import (
     _apply_jitter,
     _get_retry_after_seconds,
     _is_rate_limit_error,
+    raise_for_response_errors,
     validate_response_format,
 )
 from .metrics import LabelName
@@ -37,7 +38,7 @@ run_call_counter: ContextVar[Callable[[str], None] | None] = ContextVar(
 
 
 class FacadeRateLimitExhaustedError(RetryableAPIError):
-    """Terminal 429 outcome already retried by :class:`MerakiApiFacade`."""
+    """Terminal throttle outcome already retried by :class:`MerakiApiFacade`."""
 
     facade_retry_exhausted = True
 
@@ -52,7 +53,7 @@ class MerakiApiFacade:
     It is intentionally the only component that crosses from async exporter code
     to the synchronous Dashboard SDK. Every SDK attempt acquires the owner's
     limiter, and a paginated fetch is driven here page by page, so each page is
-    one paced, counted and individually retried attempt. A 429 is retried at
+    one paced, counted and individually retried attempt. A throttle is retried at
     most ``max_retries`` times (per page for a paginated fetch) using a jittered
     10-second exponential backoff when Dashboard provides no Retry-After;
     supplied Retry-After values are capped by configuration before jitter.
@@ -62,7 +63,7 @@ class MerakiApiFacade:
     ``status_code`` label is emitted only for HTTP outcomes. The detailed
     ``meraki_exporter_api_request_attempts_total`` records every SDK attempt,
     using ``status=exception`` when no HTTP response exists. Each facade-owned
-    429 retry increments ``meraki_exporter_api_retry_total`` exactly once.
+    throttle retry increments ``meraki_exporter_api_retry_total`` exactly once.
 
     ``meraki_exporter_collector_api_calls_total`` is counted here and nowhere else: one per
     ``call()``, whatever the number of pages or retries.
@@ -134,7 +135,7 @@ class MerakiApiFacade:
         A Dashboard SDK list method called with ``total_pages`` other than 1 is a
         paginated fetch. The facade drives its pages itself, one executor hop per
         page, so every page takes one limiter token, records one attempt and
-        retries a 429 on its own while the pages already fetched are kept. The
+        retries throttles on its own while the pages already fetched are kept. The
         deadline still bounds the whole logical fetch, and no worker thread is
         left paging after it expires.
         """
@@ -164,7 +165,6 @@ class MerakiApiFacade:
                     operation,
                     resolved_org_id,
                     functools.partial(fn, *args, **kwargs),
-                    validate=True,
                 )
             else:
                 pages = await self._fetch_pages(operation, resolved_org_id, plan)
@@ -214,10 +214,8 @@ class MerakiApiFacade:
         operation: str,
         org_id: str | None,
         request: Callable[[], Any],
-        *,
-        validate: bool = False,
     ) -> Any:
-        """Run one HTTP request (or one unpaginated SDK call) with pacing and 429 retry."""
+        """Run one HTTP request (or one unpaginated SDK call) with pacing and throttle retry."""
         max_retries = int(_numeric_setting(self._settings, "max_retries", 3.0))
         retry_after_cap = _numeric_setting(self._settings, "retry_after_max_seconds", 60.0)
         limiter = self._rate_limiter
@@ -225,11 +223,17 @@ class MerakiApiFacade:
         attempt = 0
         while True:
             await limiter.acquire(org_id, operation)
+            http_status = None
             try:
                 response = await asyncio.get_running_loop().run_in_executor(None, request)
-                result = _validate_generic_response(response, operation) if validate else response
+                if isinstance(response, _Page):
+                    # A decoded page is a known HTTP success even when its body is an error.
+                    http_status = "200"
+                    raise_for_response_errors(response.body, operation)
+                else:
+                    _validate_generic_response(response, operation)
             except Exception as exc:
-                http_status = _http_status_from_exception(exc)
+                http_status = http_status or _http_status_from_exception(exc)
                 self._record_attempt(
                     operation,
                     attempt_status=http_status or "exception",
@@ -246,7 +250,7 @@ class MerakiApiFacade:
                 if retry_after is not None:
                     retry_after = min(max(retry_after, 0.0), retry_after_cap)
                 limiter.record_throttle_event(org_id, retry_after)
-                _record_facade_retry(operation)
+                _record_facade_retry(operation, exc)
                 delay = (
                     retry_after
                     if retry_after is not None
@@ -265,7 +269,7 @@ class MerakiApiFacade:
             # established readiness consumer, while failures retain their
             # concrete status.
             self._record_attempt(operation, attempt_status="200", http_status="200")
-            return result
+            return response
 
     def _record_attempt(
         self,
@@ -511,8 +515,11 @@ def _http_method_from_operation(operation: str) -> str:
     return "UNKNOWN"
 
 
-def _record_facade_retry(operation: str) -> None:
+def _record_facade_retry(operation: str, error: Exception) -> None:
     """Increment the API-client compatibility retry counter without an import cycle."""
     from ..api.client import AsyncMerakiClient
 
-    AsyncMerakiClient.record_retry_attempt(operation, "http_429_rate_limit")
+    reason = (
+        "http_200_rate_limit" if isinstance(error, RetryableAPIError) else "http_429_rate_limit"
+    )
+    AsyncMerakiClient.record_retry_attempt(operation, reason)

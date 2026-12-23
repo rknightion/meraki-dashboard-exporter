@@ -42,6 +42,15 @@ image tag.
     Release images and charts are signed. See [Security](security.md) for how to verify
     signatures before deploying.
 
+## Comparing API retries across an upgrade
+
+If you monitor `meraki_exporter_api_retry_total`, include both `retry_reason` values.
+Dashboard can report throttling in an HTTP 200 response body (`http_200_rate_limit`) or
+return HTTP 429 (`http_429_rate_limit`). Older versions counted some HTTP 200 retries as
+HTTP 429 and could miss errors on later pages. You may see fewer 429 retries and more 200
+retries for the same traffic. The `endpoint` label identifies the SDK operation. For a paginated
+request, the exporter retries only the affected page.
+
 ## Monitoring settings now take effect
 
 `monitoring.max_consecutive_failures` and `monitoring.license_expiration_warning_days` are now
