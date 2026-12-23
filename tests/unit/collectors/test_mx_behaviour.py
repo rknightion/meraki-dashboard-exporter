@@ -1010,13 +1010,13 @@ class TestVpnStats(MXBehaviour):
         assert published.value(VPN_JITTER, peer_network_id="N_9") == 0.002
 
     async def test_window(self, collector, dashboard) -> None:
-        """The metrics page: a 15-minute average."""
+        """The API document: usageSummary comes from 20-minute aggregates and may be 0 below."""
         serve(dashboard)
 
         await collector.collect()
 
         (request,) = dashboard.sent(VPN_STATS_OP)
-        assert float(request.query["timespan"]) == 900
+        assert float(request.query["timespan"]) == 1200
 
     async def test_mean_over_uplink_pairs(self, collector, dashboard, published) -> None:
         """The metrics page: averaged across all sender and receiver uplinks."""

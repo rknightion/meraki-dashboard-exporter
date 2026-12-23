@@ -1051,6 +1051,8 @@ class MRPerformanceCollector(MRSubCollector):
         operation="Collect MR CPU load",
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
+        # Many requests, each with its own deadline.
+        apply_deadline=False,
     )
     async def collect_cpu_load(
         self, org_id: str, org_name: str, devices: list[dict[str, Any]]

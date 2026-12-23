@@ -990,6 +990,19 @@ class TestSchedule(SignalOn):
         for group in ("clients_list", "clients_app_usage", "clients_signal_quality"):
             assert exporter.value(succeeded, group=group), group
 
+    async def test_absent_on_every_network_is_read(self, collector, dashboard) -> None:
+        """A 404 is an answer: there is nothing to read, so the list was read."""
+        serve(dashboard, client(), networks=("N_1", "N_2"))
+        dashboard.reply(CLIENTS_OP, {"errors": ["Not found"]}, status=404)
+
+        await collector.collect()
+
+        exporter = PublishedMetrics(REGISTRY)
+        failures = "meraki_exporter_scheduler_group_failures_total"
+        succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
+        assert exporter.value(failures, group="clients_list") is None
+        assert exporter.value(succeeded, group="clients_list")
+
     async def test_no_organisation_is_not_a_failure(self, collector, dashboard) -> None:
         """There was nothing to ask for."""
         serve(dashboard)

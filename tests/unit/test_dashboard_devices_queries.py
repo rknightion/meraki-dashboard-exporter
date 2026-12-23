@@ -42,6 +42,15 @@ def queries() -> dict[tuple[str, str], str]:
     }
 
 
+def test_access_point_client_lines_name_the_access_point() -> None:
+    """Access points of one model in one network need different legends (#1425)."""
+    dashboard = json.loads(DASHBOARD.read_text())
+    (query,) = dashboard["spec"]["elements"]["panel-11"]["spec"]["data"]["spec"]["queries"]
+    spec = query["spec"]["query"]["spec"]
+    assert "* on(serial) group_left(name) topk by (serial)" in spec["expr"]
+    assert "{{name}}" in spec["legendFormat"]
+
+
 def test_rate_functions_only_apply_to_counter_series(queries: dict[tuple[str, str], str]) -> None:
     """Window functions must not treat a snapshot gauge as a counter."""
     pattern = re.compile(r"\b(?:rate|irate|increase)\s*\(\s*([a-zA-Z_:][a-zA-Z0-9_:]*)")

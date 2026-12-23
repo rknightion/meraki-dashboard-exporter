@@ -1778,6 +1778,39 @@ class TestSchedule(WirelessBehaviour):
         assert len(dashboard.sent(operation)) == 2
         assert self.failed_groups() == set()
 
+    @pytest.mark.parametrize(
+        ("operation", "path"),
+        [(CONNECTIONS, "/devices/connectionStats"), (CPU, "/cpu/load/history")],
+    )
+    async def test_fetch_deadline_is_for_each_network_or_batch(
+        self, collector, dashboard, settings, monkeypatch: pytest.MonkeyPatch, operation, path
+    ) -> None:
+        """A slow first network or batch does not use up the time of the ones after it."""
+        monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+        settings.api.batch_size = 1
+        settings.api.per_fetch_deadline_seconds = 120
+        serve(
+            dashboard,
+            device(model="CW9166I"),
+            device(AP2, "CW9166I", "N_2"),
+            device(AP3, "CW9166I", "N_3"),
+        )
+        loop, answer = asyncio.get_running_loop(), dashboard._answer
+        clock, late = loop.time, [0.0]
+        monkeypatch.setattr(loop, "time", lambda: clock() + late[0])
+
+        def slow(request: Any) -> Any:
+            # Each request takes 70 seconds of the loop's clock.
+            if request.url.path.endswith(path):
+                late[0] += 70
+            return answer(request)
+
+        monkeypatch.setattr(dashboard, "_answer", slow)
+
+        await collector.collect()
+
+        assert len(dashboard.sent(operation)) == 3
+
     @pytest.mark.parametrize("operation", [LOSS, NETWORK_LOSS])
     async def test_one_packet_request_is_enough(self, collector, dashboard, operation: str) -> None:
         """#629: the group ran when either of its two requests answered."""

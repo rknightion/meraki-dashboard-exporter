@@ -404,8 +404,8 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_mx_vpn_stats_avg_loss_percent` | gauge | `org_id`, `network_id`, `peer_network_id` | Average VPN packet loss in percent (0-100) to a peer network (15-min avg), averaged across all sender/receiver uplink combinations |  |
 | `meraki_mx_vpn_stats_avg_mos` | gauge | `org_id`, `network_id`, `peer_network_id` | Average VPN mean opinion score (1-5) to a peer network (15-min avg), averaged across all sender/receiver uplink combinations |  |
 | `meraki_mx_vpn_subnets_advertised` | gauge | `org_id`, `network_id` | Number of local subnets advertised to the site-to-site VPN |  |
-| `meraki_mx_vpn_usage_recv_bytes` | gauge | `org_id`, `network_id`, `peer_network_id` | VPN usage received in bytes over the last 15 minutes, per peer network |  |
-| `meraki_mx_vpn_usage_sent_bytes` | gauge | `org_id`, `network_id`, `peer_network_id` | VPN usage sent in bytes over the last 15 minutes, per peer network |  |
+| `meraki_mx_vpn_usage_recv_bytes` | gauge | `org_id`, `network_id`, `peer_network_id` | VPN usage received in bytes over the last 20 minutes, per peer network |  |
+| `meraki_mx_vpn_usage_sent_bytes` | gauge | `org_id`, `network_id`, `peer_network_id` | VPN usage sent in bytes over the last 20 minutes, per peer network |  |
 
 ### MeshCollector
 

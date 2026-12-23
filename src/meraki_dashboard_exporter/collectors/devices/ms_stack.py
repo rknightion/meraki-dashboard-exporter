@@ -45,6 +45,9 @@ class MSStackCollector(SubCollectorMixin):
         self.parent = parent
         self.api: DashboardAPI = parent.api
         self.settings: Settings = parent.settings
+        # Member serials of each stack by network, from the last successful read.
+        # STP priorities are addressed to stack IDs (see ms.py).
+        self.stack_serials: dict[str, dict[str, list[str]]] = {}
         self._initialize_metrics()
 
     def _initialize_metrics(self) -> None:
@@ -119,6 +122,12 @@ class MSStackCollector(SubCollectorMixin):
             network_id=network_id,
             stack_count=len(stacks),
         )
+
+        self.stack_serials[network_id] = {
+            stack.get("id", ""): [member.get("serial", "") for member in stack.get("members") or []]
+            or (stack.get("serials") or [])
+            for stack in stacks
+        }
 
         counts: list[dict[str, str]] = []
         statuses: list[dict[str, str]] = []

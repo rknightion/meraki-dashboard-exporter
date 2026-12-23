@@ -522,7 +522,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: development
-    brief: "VPN usage received in bytes over the last 15 minutes, per peer network"
+    brief: "VPN usage received in bytes over the last 20 minutes, per peer network"
     attributes:
       - ref: org_id
         requirement_level: required
@@ -534,7 +534,7 @@ metrics:
     instrument: gauge
     unit: "By"
     stability: development
-    brief: "VPN usage sent in bytes over the last 15 minutes, per peer network"
+    brief: "VPN usage sent in bytes over the last 20 minutes, per peer network"
     attributes:
       - ref: org_id
         requirement_level: required

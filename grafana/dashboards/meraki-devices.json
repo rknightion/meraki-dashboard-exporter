@@ -178,9 +178,9 @@
                       "kind": "prometheus",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "meraki_mr_clients_connected{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(network_id) group_left(network_name) topk by (network_id) (1, meraki_network_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
+                        "expr": "meraki_mr_clients_connected{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"} * on(network_id) group_left(network_name) topk by (network_id) (1, meraki_network_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"}) * on(serial) group_left(name) topk by (serial) (1, meraki_device_status_info{job=~\"$job\", org_id=~\"$organization\", network_id=~\"$network\"})",
                         "instant": false,
-                        "legendFormat": "{{model}} ({{network_name}})",
+                        "legendFormat": "{{name}} ({{network_name}})",
                         "range": true
                       }
                     },

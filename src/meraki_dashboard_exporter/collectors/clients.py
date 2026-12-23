@@ -631,7 +631,8 @@ class ClientsCollector(MetricCollector):
         -------
         bool
             ``True`` when the ``getNetworkClients`` fetch for this network
-            succeeded, ``False`` when it failed. The per-network success signal
+            succeeded or answered that it is not available, ``False`` when it
+            failed. The per-network success signal
             lets ``_collect_impl`` mark the ``clients_list`` group ran only when
             at least one network fetched successfully (#629). The outer
             ``@with_error_handling(continue_on_error=True)`` wrapper returns
@@ -673,7 +674,8 @@ class ClientsCollector(MetricCollector):
                 error_type=type(e).__name__,
             )
             self._track_logged_failure(e)
-            return False
+            # A 402 or 404 is an answer: there is no list to read (#629).
+            return categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE
 
         # Accumulate for the aggregate INFO summary emitted by _collect_impl (F-171).
         self._collection_networks += 1

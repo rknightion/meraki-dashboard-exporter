@@ -92,6 +92,8 @@ class MRClientsCollector(MRSubCollector):
         operation="Collect MR connection stats (network-level)",
         continue_on_error=True,
         error_category=ErrorCategory.API_CLIENT_ERROR,
+        # Many requests, each with its own deadline.
+        apply_deadline=False,
     )
     async def collect_connection_stats(
         self,

@@ -397,6 +397,13 @@ dashboard. They now match it:
 Thresholds set close to a boundary may need a small nudge. Rates (`*_bytes_per_second`) and device
 memory are unchanged.
 
+### VPN usage covers 20 minutes
+
+`meraki_mx_vpn_usage_sent_bytes` and `meraki_mx_vpn_usage_recv_bytes` now cover the last 20 minutes,
+not 15. Meraki builds these figures from 20-minute aggregates and may report 0 for a shorter window.
+The same request supplies the VPN latency, loss, jitter and MOS averages, so they cover 20 minutes
+too. Expect usage values about a third higher for steady traffic, and adjust any threshold on them.
+
 ## Changes at 2.0
 
 ### Configuration compatibility changes
