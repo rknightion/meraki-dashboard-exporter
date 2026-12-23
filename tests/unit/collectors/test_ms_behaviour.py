@@ -1141,6 +1141,7 @@ class TestNetworkSettings(MSBehaviour):
         assert published.value(STP_PRIORITY, serial=SWITCH) == 4096
         assert published.value(STP_PRIORITY, serial=OTHER) == 8192
 
+    @pytest.mark.usefixtures("force_debug_log_capture")
     async def test_stp_priority_of_switch_profiles(self, collector, dashboard, published) -> None:
         """No request the exporter makes names a profile's switches, so it is logged once."""
         serve(dashboard, networks=("N_1", "N_2"))
