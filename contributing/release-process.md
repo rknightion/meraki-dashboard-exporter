@@ -75,6 +75,8 @@ committing Python or documentation changes.
 CI deliberately covers additional checks that are not part of `just check`:
 
 - actionlint for workflow syntax and semantics;
+- `just semconv-check`, which needs Docker and fails when the generated metric names differ from
+  `telemetry/registry` (`just gen-check` runs it too);
 - Helm lint plus a rendered-manifest kubeconform validation;
 - Docker image build and startup smoke tests, including the non-root runtime
   assertion and HTTP endpoint checks;

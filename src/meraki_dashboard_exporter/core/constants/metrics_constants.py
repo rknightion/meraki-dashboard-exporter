@@ -11,456 +11,496 @@ class OrgMetricName(StrEnum):
     """Organization-level metric names."""
 
     # Basic organization metrics
-    ORG_INFO = "meraki_org"
+    ORG_INFO = semconv.PROM_MERAKI_ORG
     # Windowed count (1-hour window, resets each cycle) - not a monotonic Counter (#531)
-    ORG_API_REQUESTS_COUNT = "meraki_org_api_requests_count"
-    ORG_API_REQUESTS_BY_STATUS = "meraki_org_api_requests_by_status"
+    ORG_API_REQUESTS_COUNT = semconv.PROM_MERAKI_ORG_API_REQUESTS_COUNT
+    ORG_API_REQUESTS_BY_STATUS = semconv.PROM_MERAKI_ORG_API_REQUESTS_BY_STATUS
     # Per-operation breakdown of API requests in the trailing 1-hour window
     # (windowed snapshot gauge, NOT a monotonic counter). Bounded by top-N
     # operation ids with the tail bucketed as "other"; labelled by endpoint
     # (Meraki operationId, never a URL with IDs) + status_code only - no
     # adminId/sourceIp/path (PII + unbounded). See #274.
-    ORG_API_REQUESTS_BY_OPERATION = "meraki_org_api_requests_by_operation"
-    ORG_NETWORKS = "meraki_org_networks"
-    ORG_DEVICES = "meraki_org_devices"
-    ORG_DEVICES_BY_MODEL = "meraki_org_devices_by_model"
-    ORG_DEVICES_AVAILABILITY = "meraki_org_devices_availability"
+    ORG_API_REQUESTS_BY_OPERATION = semconv.PROM_MERAKI_ORG_API_REQUESTS_BY_OPERATION
+    ORG_NETWORKS = semconv.PROM_MERAKI_ORG_NETWORKS
+    ORG_DEVICES = semconv.PROM_MERAKI_ORG_DEVICES
+    ORG_DEVICES_BY_MODEL = semconv.PROM_MERAKI_ORG_DEVICES_BY_MODEL
+    ORG_DEVICES_AVAILABILITY = semconv.PROM_MERAKI_ORG_DEVICES_AVAILABILITY
 
     # License metrics
-    ORG_LICENSES = "meraki_org_licenses"
-    ORG_LICENSES_EXPIRING = "meraki_org_licenses_expiring"
+    ORG_LICENSES = semconv.PROM_MERAKI_ORG_LICENSES
+    ORG_LICENSES_EXPIRING = semconv.PROM_MERAKI_ORG_LICENSES_EXPIRING
 
     # Client and usage metrics (usage values emitted in bytes, Meraki MB x1024**2)
-    ORG_CLIENTS_COUNT = "meraki_org_clients_count"
-    ORG_USAGE_TOTAL_BYTES = "meraki_org_usage_total_bytes"
-    ORG_USAGE_DOWNSTREAM_BYTES = "meraki_org_usage_downstream_bytes"
-    ORG_USAGE_UPSTREAM_BYTES = "meraki_org_usage_upstream_bytes"
+    ORG_CLIENTS_COUNT = semconv.PROM_MERAKI_ORG_CLIENTS_COUNT
+    ORG_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_ORG_USAGE_TOTAL_BYTES
+    ORG_USAGE_DOWNSTREAM_BYTES = semconv.PROM_MERAKI_ORG_USAGE_DOWNSTREAM_BYTES
+    ORG_USAGE_UPSTREAM_BYTES = semconv.PROM_MERAKI_ORG_USAGE_UPSTREAM_BYTES
 
     # Configuration and security metrics
-    ORG_CONFIGURATION_CHANGES_COUNT = "meraki_org_configuration_changes_count"
+    ORG_CONFIGURATION_CHANGES_COUNT = semconv.PROM_MERAKI_ORG_CONFIGURATION_CHANGES_COUNT
 
     # Packet capture metrics
-    ORG_PACKETCAPTURES = "meraki_org_packetcaptures"
-    ORG_PACKETCAPTURES_REMAINING = "meraki_org_packetcaptures_remaining"
+    ORG_PACKETCAPTURES = semconv.PROM_MERAKI_ORG_PACKETCAPTURES
+    ORG_PACKETCAPTURES_REMAINING = semconv.PROM_MERAKI_ORG_PACKETCAPTURES_REMAINING
 
     # Application usage metrics (values emitted in bytes, Meraki MB x1024**2)
-    ORG_APPLICATION_USAGE_TOTAL_BYTES = "meraki_org_application_usage_total_bytes"
-    ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES = "meraki_org_application_usage_downstream_bytes"
-    ORG_APPLICATION_USAGE_UPSTREAM_BYTES = "meraki_org_application_usage_upstream_bytes"
-    ORG_APPLICATION_USAGE_PERCENT = "meraki_org_application_usage_percent"
+    ORG_APPLICATION_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_ORG_APPLICATION_USAGE_TOTAL_BYTES
+    ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES = (
+        semconv.PROM_MERAKI_ORG_APPLICATION_USAGE_DOWNSTREAM_BYTES
+    )
+    ORG_APPLICATION_USAGE_UPSTREAM_BYTES = semconv.PROM_MERAKI_ORG_APPLICATION_USAGE_UPSTREAM_BYTES
+    ORG_APPLICATION_USAGE_PERCENT = semconv.PROM_MERAKI_ORG_APPLICATION_USAGE_PERCENT
     # NOTE (#523): meraki_org_login_security_strong_passwords_enabled was
     # removed - it derived from a deprecated Meraki field (strongPasswordsEnabled
     # / enforceStrongPasswords) that is now always-true, so the gauge conveyed no
     # information. The emission in collectors/config.py must be dropped in lockstep.
-    ORG_LOGIN_SECURITY_TWO_FACTOR_ENABLED = "meraki_org_login_security_two_factor_enabled"
-    ORG_LOGIN_SECURITY_IP_RANGES_ENABLED = "meraki_org_login_security_ip_ranges_enabled"
-    ORG_LOGIN_SECURITY_IDLE_TIMEOUT_ENABLED = "meraki_org_login_security_idle_timeout_enabled"
-    ORG_LOGIN_SECURITY_IDLE_TIMEOUT_SECONDS = "meraki_org_login_security_idle_timeout_seconds"
+    ORG_LOGIN_SECURITY_TWO_FACTOR_ENABLED = (
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_TWO_FACTOR_ENABLED
+    )
+    ORG_LOGIN_SECURITY_IP_RANGES_ENABLED = semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_IP_RANGES_ENABLED
+    ORG_LOGIN_SECURITY_IDLE_TIMEOUT_ENABLED = (
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_IDLE_TIMEOUT_ENABLED
+    )
+    ORG_LOGIN_SECURITY_IDLE_TIMEOUT_SECONDS = (
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_IDLE_TIMEOUT_SECONDS
+    )
     ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_ENABLED = (
-        "meraki_org_login_security_password_expiration_enabled"
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_ENABLED
     )
     ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_SECONDS = (
-        "meraki_org_login_security_password_expiration_seconds"
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_PASSWORD_EXPIRATION_SECONDS
     )
     ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_ENABLED = (
-        "meraki_org_login_security_different_passwords_enabled"
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_ENABLED
     )
     ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_COUNT = (
-        "meraki_org_login_security_different_passwords_count"
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_DIFFERENT_PASSWORDS_COUNT
     )
-    ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ENABLED = "meraki_org_login_security_account_lockout_enabled"
+    ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ENABLED = (
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ENABLED
+    )
     ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ATTEMPTS = (
-        "meraki_org_login_security_account_lockout_attempts"
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_ACCOUNT_LOCKOUT_ATTEMPTS
     )
     ORG_LOGIN_SECURITY_API_IP_RESTRICTIONS_ENABLED = (
-        "meraki_org_login_security_api_ip_restrictions_enabled"
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_API_IP_RESTRICTIONS_ENABLED
     )
-    ORG_LOGIN_SECURITY_MINIMUM_PASSWORD_LENGTH = "meraki_org_login_security_minimum_password_length"
+    ORG_LOGIN_SECURITY_MINIMUM_PASSWORD_LENGTH = (
+        semconv.PROM_MERAKI_ORG_LOGIN_SECURITY_MINIMUM_PASSWORD_LENGTH
+    )
 
     # Admin accounts & 2FA/SSO posture (getOrganizationAdmins; aggregated, no per-admin PII)
-    ORG_ADMINS = "meraki_org_admins"
-    ORG_ADMINS_TWO_FACTOR_ENABLED = "meraki_org_admins_two_factor_enabled"
+    ORG_ADMINS = semconv.PROM_MERAKI_ORG_ADMINS
+    ORG_ADMINS_TWO_FACTOR_ENABLED = semconv.PROM_MERAKI_ORG_ADMINS_TWO_FACTOR_ENABLED
 
     # Firmware upgrade status & staged rollout tracking (getOrganizationFirmwareUpgrades)
-    ORG_FIRMWARE_UPGRADES = "meraki_org_firmware_upgrades"
-    ORG_FIRMWARE_UPGRADES_PENDING = "meraki_org_firmware_upgrades_pending"
+    ORG_FIRMWARE_UPGRADES = semconv.PROM_MERAKI_ORG_FIRMWARE_UPGRADES
+    ORG_FIRMWARE_UPGRADES_PENDING = semconv.PROM_MERAKI_ORG_FIRMWARE_UPGRADES_PENDING
 
     # Device availability change history (getOrganizationDevicesAvailabilitiesChangeHistory)
-    ORG_DEVICES_AVAILABILITY_CHANGES_COUNT = "meraki_org_devices_availability_changes_count"
+    ORG_DEVICES_AVAILABILITY_CHANGES_COUNT = (
+        semconv.PROM_MERAKI_ORG_DEVICES_AVAILABILITY_CHANGES_COUNT
+    )
 
     # Phase 4 (#618)
-    ORG_CONFIG_TEMPLATES = "meraki_org_config_templates"
-    ORG_NETWORKS_BOUND_TO_TEMPLATE = "meraki_org_networks_bound_to_template"
-    ORG_ADAPTIVE_POLICY_GROUPS = "meraki_org_adaptive_policy_groups"
-    ORG_ADAPTIVE_POLICY_ACLS = "meraki_org_adaptive_policy_acls"
-    ORG_ADAPTIVE_POLICY_POLICIES = "meraki_org_adaptive_policy_policies"
-    ORG_TOP_CLIENT_USAGE_TOTAL_BYTES = "meraki_org_top_client_usage_total_bytes"
-    ORG_TOP_SSID_USAGE_TOTAL_BYTES = "meraki_org_top_ssid_usage_total_bytes"
-    ORG_TOP_MANUFACTURER_USAGE_TOTAL_BYTES = "meraki_org_top_manufacturer_usage_total_bytes"
-    ORG_WEBHOOK_DELIVERIES_COUNT = "meraki_org_webhook_deliveries_count"
-    ORG_SAML_ENABLED = "meraki_org_saml_enabled"
-    ORG_SAML_IDPS = "meraki_org_saml_idps"
+    ORG_CONFIG_TEMPLATES = semconv.PROM_MERAKI_ORG_CONFIG_TEMPLATES
+    ORG_NETWORKS_BOUND_TO_TEMPLATE = semconv.PROM_MERAKI_ORG_NETWORKS_BOUND_TO_TEMPLATE
+    ORG_ADAPTIVE_POLICY_GROUPS = semconv.PROM_MERAKI_ORG_ADAPTIVE_POLICY_GROUPS
+    ORG_ADAPTIVE_POLICY_ACLS = semconv.PROM_MERAKI_ORG_ADAPTIVE_POLICY_ACLS
+    ORG_ADAPTIVE_POLICY_POLICIES = semconv.PROM_MERAKI_ORG_ADAPTIVE_POLICY_POLICIES
+    ORG_TOP_CLIENT_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_ORG_TOP_CLIENT_USAGE_TOTAL_BYTES
+    ORG_TOP_SSID_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_ORG_TOP_SSID_USAGE_TOTAL_BYTES
+    ORG_TOP_MANUFACTURER_USAGE_TOTAL_BYTES = (
+        semconv.PROM_MERAKI_ORG_TOP_MANUFACTURER_USAGE_TOTAL_BYTES
+    )
+    ORG_WEBHOOK_DELIVERIES_COUNT = semconv.PROM_MERAKI_ORG_WEBHOOK_DELIVERIES_COUNT
+    ORG_SAML_ENABLED = semconv.PROM_MERAKI_ORG_SAML_ENABLED
+    ORG_SAML_IDPS = semconv.PROM_MERAKI_ORG_SAML_IDPS
 
     # Early Access opt-in inventory + beta-API risk signal (#278, #279)
-    ORG_EARLY_ACCESS_OPT_IN_INFO = "meraki_org_early_access_opt_in_info"
-    ORG_EARLY_ACCESS_OPT_IN_SCOPED_NETWORKS = "meraki_org_early_access_opt_in_scoped_networks"
-    ORG_HAS_BETA_API = "meraki_org_has_beta_api"
+    ORG_EARLY_ACCESS_OPT_IN_INFO = semconv.PROM_MERAKI_ORG_EARLY_ACCESS_OPT_IN_INFO
+    ORG_EARLY_ACCESS_OPT_IN_SCOPED_NETWORKS = (
+        semconv.PROM_MERAKI_ORG_EARLY_ACCESS_OPT_IN_SCOPED_NETWORKS
+    )
+    ORG_HAS_BETA_API = semconv.PROM_MERAKI_ORG_HAS_BETA_API
 
 
 class NetworkMetricName(StrEnum):
     """Network-level metric names."""
 
-    NETWORK_WIRELESS_CONNECTION_STATS_COUNT = "meraki_network_wireless_connection_stats_count"
+    NETWORK_WIRELESS_CONNECTION_STATS_COUNT = (
+        semconv.PROM_MERAKI_NETWORK_WIRELESS_CONNECTION_STATS_COUNT
+    )
     # id-keyed join carrier: maps network_id -> network_name (issue #534, Option B)
-    NETWORK_INFO = "meraki_network_info"
-    NETWORK_TAG_INFO = "meraki_network_tag_info"
+    NETWORK_INFO = semconv.PROM_MERAKI_NETWORK_INFO
+    NETWORK_TAG_INFO = semconv.PROM_MERAKI_NETWORK_TAG_INFO
     # Network-filter observability (emitted by services/inventory.py)
-    NETWORK_FILTER_MATCH = "meraki_network_filter_match"
-    NETWORK_FILTER_RESOLVED = "meraki_network_filter_resolved"
+    NETWORK_FILTER_MATCH = semconv.PROM_MERAKI_NETWORK_FILTER_MATCH
+    NETWORK_FILTER_RESOLVED = semconv.PROM_MERAKI_NETWORK_FILTER_RESOLVED
     # Pre-filter network count (networks discovered before filtering)
-    NETWORK_FILTER_NETWORKS = "meraki_network_filter_networks"
+    NETWORK_FILTER_NETWORKS = semconv.PROM_MERAKI_NETWORK_FILTER_NETWORKS
 
     # Phase 4 (#618)
-    NETWORK_FIRMWARE_UP_TO_DATE = "meraki_network_firmware_up_to_date"
+    NETWORK_FIRMWARE_UP_TO_DATE = semconv.PROM_MERAKI_NETWORK_FIRMWARE_UP_TO_DATE
 
 
 class DeviceMetricName(StrEnum):
     """Common device metric names."""
 
-    DEVICE_UP = "meraki_device_up"
-    DEVICE_STATUS_INFO = "meraki_device_status_info"
-    DEVICE_MEMORY_USAGE_PERCENT = "meraki_device_memory_usage_percent"
+    DEVICE_UP = semconv.PROM_MERAKI_DEVICE_UP
+    DEVICE_STATUS_INFO = semconv.PROM_MERAKI_DEVICE_STATUS_INFO
+    DEVICE_MEMORY_USAGE_PERCENT = semconv.PROM_MERAKI_DEVICE_MEMORY_USAGE_PERCENT
     # Memory values are genuinely binary: API reports KiB, emitted as bytes (KiB x1024)
-    DEVICE_MEMORY_USED_BYTES = "meraki_device_memory_used_bytes"
-    DEVICE_MEMORY_FREE_BYTES = "meraki_device_memory_free_bytes"
-    DEVICE_MEMORY_TOTAL_BYTES = "meraki_device_memory_total_bytes"
+    DEVICE_MEMORY_USED_BYTES = semconv.PROM_MERAKI_DEVICE_MEMORY_USED_BYTES
+    DEVICE_MEMORY_FREE_BYTES = semconv.PROM_MERAKI_DEVICE_MEMORY_FREE_BYTES
+    DEVICE_MEMORY_TOTAL_BYTES = semconv.PROM_MERAKI_DEVICE_MEMORY_TOTAL_BYTES
 
     # Phase 4 (#618)
-    DEVICE_FIRMWARE_INFO = "meraki_device_firmware_info"
+    DEVICE_FIRMWARE_INFO = semconv.PROM_MERAKI_DEVICE_FIRMWARE_INFO
 
 
 class MSMetricName(StrEnum):
     """MS (Switch) specific metric names."""
 
-    MS_PORT_STATUS = "meraki_ms_port_status"
+    MS_PORT_STATUS = semconv.PROM_MERAKI_MS_PORT_STATUS
     # id-keyed join carrier: maps serial+port_id -> port_name (issue #534, Option B)
-    MS_PORT_INFO = "meraki_ms_port_info"
+    MS_PORT_INFO = semconv.PROM_MERAKI_MS_PORT_INFO
     # Rate, not a volume: API kbps converted x1000/8 to bytes/second (#531 D7)
-    MS_PORT_TRAFFIC_BYTES_PER_SECOND = "meraki_ms_port_traffic_bytes_per_second"
-    MS_POWER_USAGE_WATTS = "meraki_ms_power_usage_watts"
+    MS_PORT_TRAFFIC_BYTES_PER_SECOND = semconv.PROM_MERAKI_MS_PORT_TRAFFIC_BYTES_PER_SECOND
+    MS_POWER_USAGE_WATTS = semconv.PROM_MERAKI_MS_POWER_USAGE_WATTS
     # Energy over the reporting window: API watt-hours converted x3600 to joules (#531 D3)
-    MS_POE_PORT_ENERGY_JOULES = "meraki_ms_poe_port_energy_joules"
-    MS_POE_TOTAL_ENERGY_JOULES = "meraki_ms_poe_total_energy_joules"
-    MS_POE_BUDGET_WATTS = "meraki_ms_poe_budget_watts"
-    MS_POE_NETWORK_TOTAL_ENERGY_JOULES = "meraki_ms_poe_network_total_energy_joules"
+    MS_POE_PORT_ENERGY_JOULES = semconv.PROM_MERAKI_MS_POE_PORT_ENERGY_JOULES
+    MS_POE_TOTAL_ENERGY_JOULES = semconv.PROM_MERAKI_MS_POE_TOTAL_ENERGY_JOULES
+    MS_POE_BUDGET_WATTS = semconv.PROM_MERAKI_MS_POE_BUDGET_WATTS
+    MS_POE_NETWORK_TOTAL_ENERGY_JOULES = semconv.PROM_MERAKI_MS_POE_NETWORK_TOTAL_ENERGY_JOULES
 
     # Port overview metrics (point-in-time snapshot gauges)
-    MS_PORTS_ACTIVE = "meraki_ms_ports_active"
-    MS_PORTS_INACTIVE = "meraki_ms_ports_inactive"
-    MS_PORTS_BY_MEDIA = "meraki_ms_ports_by_media"
-    MS_PORTS_BY_LINK_SPEED = "meraki_ms_ports_by_link_speed"
+    MS_PORTS_ACTIVE = semconv.PROM_MERAKI_MS_PORTS_ACTIVE
+    MS_PORTS_INACTIVE = semconv.PROM_MERAKI_MS_PORTS_INACTIVE
+    MS_PORTS_BY_MEDIA = semconv.PROM_MERAKI_MS_PORTS_BY_MEDIA
+    MS_PORTS_BY_LINK_SPEED = semconv.PROM_MERAKI_MS_PORTS_BY_LINK_SPEED
 
     # STP metrics
-    MS_STP_PRIORITY = "meraki_ms_stp_priority"
-    MS_PORT_STP_STATE = "meraki_ms_port_stp_state"
+    MS_STP_PRIORITY = semconv.PROM_MERAKI_MS_STP_PRIORITY
+    MS_PORT_STP_STATE = semconv.PROM_MERAKI_MS_PORT_STP_STATE
 
     # 802.1X / secure-port authentication (from securePort object in port status)
-    MS_PORT_8021X_STATUS = "meraki_ms_port_8021x_status"
-    MS_PORT_8021X_ACTIVE = "meraki_ms_port_8021x_active"
+    MS_PORT_8021X_STATUS = semconv.PROM_MERAKI_MS_PORT_8021X_STATUS
+    MS_PORT_8021X_ACTIVE = semconv.PROM_MERAKI_MS_PORT_8021X_ACTIVE
 
     # Power supply / power module status (org-wide powerModules endpoint)
-    MS_POWER_SUPPLY_STATUS = "meraki_ms_power_supply_status"
+    MS_POWER_SUPPLY_STATUS = semconv.PROM_MERAKI_MS_POWER_SUPPLY_STATUS
 
     # Additional port metrics (usage emitted in bytes, Meraki KB x1024)
-    MS_PORT_USAGE_BYTES = "meraki_ms_port_usage_bytes"
-    MS_PORT_CLIENT_COUNT = "meraki_ms_port_client_count"
+    MS_PORT_USAGE_BYTES = semconv.PROM_MERAKI_MS_PORT_USAGE_BYTES
+    MS_PORT_CLIENT_COUNT = semconv.PROM_MERAKI_MS_PORT_CLIENT_COUNT
 
     # Port error/warning metrics (from the errors/warnings arrays in port status).
     # These are presence-flag Gauges (always 1 when active), not Counters, so they
     # deliberately do NOT carry a `_total` suffix (reserved by Prometheus convention
     # for counters safe under rate()/increase()) - see bug-bash finding F-091.
-    MS_PORT_ERROR_ACTIVE = "meraki_ms_port_error_active"
-    MS_PORT_WARNING_ACTIVE = "meraki_ms_port_warning_active"
+    MS_PORT_ERROR_ACTIVE = semconv.PROM_MERAKI_MS_PORT_ERROR_ACTIVE
+    MS_PORT_WARNING_ACTIVE = semconv.PROM_MERAKI_MS_PORT_WARNING_ACTIVE
 
     # Packet metrics: windowed counts over a 5-minute window (reset each cycle),
     # hence `_count` rather than the Counter-reserved `_total` suffix (#531 D1)
-    MS_PORT_PACKETS_COUNT = "meraki_ms_port_packets_count"
-    MS_PORT_PACKETS_BROADCAST_COUNT = "meraki_ms_port_packets_broadcast_count"
-    MS_PORT_PACKETS_MULTICAST_COUNT = "meraki_ms_port_packets_multicast_count"
-    MS_PORT_PACKETS_CRCERRORS_COUNT = "meraki_ms_port_packets_crcerrors_count"
-    MS_PORT_PACKETS_FRAGMENTS_COUNT = "meraki_ms_port_packets_fragments_count"
-    MS_PORT_PACKETS_COLLISIONS_COUNT = "meraki_ms_port_packets_collisions_count"
-    MS_PORT_PACKETS_TOPOLOGYCHANGES_COUNT = "meraki_ms_port_packets_topologychanges_count"
+    MS_PORT_PACKETS_COUNT = semconv.PROM_MERAKI_MS_PORT_PACKETS_COUNT
+    MS_PORT_PACKETS_BROADCAST_COUNT = semconv.PROM_MERAKI_MS_PORT_PACKETS_BROADCAST_COUNT
+    MS_PORT_PACKETS_MULTICAST_COUNT = semconv.PROM_MERAKI_MS_PORT_PACKETS_MULTICAST_COUNT
+    MS_PORT_PACKETS_CRCERRORS_COUNT = semconv.PROM_MERAKI_MS_PORT_PACKETS_CRCERRORS_COUNT
+    MS_PORT_PACKETS_FRAGMENTS_COUNT = semconv.PROM_MERAKI_MS_PORT_PACKETS_FRAGMENTS_COUNT
+    MS_PORT_PACKETS_COLLISIONS_COUNT = semconv.PROM_MERAKI_MS_PORT_PACKETS_COLLISIONS_COUNT
+    MS_PORT_PACKETS_TOPOLOGYCHANGES_COUNT = (
+        semconv.PROM_MERAKI_MS_PORT_PACKETS_TOPOLOGYCHANGES_COUNT
+    )
 
     # Stack metrics
-    MS_STACK_MEMBER_STATUS = "meraki_ms_stack_member_status"
-    MS_STACK_MEMBERS = "meraki_ms_stack_members"
+    MS_STACK_MEMBER_STATUS = semconv.PROM_MERAKI_MS_STACK_MEMBER_STATUS
+    MS_STACK_MEMBERS = semconv.PROM_MERAKI_MS_STACK_MEMBERS
 
     # Packet rate metrics (packets per second, averaged over the 5-minute window)
-    MS_PORT_PACKETS_RATE = "meraki_ms_port_packets_rate"
-    MS_PORT_PACKETS_RATE_BROADCAST = "meraki_ms_port_packets_rate_broadcast"
-    MS_PORT_PACKETS_RATE_MULTICAST = "meraki_ms_port_packets_rate_multicast"
-    MS_PORT_PACKETS_RATE_CRCERRORS = "meraki_ms_port_packets_rate_crcerrors"
-    MS_PORT_PACKETS_RATE_FRAGMENTS = "meraki_ms_port_packets_rate_fragments"
-    MS_PORT_PACKETS_RATE_COLLISIONS = "meraki_ms_port_packets_rate_collisions"
-    MS_PORT_PACKETS_RATE_TOPOLOGYCHANGES = "meraki_ms_port_packets_rate_topologychanges"
+    MS_PORT_PACKETS_RATE = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE
+    MS_PORT_PACKETS_RATE_BROADCAST = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE_BROADCAST
+    MS_PORT_PACKETS_RATE_MULTICAST = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE_MULTICAST
+    MS_PORT_PACKETS_RATE_CRCERRORS = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE_CRCERRORS
+    MS_PORT_PACKETS_RATE_FRAGMENTS = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE_FRAGMENTS
+    MS_PORT_PACKETS_RATE_COLLISIONS = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE_COLLISIONS
+    MS_PORT_PACKETS_RATE_TOPOLOGYCHANGES = semconv.PROM_MERAKI_MS_PORT_PACKETS_RATE_TOPOLOGYCHANGES
 
     # Phase 4 (#618)
-    MS_DHCP_SERVERS_SEEN_COUNT = "meraki_ms_dhcp_servers_seen_count"
-    MS_DAI_SUPPORTED = "meraki_ms_dai_supported"
-    MS_DAI_TRUSTED_PORT_CONFIGURED = "meraki_ms_dai_trusted_port_configured"
-    MS_ORG_POE_DRAW_WATTS = "meraki_ms_org_poe_draw_watts"
-    MS_LINK_AGGREGATIONS = "meraki_ms_link_aggregations"
-    MS_LINK_AGGREGATION_MEMBER = "meraki_ms_link_aggregation_member"
-    MS_PORT_NEIGHBOR_PRESENT = "meraki_ms_port_neighbor_present"
+    MS_DHCP_SERVERS_SEEN_COUNT = semconv.PROM_MERAKI_MS_DHCP_SERVERS_SEEN_COUNT
+    MS_DAI_SUPPORTED = semconv.PROM_MERAKI_MS_DAI_SUPPORTED
+    MS_DAI_TRUSTED_PORT_CONFIGURED = semconv.PROM_MERAKI_MS_DAI_TRUSTED_PORT_CONFIGURED
+    MS_ORG_POE_DRAW_WATTS = semconv.PROM_MERAKI_MS_ORG_POE_DRAW_WATTS
+    MS_LINK_AGGREGATIONS = semconv.PROM_MERAKI_MS_LINK_AGGREGATIONS
+    MS_LINK_AGGREGATION_MEMBER = semconv.PROM_MERAKI_MS_LINK_AGGREGATION_MEMBER
+    MS_PORT_NEIGHBOR_PRESENT = semconv.PROM_MERAKI_MS_PORT_NEIGHBOR_PRESENT
 
 
 class MRMetricName(StrEnum):
     """MR (Access Point) specific metric names."""
 
     # Basic metrics
-    MR_CLIENTS_CONNECTED = "meraki_mr_clients_connected"
+    MR_CLIENTS_CONNECTED = semconv.PROM_MERAKI_MR_CLIENTS_CONNECTED
     # Windowed count (30-minute window, resets each cycle) - not a Counter (#531)
-    MR_CONNECTION_STATS_COUNT = "meraki_mr_connection_stats_count"
+    MR_CONNECTION_STATS_COUNT = semconv.PROM_MERAKI_MR_CONNECTION_STATS_COUNT
 
     # Power and port metrics
-    MR_POWER_INFO = "meraki_mr_power_info"
-    MR_POWER_AC_CONNECTED = "meraki_mr_power_ac_connected"
-    MR_POWER_POE_CONNECTED = "meraki_mr_power_poe_connected"
-    MR_PORT_POE_INFO = "meraki_mr_port_poe_info"
-    MR_PORT_LINK_NEGOTIATION_INFO = "meraki_mr_port_link_negotiation_info"
+    MR_POWER_INFO = semconv.PROM_MERAKI_MR_POWER_INFO
+    MR_POWER_AC_CONNECTED = semconv.PROM_MERAKI_MR_POWER_AC_CONNECTED
+    MR_POWER_POE_CONNECTED = semconv.PROM_MERAKI_MR_POWER_POE_CONNECTED
+    MR_PORT_POE_INFO = semconv.PROM_MERAKI_MR_PORT_POE_INFO
+    MR_PORT_LINK_NEGOTIATION_INFO = semconv.PROM_MERAKI_MR_PORT_LINK_NEGOTIATION_INFO
     # Nominal link capacity - deliberately kept in Mbps (#531 D6 documented exception)
-    MR_PORT_LINK_NEGOTIATION_SPEED_MBPS = "meraki_mr_port_link_negotiation_speed_mbps"
+    MR_PORT_LINK_NEGOTIATION_SPEED_MBPS = semconv.PROM_MERAKI_MR_PORT_LINK_NEGOTIATION_SPEED_MBPS
 
     # Aggregation metrics
-    MR_AGGREGATION_SPEED_MBPS = "meraki_mr_aggregation_speed_mbps"
-    MR_AGGREGATION_ENABLED = "meraki_mr_aggregation_enabled"
+    MR_AGGREGATION_SPEED_MBPS = semconv.PROM_MERAKI_MR_AGGREGATION_SPEED_MBPS
+    MR_AGGREGATION_ENABLED = semconv.PROM_MERAKI_MR_AGGREGATION_ENABLED
 
     # Packet loss metrics - Device level (windowed 5-minute counts, `_count` per #531 D1)
-    MR_PACKETS_DOWNSTREAM_COUNT = "meraki_mr_packets_downstream_count"
-    MR_PACKETS_DOWNSTREAM_LOST_COUNT = "meraki_mr_packets_downstream_lost_count"
-    MR_PACKET_LOSS_DOWNSTREAM_PERCENT = "meraki_mr_packet_loss_downstream_percent"
-    MR_PACKETS_UPSTREAM_COUNT = "meraki_mr_packets_upstream_count"
-    MR_PACKETS_UPSTREAM_LOST_COUNT = "meraki_mr_packets_upstream_lost_count"
-    MR_PACKET_LOSS_UPSTREAM_PERCENT = "meraki_mr_packet_loss_upstream_percent"
-    MR_PACKETS_COUNT = "meraki_mr_packets_count"
-    MR_PACKETS_LOST_COUNT = "meraki_mr_packets_lost_count"
-    MR_PACKET_LOSS_TOTAL_PERCENT = "meraki_mr_packet_loss_total_percent"
+    MR_PACKETS_DOWNSTREAM_COUNT = semconv.PROM_MERAKI_MR_PACKETS_DOWNSTREAM_COUNT
+    MR_PACKETS_DOWNSTREAM_LOST_COUNT = semconv.PROM_MERAKI_MR_PACKETS_DOWNSTREAM_LOST_COUNT
+    MR_PACKET_LOSS_DOWNSTREAM_PERCENT = semconv.PROM_MERAKI_MR_PACKET_LOSS_DOWNSTREAM_PERCENT
+    MR_PACKETS_UPSTREAM_COUNT = semconv.PROM_MERAKI_MR_PACKETS_UPSTREAM_COUNT
+    MR_PACKETS_UPSTREAM_LOST_COUNT = semconv.PROM_MERAKI_MR_PACKETS_UPSTREAM_LOST_COUNT
+    MR_PACKET_LOSS_UPSTREAM_PERCENT = semconv.PROM_MERAKI_MR_PACKET_LOSS_UPSTREAM_PERCENT
+    MR_PACKETS_COUNT = semconv.PROM_MERAKI_MR_PACKETS_COUNT
+    MR_PACKETS_LOST_COUNT = semconv.PROM_MERAKI_MR_PACKETS_LOST_COUNT
+    MR_PACKET_LOSS_TOTAL_PERCENT = semconv.PROM_MERAKI_MR_PACKET_LOSS_TOTAL_PERCENT
 
     # Packet loss metrics - Network level (windowed 5-minute counts)
-    MR_NETWORK_PACKETS_DOWNSTREAM_COUNT = "meraki_mr_network_packets_downstream_count"
-    MR_NETWORK_PACKETS_DOWNSTREAM_LOST_COUNT = "meraki_mr_network_packets_downstream_lost_count"
-    MR_NETWORK_PACKET_LOSS_DOWNSTREAM_PERCENT = "meraki_mr_network_packet_loss_downstream_percent"
-    MR_NETWORK_PACKETS_UPSTREAM_COUNT = "meraki_mr_network_packets_upstream_count"
-    MR_NETWORK_PACKETS_UPSTREAM_LOST_COUNT = "meraki_mr_network_packets_upstream_lost_count"
-    MR_NETWORK_PACKET_LOSS_UPSTREAM_PERCENT = "meraki_mr_network_packet_loss_upstream_percent"
-    MR_NETWORK_PACKETS_COUNT = "meraki_mr_network_packets_count"
-    MR_NETWORK_PACKETS_LOST_COUNT = "meraki_mr_network_packets_lost_count"
-    MR_NETWORK_PACKET_LOSS_TOTAL_PERCENT = "meraki_mr_network_packet_loss_total_percent"
+    MR_NETWORK_PACKETS_DOWNSTREAM_COUNT = semconv.PROM_MERAKI_MR_NETWORK_PACKETS_DOWNSTREAM_COUNT
+    MR_NETWORK_PACKETS_DOWNSTREAM_LOST_COUNT = (
+        semconv.PROM_MERAKI_MR_NETWORK_PACKETS_DOWNSTREAM_LOST_COUNT
+    )
+    MR_NETWORK_PACKET_LOSS_DOWNSTREAM_PERCENT = (
+        semconv.PROM_MERAKI_MR_NETWORK_PACKET_LOSS_DOWNSTREAM_PERCENT
+    )
+    MR_NETWORK_PACKETS_UPSTREAM_COUNT = semconv.PROM_MERAKI_MR_NETWORK_PACKETS_UPSTREAM_COUNT
+    MR_NETWORK_PACKETS_UPSTREAM_LOST_COUNT = (
+        semconv.PROM_MERAKI_MR_NETWORK_PACKETS_UPSTREAM_LOST_COUNT
+    )
+    MR_NETWORK_PACKET_LOSS_UPSTREAM_PERCENT = (
+        semconv.PROM_MERAKI_MR_NETWORK_PACKET_LOSS_UPSTREAM_PERCENT
+    )
+    MR_NETWORK_PACKETS_COUNT = semconv.PROM_MERAKI_MR_NETWORK_PACKETS_COUNT
+    MR_NETWORK_PACKETS_LOST_COUNT = semconv.PROM_MERAKI_MR_NETWORK_PACKETS_LOST_COUNT
+    MR_NETWORK_PACKET_LOSS_TOTAL_PERCENT = semconv.PROM_MERAKI_MR_NETWORK_PACKET_LOSS_TOTAL_PERCENT
 
     # Other metrics
-    MR_CPU_LOAD_5MIN = "meraki_mr_cpu_load_5min"
-    MR_RADIO_BROADCASTING = "meraki_mr_radio_broadcasting"
-    MR_RADIO_CHANNEL = "meraki_mr_radio_channel"
-    MR_RADIO_CHANNEL_WIDTH_MHZ = "meraki_mr_radio_channel_width_mhz"
-    MR_RADIO_POWER_DBM = "meraki_mr_radio_power_dbm"
+    MR_CPU_LOAD_5MIN = semconv.PROM_MERAKI_MR_CPU_LOAD_5MIN
+    MR_RADIO_BROADCASTING = semconv.PROM_MERAKI_MR_RADIO_BROADCASTING
+    MR_RADIO_CHANNEL = semconv.PROM_MERAKI_MR_RADIO_CHANNEL
+    MR_RADIO_CHANNEL_WIDTH_MHZ = semconv.PROM_MERAKI_MR_RADIO_CHANNEL_WIDTH_MHZ
+    MR_RADIO_POWER_DBM = semconv.PROM_MERAKI_MR_RADIO_POWER_DBM
 
     # SSID usage metrics (values emitted in bytes, Meraki MB x1024**2)
-    MR_SSID_USAGE_TOTAL_BYTES = "meraki_mr_ssid_usage_total_bytes"
-    MR_SSID_USAGE_DOWNSTREAM_BYTES = "meraki_mr_ssid_usage_downstream_bytes"
-    MR_SSID_USAGE_UPSTREAM_BYTES = "meraki_mr_ssid_usage_upstream_bytes"
-    MR_SSID_USAGE_PERCENT = "meraki_mr_ssid_usage_percent"
-    MR_SSID_CLIENT_COUNT = "meraki_mr_ssid_client_count"
+    MR_SSID_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_MR_SSID_USAGE_TOTAL_BYTES
+    MR_SSID_USAGE_DOWNSTREAM_BYTES = semconv.PROM_MERAKI_MR_SSID_USAGE_DOWNSTREAM_BYTES
+    MR_SSID_USAGE_UPSTREAM_BYTES = semconv.PROM_MERAKI_MR_SSID_USAGE_UPSTREAM_BYTES
+    MR_SSID_USAGE_PERCENT = semconv.PROM_MERAKI_MR_SSID_USAGE_PERCENT
+    MR_SSID_CLIENT_COUNT = semconv.PROM_MERAKI_MR_SSID_CLIENT_COUNT
 
     # Phase 4 (#618)
-    MR_SSID_FIREWALL_RULES = "meraki_mr_ssid_firewall_rules"
-    MR_SSID_ALLOW_LAN_ACCESS = "meraki_mr_ssid_allow_lan_access"
-    MR_RF_PROFILE_INFO = "meraki_mr_rf_profile_info"
+    MR_SSID_FIREWALL_RULES = semconv.PROM_MERAKI_MR_SSID_FIREWALL_RULES
+    MR_SSID_ALLOW_LAN_ACCESS = semconv.PROM_MERAKI_MR_SSID_ALLOW_LAN_ACCESS
+    MR_RF_PROFILE_INFO = semconv.PROM_MERAKI_MR_RF_PROFILE_INFO
 
     # Phase 4B: per-AP signal quality (#324; per-AP fan-out, trailing 1-hour bucket).
     # Successors to the pre-M1 dead enums meraki_mr_signal_quality_percent /
     # meraki_mr_signal_noise_ratio_db (deleted in c533579) - API returns snr(dB)/rssi(dBm).
-    MR_SIGNAL_RSSI_DBM = "meraki_mr_signal_rssi_dbm"
-    MR_SIGNAL_SNR_DB = "meraki_mr_signal_snr_db"
+    MR_SIGNAL_RSSI_DBM = semconv.PROM_MERAKI_MR_SIGNAL_RSSI_DBM
+    MR_SIGNAL_SNR_DB = semconv.PROM_MERAKI_MR_SIGNAL_SNR_DB
     # Phase 4B: current power mode, one-hot by mode label (#325; no history series)
-    MR_POWER_MODE = "meraki_mr_power_mode"
+    MR_POWER_MODE = semconv.PROM_MERAKI_MR_POWER_MODE
     # Phase 4B: Catalyst AP wireless-controller association (#326)
-    MR_WIRELESS_CONTROLLER_INFO = "meraki_mr_wireless_controller_info"
+    MR_WIRELESS_CONTROLLER_INFO = semconv.PROM_MERAKI_MR_WIRELESS_CONTROLLER_INFO
     MR_WIRELESS_CONTROLLER_JOINED_TIMESTAMP_SECONDS = (
-        "meraki_mr_wireless_controller_joined_timestamp_seconds"
+        semconv.PROM_MERAKI_MR_WIRELESS_CONTROLLER_JOINED_TIMESTAMP_SECONDS
     )
 
 
 class MXMetricName(StrEnum):
     """MX (Security Appliance) specific metric names."""
 
-    MX_UPLINK_INFO = "meraki_mx_uplink_info"
-    MX_UPLINK_SIGNAL_RSRP_DBM = "meraki_mx_uplink_signal_rsrp_dbm"
-    MX_UPLINK_SIGNAL_RSRQ_DB = "meraki_mx_uplink_signal_rsrq_db"
+    MX_UPLINK_INFO = semconv.PROM_MERAKI_MX_UPLINK_INFO
+    MX_UPLINK_SIGNAL_RSRP_DBM = semconv.PROM_MERAKI_MX_UPLINK_SIGNAL_RSRP_DBM
+    MX_UPLINK_SIGNAL_RSRQ_DB = semconv.PROM_MERAKI_MX_UPLINK_SIGNAL_RSRQ_DB
 
     # Per-uplink WAN-link quality (org-wide uplinksLossAndLatency endpoint)
-    MX_UPLINK_LOSS_PERCENT = "meraki_mx_uplink_loss_percent"
+    MX_UPLINK_LOSS_PERCENT = semconv.PROM_MERAKI_MX_UPLINK_LOSS_PERCENT
     # Latency emitted in seconds (API milliseconds / 1000)
-    MX_UPLINK_LATENCY_SECONDS = "meraki_mx_uplink_latency_seconds"
+    MX_UPLINK_LATENCY_SECONDS = semconv.PROM_MERAKI_MX_UPLINK_LATENCY_SECONDS
 
     # VPN health metrics
-    MX_VPN_PEER_STATUS = "meraki_mx_vpn_peer_status"
-    MX_VPN_PEERS = "meraki_mx_vpn_peers"
+    MX_VPN_PEER_STATUS = semconv.PROM_MERAKI_MX_VPN_PEER_STATUS
+    MX_VPN_PEERS = semconv.PROM_MERAKI_MX_VPN_PEERS
 
     # Firewall metrics
-    MX_FIREWALL_RULES = "meraki_mx_firewall_rules"
-    MX_FIREWALL_DEFAULT_POLICY = "meraki_mx_firewall_default_policy"
+    MX_FIREWALL_RULES = semconv.PROM_MERAKI_MX_FIREWALL_RULES
+    MX_FIREWALL_DEFAULT_POLICY = semconv.PROM_MERAKI_MX_FIREWALL_DEFAULT_POLICY
     # Windowed event count (resets each collection cycle), not a monotonic
     # Counter, so it deliberately does NOT carry a `_total` suffix - see
     # bug-bash finding F-091.
-    MX_SECURITY_EVENTS_COUNT = "meraki_mx_security_events_count"
+    MX_SECURITY_EVENTS_COUNT = semconv.PROM_MERAKI_MX_SECURITY_EVENTS_COUNT
     # Same windowed count per appliance network, split by IPS outcome and priority.
-    MX_SECURITY_EVENTS_BY_NETWORK_COUNT = "meraki_mx_security_events_by_network_count"
+    MX_SECURITY_EVENTS_BY_NETWORK_COUNT = semconv.PROM_MERAKI_MX_SECURITY_EVENTS_BY_NETWORK_COUNT
 
     # Per-uplink WAN bandwidth usage (org-wide uplinks usage byNetwork endpoint; windowed totals)
-    MX_UPLINK_SENT_BYTES = "meraki_mx_uplink_sent_bytes"
-    MX_UPLINK_RECV_BYTES = "meraki_mx_uplink_recv_bytes"
+    MX_UPLINK_SENT_BYTES = semconv.PROM_MERAKI_MX_UPLINK_SENT_BYTES
+    MX_UPLINK_RECV_BYTES = semconv.PROM_MERAKI_MX_UPLINK_RECV_BYTES
 
     # Appliance performance score (per-device getDeviceAppliancePerformance; 0-100)
-    MX_PERFORMANCE_SCORE = "meraki_mx_performance_score"
+    MX_PERFORMANCE_SCORE = semconv.PROM_MERAKI_MX_PERFORMANCE_SCORE
 
     # HA / warm-spare redundancy (org-wide devices redundancy byNetwork endpoint)
-    MX_HA_ENABLED = "meraki_mx_ha_enabled"
-    MX_HA_MODE = "meraki_mx_ha_mode"
-    MX_HA_ROLE = "meraki_mx_ha_role"
+    MX_HA_ENABLED = semconv.PROM_MERAKI_MX_HA_ENABLED
+    MX_HA_MODE = semconv.PROM_MERAKI_MX_HA_MODE
+    MX_HA_ROLE = semconv.PROM_MERAKI_MX_HA_ROLE
 
     # VPN history stats (org-wide vpn/stats endpoint; complements point-in-time vpn statuses)
     # Usage emitted in bytes (Meraki KB x1024); latency and jitter in seconds (ms / 1000);
     # loss in percent (0-100, as the API reports it); MOS unitless (1-5)
-    MX_VPN_USAGE_SENT_BYTES = "meraki_mx_vpn_usage_sent_bytes"
-    MX_VPN_USAGE_RECV_BYTES = "meraki_mx_vpn_usage_recv_bytes"
-    MX_VPN_STATS_AVG_LATENCY_SECONDS = "meraki_mx_vpn_stats_avg_latency_seconds"
-    MX_VPN_STATS_AVG_LOSS_PERCENT = "meraki_mx_vpn_stats_avg_loss_percent"
-    MX_VPN_STATS_AVG_JITTER_SECONDS = "meraki_mx_vpn_stats_avg_jitter_seconds"
-    MX_VPN_STATS_AVG_MOS = "meraki_mx_vpn_stats_avg_mos"
+    MX_VPN_USAGE_SENT_BYTES = semconv.PROM_MERAKI_MX_VPN_USAGE_SENT_BYTES
+    MX_VPN_USAGE_RECV_BYTES = semconv.PROM_MERAKI_MX_VPN_USAGE_RECV_BYTES
+    MX_VPN_STATS_AVG_LATENCY_SECONDS = semconv.PROM_MERAKI_MX_VPN_STATS_AVG_LATENCY_SECONDS
+    MX_VPN_STATS_AVG_LOSS_PERCENT = semconv.PROM_MERAKI_MX_VPN_STATS_AVG_LOSS_PERCENT
+    MX_VPN_STATS_AVG_JITTER_SECONDS = semconv.PROM_MERAKI_MX_VPN_STATS_AVG_JITTER_SECONDS
+    MX_VPN_STATS_AVG_MOS = semconv.PROM_MERAKI_MX_VPN_STATS_AVG_MOS
 
     # Phase 4 (#618)
-    MX_CONTENT_FILTERING_BLOCKED_CATEGORIES = "meraki_mx_content_filtering_blocked_categories"
-    MX_CONTENT_FILTERING_BLOCKED_URL_PATTERNS = "meraki_mx_content_filtering_blocked_url_patterns"
-    MX_CONTENT_FILTERING_ALLOWED_URL_PATTERNS = "meraki_mx_content_filtering_allowed_url_patterns"
-    MX_MALWARE_PROTECTION_ENABLED = "meraki_mx_malware_protection_enabled"
-    MX_MALWARE_ALLOWED_URLS = "meraki_mx_malware_allowed_urls"
-    MX_MALWARE_ALLOWED_FILES = "meraki_mx_malware_allowed_files"
-    MX_IDS_MODE = "meraki_mx_ids_mode"
-    MX_IDS_RULESET = "meraki_mx_ids_ruleset"
-    MX_DHCP_SUBNET_USED_IPS = "meraki_mx_dhcp_subnet_used_ips"
-    MX_DHCP_SUBNET_FREE_IPS = "meraki_mx_dhcp_subnet_free_ips"
-    MX_VPN_SITE_TO_SITE_MODE = "meraki_mx_vpn_site_to_site_mode"
-    MX_VPN_HUBS = "meraki_mx_vpn_hubs"
-    MX_VPN_SUBNETS_ADVERTISED = "meraki_mx_vpn_subnets_advertised"
-    MX_PORT_FORWARDING_RULES = "meraki_mx_port_forwarding_rules"
-    MX_NAT_RULES = "meraki_mx_nat_rules"
-    MX_VLANS = "meraki_mx_vlans"
+    MX_CONTENT_FILTERING_BLOCKED_CATEGORIES = (
+        semconv.PROM_MERAKI_MX_CONTENT_FILTERING_BLOCKED_CATEGORIES
+    )
+    MX_CONTENT_FILTERING_BLOCKED_URL_PATTERNS = (
+        semconv.PROM_MERAKI_MX_CONTENT_FILTERING_BLOCKED_URL_PATTERNS
+    )
+    MX_CONTENT_FILTERING_ALLOWED_URL_PATTERNS = (
+        semconv.PROM_MERAKI_MX_CONTENT_FILTERING_ALLOWED_URL_PATTERNS
+    )
+    MX_MALWARE_PROTECTION_ENABLED = semconv.PROM_MERAKI_MX_MALWARE_PROTECTION_ENABLED
+    MX_MALWARE_ALLOWED_URLS = semconv.PROM_MERAKI_MX_MALWARE_ALLOWED_URLS
+    MX_MALWARE_ALLOWED_FILES = semconv.PROM_MERAKI_MX_MALWARE_ALLOWED_FILES
+    MX_IDS_MODE = semconv.PROM_MERAKI_MX_IDS_MODE
+    MX_IDS_RULESET = semconv.PROM_MERAKI_MX_IDS_RULESET
+    MX_DHCP_SUBNET_USED_IPS = semconv.PROM_MERAKI_MX_DHCP_SUBNET_USED_IPS
+    MX_DHCP_SUBNET_FREE_IPS = semconv.PROM_MERAKI_MX_DHCP_SUBNET_FREE_IPS
+    MX_VPN_SITE_TO_SITE_MODE = semconv.PROM_MERAKI_MX_VPN_SITE_TO_SITE_MODE
+    MX_VPN_HUBS = semconv.PROM_MERAKI_MX_VPN_HUBS
+    MX_VPN_SUBNETS_ADVERTISED = semconv.PROM_MERAKI_MX_VPN_SUBNETS_ADVERTISED
+    MX_PORT_FORWARDING_RULES = semconv.PROM_MERAKI_MX_PORT_FORWARDING_RULES
+    MX_NAT_RULES = semconv.PROM_MERAKI_MX_NAT_RULES
+    MX_VLANS = semconv.PROM_MERAKI_MX_VLANS
 
     # Phase 4B: org-wide uplink counts by status; snapshot gauge, verbatim API status keys (#330)
-    MX_UPLINKS_BY_STATUS = "meraki_mx_uplinks_by_status"
-    MX_STATIC_ROUTES = "meraki_mx_static_routes"
-    MX_STATIC_ROUTES_ENABLED = "meraki_mx_static_routes_enabled"
+    MX_UPLINKS_BY_STATUS = semconv.PROM_MERAKI_MX_UPLINKS_BY_STATUS
+    MX_STATIC_ROUTES = semconv.PROM_MERAKI_MX_STATIC_ROUTES
+    MX_STATIC_ROUTES_ENABLED = semconv.PROM_MERAKI_MX_STATIC_ROUTES_ENABLED
 
 
 class MGMetricName(StrEnum):
     """MG (Cellular Gateway) specific metric names."""
 
     # Per-uplink cellular status (org-wide cellularGateway uplink statuses endpoint)
-    MG_UPLINK_STATUS_INFO = "meraki_mg_uplink_status_info"
-    MG_UPLINK_SIGNAL_RSRP_DBM = "meraki_mg_uplink_signal_rsrp_dbm"
-    MG_UPLINK_SIGNAL_RSRQ_DB = "meraki_mg_uplink_signal_rsrq_db"
-    MG_UPLINK_ROAMING = "meraki_mg_uplink_roaming"
+    MG_UPLINK_STATUS_INFO = semconv.PROM_MERAKI_MG_UPLINK_STATUS_INFO
+    MG_UPLINK_SIGNAL_RSRP_DBM = semconv.PROM_MERAKI_MG_UPLINK_SIGNAL_RSRP_DBM
+    MG_UPLINK_SIGNAL_RSRQ_DB = semconv.PROM_MERAKI_MG_UPLINK_SIGNAL_RSRQ_DB
+    MG_UPLINK_ROAMING = semconv.PROM_MERAKI_MG_UPLINK_ROAMING
 
     # Phase 4 (#618)
-    MG_CELLULAR_BANDS = "meraki_mg_cellular_bands"
-    MG_SERVING_CELL_INFO = "meraki_mg_serving_cell_info"
+    MG_CELLULAR_BANDS = semconv.PROM_MERAKI_MG_CELLULAR_BANDS
+    MG_SERVING_CELL_INFO = semconv.PROM_MERAKI_MG_SERVING_CELL_INFO
 
     # Phase 4B: eSIM inventory (#327)
-    MG_ESIMS = "meraki_mg_esims"
-    MG_ESIM_INFO = "meraki_mg_esim_info"
-    MG_ESIM_ACTIVE = "meraki_mg_esim_active"
+    MG_ESIMS = semconv.PROM_MERAKI_MG_ESIMS
+    MG_ESIM_INFO = semconv.PROM_MERAKI_MG_ESIM_INFO
+    MG_ESIM_ACTIVE = semconv.PROM_MERAKI_MG_ESIM_ACTIVE
     # Phase 4B: HA role from org-wide uplinks/statuses (#328; HA fields only, status not re-emitted)
-    MG_HA_ENABLED = "meraki_mg_ha_enabled"
-    MG_HA_ROLE = "meraki_mg_ha_role"
+    MG_HA_ENABLED = semconv.PROM_MERAKI_MG_HA_ENABLED
+    MG_HA_ROLE = semconv.PROM_MERAKI_MG_HA_ROLE
 
 
 class MVMetricName(StrEnum):
     """MV (Camera) specific metric names."""
 
-    MV_ANALYTICS_ZONES = "meraki_mv_analytics_zones"
-    MV_PEOPLE_COUNT = "meraki_mv_people_count"
+    MV_ANALYTICS_ZONES = semconv.PROM_MERAKI_MV_ANALYTICS_ZONES
+    MV_PEOPLE_COUNT = semconv.PROM_MERAKI_MV_PEOPLE_COUNT
     # id-keyed join carrier: maps serial+zone_id -> zone_name (issue #534, Option B)
-    MV_ZONE_INFO = "meraki_mv_zone_info"
+    MV_ZONE_INFO = semconv.PROM_MERAKI_MV_ZONE_INFO
 
     # Quality & retention config (info + boolean gauges)
-    MV_MOTION_BASED_RETENTION_ENABLED = "meraki_mv_motion_based_retention_enabled"
-    MV_AUDIO_RECORDING_ENABLED = "meraki_mv_audio_recording_enabled"
-    MV_RESTRICTED_BANDWIDTH_MODE_ENABLED = "meraki_mv_restricted_bandwidth_mode_enabled"
-    MV_QUALITY_RETENTION_INFO = "meraki_mv_quality_retention_info"
+    MV_MOTION_BASED_RETENTION_ENABLED = semconv.PROM_MERAKI_MV_MOTION_BASED_RETENTION_ENABLED
+    MV_AUDIO_RECORDING_ENABLED = semconv.PROM_MERAKI_MV_AUDIO_RECORDING_ENABLED
+    MV_RESTRICTED_BANDWIDTH_MODE_ENABLED = semconv.PROM_MERAKI_MV_RESTRICTED_BANDWIDTH_MODE_ENABLED
+    MV_QUALITY_RETENTION_INFO = semconv.PROM_MERAKI_MV_QUALITY_RETENTION_INFO
 
     # Phase 4 (#618)
-    MV_SENSE_ENABLED = "meraki_mv_sense_enabled"
-    MV_SENSE_MQTT_BROKER_CONFIGURED = "meraki_mv_sense_mqtt_broker_configured"
-    MV_ONBOARDING_STATUS = "meraki_mv_onboarding_status"
+    MV_SENSE_ENABLED = semconv.PROM_MERAKI_MV_SENSE_ENABLED
+    MV_SENSE_MQTT_BROKER_CONFIGURED = semconv.PROM_MERAKI_MV_SENSE_MQTT_BROKER_CONFIGURED
+    MV_ONBOARDING_STATUS = semconv.PROM_MERAKI_MV_ONBOARDING_STATUS
 
 
 class MTMetricName(StrEnum):
     """MT (Sensor) specific metric names."""
 
     # Environmental metrics
-    MT_TEMPERATURE_CELSIUS = "meraki_mt_temperature_celsius"
-    MT_HUMIDITY_PERCENT = "meraki_mt_humidity_percent"
-    MT_DOOR_STATUS = "meraki_mt_door_status"
-    MT_WATER_DETECTED = "meraki_mt_water_detected"
-    MT_CO2_PPM = "meraki_mt_co2_ppm"
-    MT_TVOC_PPB = "meraki_mt_tvoc_ppb"
-    MT_PM25_UG_M3 = "meraki_mt_pm25_ug_m3"
-    MT_NO2_PPB = "meraki_mt_no2_ppb"
-    MT_O3_PPB = "meraki_mt_o3_ppb"
-    MT_PM10_UG_M3 = "meraki_mt_pm10_ug_m3"
-    MT_NOISE_DB = "meraki_mt_noise_db"
-    MT_INDOOR_AIR_QUALITY_SCORE = "meraki_mt_indoor_air_quality_score"
+    MT_TEMPERATURE_CELSIUS = semconv.PROM_MERAKI_MT_TEMPERATURE_CELSIUS
+    MT_HUMIDITY_PERCENT = semconv.PROM_MERAKI_MT_HUMIDITY_PERCENT
+    MT_DOOR_STATUS = semconv.PROM_MERAKI_MT_DOOR_STATUS
+    MT_WATER_DETECTED = semconv.PROM_MERAKI_MT_WATER_DETECTED
+    MT_CO2_PPM = semconv.PROM_MERAKI_MT_CO2_PPM
+    MT_TVOC_PPB = semconv.PROM_MERAKI_MT_TVOC_PPB
+    MT_PM25_UG_M3 = semconv.PROM_MERAKI_MT_PM25_UG_M3
+    MT_NO2_PPB = semconv.PROM_MERAKI_MT_NO2_PPB
+    MT_O3_PPB = semconv.PROM_MERAKI_MT_O3_PPB
+    MT_PM10_UG_M3 = semconv.PROM_MERAKI_MT_PM10_UG_M3
+    MT_NOISE_DB = semconv.PROM_MERAKI_MT_NOISE_DB
+    MT_INDOOR_AIR_QUALITY_SCORE = semconv.PROM_MERAKI_MT_INDOOR_AIR_QUALITY_SCORE
 
     # Power metrics
-    MT_BATTERY_PERCENT = "meraki_mt_battery_percent"
-    MT_VOLTAGE_VOLTS = "meraki_mt_voltage_volts"
-    MT_CURRENT_AMPS = "meraki_mt_current_amps"
-    MT_REAL_POWER_WATTS = "meraki_mt_real_power_watts"
-    MT_APPARENT_POWER_VA = "meraki_mt_apparent_power_va"
-    MT_POWER_FACTOR_PERCENT = "meraki_mt_power_factor_percent"
-    MT_FREQUENCY_HZ = "meraki_mt_frequency_hz"
-    MT_DOWNSTREAM_POWER_ENABLED = "meraki_mt_downstream_power_enabled"
-    MT_REMOTE_LOCKOUT_STATUS = "meraki_mt_remote_lockout_status"
+    MT_BATTERY_PERCENT = semconv.PROM_MERAKI_MT_BATTERY_PERCENT
+    MT_VOLTAGE_VOLTS = semconv.PROM_MERAKI_MT_VOLTAGE_VOLTS
+    MT_CURRENT_AMPS = semconv.PROM_MERAKI_MT_CURRENT_AMPS
+    MT_REAL_POWER_WATTS = semconv.PROM_MERAKI_MT_REAL_POWER_WATTS
+    MT_APPARENT_POWER_VA = semconv.PROM_MERAKI_MT_APPARENT_POWER_VA
+    MT_POWER_FACTOR_PERCENT = semconv.PROM_MERAKI_MT_POWER_FACTOR_PERCENT
+    MT_FREQUENCY_HZ = semconv.PROM_MERAKI_MT_FREQUENCY_HZ
+    MT_DOWNSTREAM_POWER_ENABLED = semconv.PROM_MERAKI_MT_DOWNSTREAM_POWER_ENABLED
+    MT_REMOTE_LOCKOUT_STATUS = semconv.PROM_MERAKI_MT_REMOTE_LOCKOUT_STATUS
 
     # Network-wide currently-alerting sensors (getNetworkSensorAlertsCurrentOverviewByMetric)
-    MT_ALERTING_SENSORS_COUNT = "meraki_mt_alerting_sensors_count"
+    MT_ALERTING_SENSORS_COUNT = semconv.PROM_MERAKI_MT_ALERTING_SENSORS_COUNT
 
     # Sensor-to-gateway connectivity (getOrganizationSensorGatewaysConnectionsLatest)
-    MT_GATEWAY_RSSI = "meraki_mt_gateway_rssi"
-    MT_GATEWAY_LAST_CONNECTED_TIMESTAMP = "meraki_mt_gateway_last_connected_timestamp_seconds"
+    MT_GATEWAY_RSSI = semconv.PROM_MERAKI_MT_GATEWAY_RSSI
+    MT_GATEWAY_LAST_CONNECTED_TIMESTAMP = (
+        semconv.PROM_MERAKI_MT_GATEWAY_LAST_CONNECTED_TIMESTAMP_SECONDS
+    )
 
     # Age of each sensor reading (#993), from the reading's own `ts`
-    MT_READING_TIMESTAMP_SECONDS = "meraki_mt_reading_timestamp_seconds"
+    MT_READING_TIMESTAMP_SECONDS = semconv.PROM_MERAKI_MT_READING_TIMESTAMP_SECONDS
 
     # Phase 4 (#618)
-    MT_ALERT_PROFILES = "meraki_mt_alert_profiles"
-    MT_BUTTON_LAST_PRESS_TIMESTAMP_SECONDS = "meraki_mt_button_last_press_timestamp_seconds"
-    MT_RELATED_DEVICE_INFO = "meraki_mt_related_device_info"
+    MT_ALERT_PROFILES = semconv.PROM_MERAKI_MT_ALERT_PROFILES
+    MT_BUTTON_LAST_PRESS_TIMESTAMP_SECONDS = (
+        semconv.PROM_MERAKI_MT_BUTTON_LAST_PRESS_TIMESTAMP_SECONDS
+    )
+    MT_RELATED_DEVICE_INFO = semconv.PROM_MERAKI_MT_RELATED_DEVICE_INFO
 
 
 class AlertMetricName(StrEnum):
     """Alert metric names."""
 
-    ALERTS_ACTIVE = "meraki_alerts_active"
+    ALERTS_ACTIVE = semconv.PROM_MERAKI_ALERTS_ACTIVE
     # Point-in-time snapshot gauges of active alerts (#531 D2)
-    ALERTS_BY_SEVERITY = "meraki_alerts_by_severity"
-    ALERTS_BY_NETWORK = "meraki_alerts_by_network"
+    ALERTS_BY_SEVERITY = semconv.PROM_MERAKI_ALERTS_BY_SEVERITY
+    ALERTS_BY_NETWORK = semconv.PROM_MERAKI_ALERTS_BY_NETWORK
     # Windowed count (resets each cycle) - not a Counter (#531 D1)
-    SENSOR_ALERTS_COUNT = "meraki_sensor_alerts_count"
+    SENSOR_ALERTS_COUNT = semconv.PROM_MERAKI_SENSOR_ALERTS_COUNT
 
     # Health alert metrics (Phase 4.1)
-    NETWORK_HEALTH_ALERTS = "meraki_network_health_alerts"
+    NETWORK_HEALTH_ALERTS = semconv.PROM_MERAKI_NETWORK_HEALTH_ALERTS
 
 
 class ConfigMetricName(StrEnum):
@@ -477,95 +517,119 @@ class NetworkHealthMetricName(StrEnum):
     # byBand response carries a numeric-GHz band string ("2.4"/"5"/"6",
     # live-verified 2026-07-03 org <org-id>), so WiFi-6E APs report a band == "6"
     # row that must be emitted rather than dropped.
-    AP_CHANNEL_UTILIZATION_2_4GHZ_PERCENT = "meraki_ap_channel_utilization_2_4ghz_percent"
-    AP_CHANNEL_UTILIZATION_5GHZ_PERCENT = "meraki_ap_channel_utilization_5ghz_percent"
-    AP_CHANNEL_UTILIZATION_6GHZ_PERCENT = "meraki_ap_channel_utilization_6ghz_percent"
-    NETWORK_CHANNEL_UTILIZATION_2_4GHZ_PERCENT = "meraki_network_channel_utilization_2_4ghz_percent"
-    NETWORK_CHANNEL_UTILIZATION_5GHZ_PERCENT = "meraki_network_channel_utilization_5ghz_percent"
-    NETWORK_CHANNEL_UTILIZATION_6GHZ_PERCENT = "meraki_network_channel_utilization_6ghz_percent"
+    AP_CHANNEL_UTILIZATION_2_4GHZ_PERCENT = (
+        semconv.PROM_MERAKI_AP_CHANNEL_UTILIZATION_2_4GHZ_PERCENT
+    )
+    AP_CHANNEL_UTILIZATION_5GHZ_PERCENT = semconv.PROM_MERAKI_AP_CHANNEL_UTILIZATION_5GHZ_PERCENT
+    AP_CHANNEL_UTILIZATION_6GHZ_PERCENT = semconv.PROM_MERAKI_AP_CHANNEL_UTILIZATION_6GHZ_PERCENT
+    NETWORK_CHANNEL_UTILIZATION_2_4GHZ_PERCENT = (
+        semconv.PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_2_4GHZ_PERCENT
+    )
+    NETWORK_CHANNEL_UTILIZATION_5GHZ_PERCENT = (
+        semconv.PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_5GHZ_PERCENT
+    )
+    NETWORK_CHANNEL_UTILIZATION_6GHZ_PERCENT = (
+        semconv.PROM_MERAKI_NETWORK_CHANNEL_UTILIZATION_6GHZ_PERCENT
+    )
 
     # Data rate metrics (API kiloBYTES/s converted x1000 to bytes/s - see F-065)
-    NETWORK_WIRELESS_DOWNLOAD_BYTES_PER_SECOND = "meraki_network_wireless_download_bytes_per_second"
-    NETWORK_WIRELESS_UPLOAD_BYTES_PER_SECOND = "meraki_network_wireless_upload_bytes_per_second"
+    NETWORK_WIRELESS_DOWNLOAD_BYTES_PER_SECOND = (
+        semconv.PROM_MERAKI_NETWORK_WIRELESS_DOWNLOAD_BYTES_PER_SECOND
+    )
+    NETWORK_WIRELESS_UPLOAD_BYTES_PER_SECOND = (
+        semconv.PROM_MERAKI_NETWORK_WIRELESS_UPLOAD_BYTES_PER_SECOND
+    )
 
     # Bluetooth metrics (windowed 5-minute count, resets each cycle - #531 D1)
-    NETWORK_BLUETOOTH_CLIENTS_COUNT = "meraki_network_bluetooth_clients_count"
+    NETWORK_BLUETOOTH_CLIENTS_COUNT = semconv.PROM_MERAKI_NETWORK_BLUETOOTH_CLIENTS_COUNT
 
     # Per-SSID performance metrics (Phase 4.4; windowed count)
-    MR_SSID_FAILED_CONNECTIONS_COUNT = "meraki_mr_ssid_failed_connections_count"
+    MR_SSID_FAILED_CONNECTIONS_COUNT = semconv.PROM_MERAKI_MR_SSID_FAILED_CONNECTIONS_COUNT
 
     # Wireless latency stats (per-AP + network-aggregate client), by traffic class
     # Emitted in seconds (API milliseconds / 1000)
-    MR_DEVICE_LATENCY_SECONDS = "meraki_mr_device_latency_seconds"
-    MR_NETWORK_CLIENT_LATENCY_SECONDS = "meraki_mr_network_client_latency_seconds"
+    MR_DEVICE_LATENCY_SECONDS = semconv.PROM_MERAKI_MR_DEVICE_LATENCY_SECONDS
+    MR_NETWORK_CLIENT_LATENCY_SECONDS = semconv.PROM_MERAKI_MR_NETWORK_CLIENT_LATENCY_SECONDS
 
     # Air Marshal rogue AP / SSID-spoofing detection (network-level bounded counts,
     # windowed over 1 hour - #531 D1)
-    MR_AIR_MARSHAL_SSIDS_COUNT = "meraki_mr_air_marshal_ssids_count"
-    MR_AIR_MARSHAL_BSSIDS_COUNT = "meraki_mr_air_marshal_bssids_count"
-    MR_AIR_MARSHAL_CONTAINED_BSSIDS_COUNT = "meraki_mr_air_marshal_contained_bssids_count"
-    MR_AIR_MARSHAL_WIRED_DETECTED_COUNT = "meraki_mr_air_marshal_wired_detected_count"
+    MR_AIR_MARSHAL_SSIDS_COUNT = semconv.PROM_MERAKI_MR_AIR_MARSHAL_SSIDS_COUNT
+    MR_AIR_MARSHAL_BSSIDS_COUNT = semconv.PROM_MERAKI_MR_AIR_MARSHAL_BSSIDS_COUNT
+    MR_AIR_MARSHAL_CONTAINED_BSSIDS_COUNT = (
+        semconv.PROM_MERAKI_MR_AIR_MARSHAL_CONTAINED_BSSIDS_COUNT
+    )
+    MR_AIR_MARSHAL_WIRED_DETECTED_COUNT = semconv.PROM_MERAKI_MR_AIR_MARSHAL_WIRED_DETECTED_COUNT
 
     # Phase 4 (#618)
-    MR_MESH_THROUGHPUT_BYTES_PER_SECOND = "meraki_mr_mesh_throughput_bytes_per_second"
-    MR_MESH_ROUTE_METRIC = "meraki_mr_mesh_route_metric"
-    MR_MESH_USAGE_PERCENT = "meraki_mr_mesh_usage_percent"
-    MR_AIR_MARSHAL_BSSIDS_BY_THREAT_TYPE_COUNT = "meraki_mr_air_marshal_bssids_by_threat_type_count"
+    MR_MESH_THROUGHPUT_BYTES_PER_SECOND = semconv.PROM_MERAKI_MR_MESH_THROUGHPUT_BYTES_PER_SECOND
+    MR_MESH_ROUTE_METRIC = semconv.PROM_MERAKI_MR_MESH_ROUTE_METRIC
+    MR_MESH_USAGE_PERCENT = semconv.PROM_MERAKI_MR_MESH_USAGE_PERCENT
+    MR_AIR_MARSHAL_BSSIDS_BY_THREAT_TYPE_COUNT = (
+        semconv.PROM_MERAKI_MR_AIR_MARSHAL_BSSIDS_BY_THREAT_TYPE_COUNT
+    )
 
 
 class ClientMetricName(StrEnum):
     """Client-level metric names."""
 
     # Client status metrics
-    CLIENT_STATUS = "meraki_client_status"
+    CLIENT_STATUS = semconv.PROM_MERAKI_CLIENT_STATUS
 
     # id-keyed join carrier (issue #533): the ONLY client metric allowed to carry
     # descriptive/PII-ish labels (mac/description/hostname/ssid). Numeric client
     # series are ID-only and join via
     # `<numeric> * on(client_id) group_left(mac, hostname, ...) meraki_client_info`.
-    CLIENT_INFO = "meraki_client_info"
+    CLIENT_INFO = semconv.PROM_MERAKI_CLIENT_INFO
 
     # Client usage metrics (gauges for point-in-time hourly measurements;
     # values emitted in bytes, Meraki KB x1024)
-    CLIENT_USAGE_SENT_BYTES = "meraki_client_usage_sent_bytes"
-    CLIENT_USAGE_RECV_BYTES = "meraki_client_usage_recv_bytes"
-    CLIENT_USAGE_TOTAL_BYTES = "meraki_client_usage_total_bytes"
+    CLIENT_USAGE_SENT_BYTES = semconv.PROM_MERAKI_CLIENT_USAGE_SENT_BYTES
+    CLIENT_USAGE_RECV_BYTES = semconv.PROM_MERAKI_CLIENT_USAGE_RECV_BYTES
+    CLIENT_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_CLIENT_USAGE_TOTAL_BYTES
 
     # Wireless client capability metrics
-    WIRELESS_CLIENT_CAPABILITIES_COUNT = "meraki_wireless_client_capabilities_count"
+    WIRELESS_CLIENT_CAPABILITIES_COUNT = semconv.PROM_MERAKI_WIRELESS_CLIENT_CAPABILITIES_COUNT
 
     # Client distribution metrics
-    CLIENTS_PER_SSID_COUNT = "meraki_clients_per_ssid_count"
-    CLIENTS_PER_VLAN_COUNT = "meraki_clients_per_vlan_count"
+    CLIENTS_PER_SSID_COUNT = semconv.PROM_MERAKI_CLIENTS_PER_SSID_COUNT
+    CLIENTS_PER_VLAN_COUNT = semconv.PROM_MERAKI_CLIENTS_PER_VLAN_COUNT
 
     # Client application usage metrics (values emitted in bytes, Meraki KB x1024)
-    CLIENT_APPLICATION_USAGE_SENT_BYTES = "meraki_client_application_usage_sent_bytes"
-    CLIENT_APPLICATION_USAGE_RECV_BYTES = "meraki_client_application_usage_recv_bytes"
-    CLIENT_APPLICATION_USAGE_TOTAL_BYTES = "meraki_client_application_usage_total_bytes"
+    CLIENT_APPLICATION_USAGE_SENT_BYTES = semconv.PROM_MERAKI_CLIENT_APPLICATION_USAGE_SENT_BYTES
+    CLIENT_APPLICATION_USAGE_RECV_BYTES = semconv.PROM_MERAKI_CLIENT_APPLICATION_USAGE_RECV_BYTES
+    CLIENT_APPLICATION_USAGE_TOTAL_BYTES = semconv.PROM_MERAKI_CLIENT_APPLICATION_USAGE_TOTAL_BYTES
 
     # Wireless client signal quality metrics
-    WIRELESS_CLIENT_RSSI = "meraki_wireless_client_rssi"
-    WIRELESS_CLIENT_SNR = "meraki_wireless_client_snr"
+    WIRELESS_CLIENT_RSSI = semconv.PROM_MERAKI_WIRELESS_CLIENT_RSSI
+    WIRELESS_CLIENT_SNR = semconv.PROM_MERAKI_WIRELESS_CLIENT_SNR
 
 
 class InsightMetricName(StrEnum):
     """Meraki Insight (license-gated) application-health metric names (#613)."""
 
-    INSIGHT_APPLICATIONS = "meraki_insight_applications"
+    INSIGHT_APPLICATIONS = semconv.PROM_MERAKI_INSIGHT_APPLICATIONS
     # id-keyed join carrier (#534 Option B): the only Insight series carrying `name`
-    INSIGHT_APPLICATION_INFO = "meraki_insight_application_info"
-    INSIGHT_APPLICATION_WAN_LATENCY_SECONDS = "meraki_insight_application_wan_latency_seconds"
-    INSIGHT_APPLICATION_LAN_LATENCY_SECONDS = "meraki_insight_application_lan_latency_seconds"
-    INSIGHT_APPLICATION_WAN_LOSS_PERCENT = "meraki_insight_application_wan_loss_percent"
-    INSIGHT_APPLICATION_LAN_LOSS_PERCENT = "meraki_insight_application_lan_loss_percent"
+    INSIGHT_APPLICATION_INFO = semconv.PROM_MERAKI_INSIGHT_APPLICATION_INFO
+    INSIGHT_APPLICATION_WAN_LATENCY_SECONDS = (
+        semconv.PROM_MERAKI_INSIGHT_APPLICATION_WAN_LATENCY_SECONDS
+    )
+    INSIGHT_APPLICATION_LAN_LATENCY_SECONDS = (
+        semconv.PROM_MERAKI_INSIGHT_APPLICATION_LAN_LATENCY_SECONDS
+    )
+    INSIGHT_APPLICATION_WAN_LOSS_PERCENT = semconv.PROM_MERAKI_INSIGHT_APPLICATION_WAN_LOSS_PERCENT
+    INSIGHT_APPLICATION_LAN_LOSS_PERCENT = semconv.PROM_MERAKI_INSIGHT_APPLICATION_LAN_LOSS_PERCENT
     INSIGHT_APPLICATION_RESPONSE_DURATION_SECONDS = (
-        "meraki_insight_application_response_duration_seconds"
+        semconv.PROM_MERAKI_INSIGHT_APPLICATION_RESPONSE_DURATION_SECONDS
     )
     # API kilobytes-per-second x1000 -> bytes/second (decimal-KB repo convention)
-    INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND = "meraki_insight_application_sent_bytes_per_second"
-    INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND = "meraki_insight_application_recv_bytes_per_second"
+    INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND = (
+        semconv.PROM_MERAKI_INSIGHT_APPLICATION_SENT_BYTES_PER_SECOND
+    )
+    INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND = (
+        semconv.PROM_MERAKI_INSIGHT_APPLICATION_RECV_BYTES_PER_SECOND
+    )
     # Windowed count over the most recent bucket (#531 D1), not a Counter
-    INSIGHT_APPLICATION_CLIENTS_COUNT = "meraki_insight_application_clients_count"
+    INSIGHT_APPLICATION_CLIENTS_COUNT = semconv.PROM_MERAKI_INSIGHT_APPLICATION_CLIENTS_COUNT
 
 
 class CollectorMetricName(StrEnum):
@@ -738,20 +802,22 @@ class WebhookMetricName(StrEnum):
     """Webhook receiver metric names for monitoring webhook events (Phase 4.2)."""
 
     # Event processing metrics
-    WEBHOOK_EVENTS_RECEIVED_TOTAL = "meraki_webhook_events_received_total"
-    WEBHOOK_EVENTS_PROCESSED_TOTAL = "meraki_webhook_events_processed_total"
-    WEBHOOK_EVENTS_FAILED_TOTAL = "meraki_webhook_events_failed_total"
-    WEBHOOK_DELIVERY_ATTEMPTS_TOTAL = "meraki_webhook_delivery_attempts_total"
-    WEBHOOK_UNIQUE_ALERTS_TOTAL = "meraki_webhook_unique_alerts_total"
-    WEBHOOK_REPLAYS_REJECTED_TOTAL = "meraki_webhook_replays_rejected_total"
-    WEBHOOK_STALE_REJECTED_TOTAL = "meraki_webhook_stale_rejected_total"
+    WEBHOOK_EVENTS_RECEIVED_TOTAL = semconv.PROM_MERAKI_WEBHOOK_EVENTS_RECEIVED_TOTAL
+    WEBHOOK_EVENTS_PROCESSED_TOTAL = semconv.PROM_MERAKI_WEBHOOK_EVENTS_PROCESSED_TOTAL
+    WEBHOOK_EVENTS_FAILED_TOTAL = semconv.PROM_MERAKI_WEBHOOK_EVENTS_FAILED_TOTAL
+    WEBHOOK_DELIVERY_ATTEMPTS_TOTAL = semconv.PROM_MERAKI_WEBHOOK_DELIVERY_ATTEMPTS_TOTAL
+    WEBHOOK_UNIQUE_ALERTS_TOTAL = semconv.PROM_MERAKI_WEBHOOK_UNIQUE_ALERTS_TOTAL
+    WEBHOOK_REPLAYS_REJECTED_TOTAL = semconv.PROM_MERAKI_WEBHOOK_REPLAYS_REJECTED_TOTAL
+    WEBHOOK_STALE_REJECTED_TOTAL = semconv.PROM_MERAKI_WEBHOOK_STALE_REJECTED_TOTAL
 
     # Processing latency
-    WEBHOOK_PROCESSING_DURATION_SECONDS = "meraki_webhook_processing_duration_seconds"
+    WEBHOOK_PROCESSING_DURATION_SECONDS = semconv.PROM_MERAKI_WEBHOOK_PROCESSING_DURATION_SECONDS
 
     # Validation metrics
-    WEBHOOK_VALIDATION_FAILURES_TOTAL = "meraki_webhook_validation_failures_total"
+    WEBHOOK_VALIDATION_FAILURES_TOTAL = semconv.PROM_MERAKI_WEBHOOK_VALIDATION_FAILURES_TOTAL
 
     # Fast-path device state transitions driven by inbound webhooks (#614).
     # direction=down|up, result=applied|unknown_serial. Bounded ≤4 series.
-    WEBHOOK_DEVICE_STATE_TRANSITIONS_TOTAL = "meraki_webhook_device_state_transitions_total"
+    WEBHOOK_DEVICE_STATE_TRANSITIONS_TOTAL = (
+        semconv.PROM_MERAKI_WEBHOOK_DEVICE_STATE_TRANSITIONS_TOTAL
+    )

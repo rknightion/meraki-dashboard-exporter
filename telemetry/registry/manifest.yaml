@@ -1,8 +1,8 @@
-# Weaver registry of the metrics this exporter reports about itself.
+# Weaver registry of every metric this exporter publishes: Meraki's data and its own.
 # `just semconv` generates src/meraki_dashboard_exporter/core/constants/semconv.py from it.
 file_format: definition_manifest/2.0
 schema_url: https://github.com/rknightion/meraki-dashboard-exporter/telemetry/0.1.0
-description: Metrics and attributes the Meraki Dashboard Exporter reports about itself.
+description: Metrics and attributes the Meraki Dashboard Exporter publishes.
 stability: development
 dependencies:
   - schema_url: https://opentelemetry.io/schemas/1.45.0
