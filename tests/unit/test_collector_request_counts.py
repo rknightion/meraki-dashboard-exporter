@@ -69,6 +69,10 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getNetworkApplianceFirewallL7FirewallRules",
             "getNetworkApplianceSecurityIntrusion",
             "getOrganizationCameraOnboardingStatuses",
+            "getDeviceCameraAnalyticsZones",
+            "getDeviceCameraAnalyticsRecent",
+            "getDeviceCameraQualityAndRetention",
+            "getDeviceCameraSense",
             "getOrganizationCellularGatewayUplinkStatuses",
             "getOrganizationDevicesCellularUplinksBandsByDevice",
             "getOrganizationDevicesCellularUplinksTowersByDevice",
@@ -158,6 +162,11 @@ def serve(dashboard: FakeDashboard) -> None:
     )
     dashboard.reply("getNetworkApplianceFirewallL3FirewallRules", {"rules": []})
     dashboard.reply("getNetworkApplianceFirewallL7FirewallRules", {"rules": []})
+    dashboard.reply("getOrganizationCameraOnboardingStatuses", [])
+    dashboard.reply("getDeviceCameraAnalyticsZones", [])
+    dashboard.reply("getDeviceCameraAnalyticsRecent", [])
+    dashboard.reply("getDeviceCameraQualityAndRetention", {"quality": "High"})
+    dashboard.reply("getDeviceCameraSense", {"senseEnabled": True})
     dashboard.reply("getOrganizationCellularGatewayUplinkStatuses", [])
     dashboard.reply("getOrganizationDevicesCellularUplinksBandsByDevice", {"items": []})
     dashboard.reply("getOrganizationDevicesCellularUplinksTowersByDevice", {"items": []})
