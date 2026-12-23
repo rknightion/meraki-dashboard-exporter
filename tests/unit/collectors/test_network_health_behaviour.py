@@ -725,6 +725,48 @@ class TestAirMarshal(NetworkHealthBehaviour):
             assert published.series(metric) == {only("N_1"): value, only("N_2"): 0}, metric
         assert {item.query["timespan"] for item in dashboard.sent(AIR_MARSHAL)} == {"3600"}
 
+    async def test_bssids_are_counted_under_each_threat_type_of_their_entry(
+        self, collector, dashboard, published
+    ) -> None:
+        """The API gives a list, types, with the values rogue and spoof. It is empty for neither."""
+        dashboard.reply(
+            AIR_MARSHAL,
+            [
+                foreign(("a", True), ("b", False), types=["rogue"]),
+                foreign(("c", True), types=["rogue", "spoof"]),
+                foreign(("d", False), ("e", False)),
+            ],
+            networkId="N_1",
+        )
+
+        await collector.collect()
+
+        assert {
+            threat: published.value(
+                "meraki_mr_air_marshal_bssids_by_threat_type_count",
+                network_id="N_1",
+                threat_type=threat,
+            )
+            for threat in ("rogue", "spoof", "other")
+        } == {"rogue": 3, "spoof": 1, "other": 0}
+
+    async def test_an_unknown_threat_type_is_counted_as_other(
+        self, collector, dashboard, published
+    ) -> None:
+        """docs/metrics/metrics.md names rogue, spoof and other."""
+        dashboard.reply(AIR_MARSHAL, [foreign(("a", False), types=["brand_new"])], networkId="N_1")
+
+        await collector.collect()
+
+        assert (
+            published.value(
+                "meraki_mr_air_marshal_bssids_by_threat_type_count",
+                network_id="N_1",
+                threat_type="other",
+            )
+            == 1
+        )
+
     async def test_a_threat_that_left_is_no_longer_counted(
         self, collector, dashboard, published, clock
     ) -> None:
