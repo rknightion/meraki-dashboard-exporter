@@ -313,6 +313,7 @@ class AlertsCollector(MetricCollector):
                 sensor_networks.extend(org_sensor_networks)
 
             # Collect sensor alerts only for networks with sensors
+            sensor_successes = 0
             if sensor_networks:
                 logger.debug(
                     "Collecting sensor alerts for filtered networks",
@@ -333,12 +334,17 @@ class AlertsCollector(MetricCollector):
                 )
 
                 # Count successful sensor alert collections
-                for _, result in sensor_results:
-                    if not isinstance(result, Exception):
-                        api_calls_made += 1
+                sensor_successes = sum(
+                    1 for _, result in sensor_results if not isinstance(result, Exception)
+                )
+                api_calls_made += sensor_successes
 
-            # Record a successful sensor-overview cycle for the gate.
-            self._mark_group_ran(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
+            # One answer is enough to advance the clock, and so is having no sensor
+            # network to ask. When every network failed the group has not run.
+            if sensor_networks and sensor_successes == 0:
+                self._mark_group_failed(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
+            else:
+                self._mark_group_ran(EndpointGroupName.ALERTS_SENSOR_OVERVIEW)
 
         # Log collection summary
         duration = time.time() - start_time
@@ -715,7 +721,8 @@ class AlertsCollector(MetricCollector):
     @log_api_call("getNetworkSensorAlertsOverviewByMetric")
     @with_error_handling(
         operation="Collect network sensor alerts",
-        continue_on_error=True,
+        # Raise, so that the batch in _collect_impl sees which networks failed.
+        continue_on_error=False,
         error_category=ErrorCategory.API_NOT_AVAILABLE,
     )
     async def _collect_network_sensor_alerts(self, network: dict[str, Any]) -> None:
