@@ -492,6 +492,31 @@ class PortCases:
         assert published.series(STP_STATE) == {}
         assert published.series(AUTH_STATUS) == {}
 
+    async def test_cleared_condition(self, collector, dashboard, published, inventory) -> None:
+        """The metrics page: 1 is "currently active", so a condition that ended has no series."""
+        serve(dashboard)
+        self.reply_ports(
+            dashboard,
+            port(errors=["Loop detected", "Port disconnected"], warnings=["High broadcast rate"]),
+            port("2", errors=["Loop detected"]),
+        )
+        await collector.collect()
+        self.reply_ports(
+            dashboard,
+            port(errors=["Loop detected"], securePort=None),
+            port("2", errors=["Loop detected"]),
+        )
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert published.series(PORT_ERROR) == {
+            series(port_id="1", error_type="Loop detected"): 1,
+            series(port_id="2", error_type="Loop detected"): 1,
+        }
+        assert published.series(PORT_WARNING) == {}
+        assert published.series(AUTH_ACTIVE) == {series(port_id="2"): 0}
+
     async def test_bare_port(self, collector, dashboard, published) -> None:
         """Every field but the port id may be absent or null."""
         serve(dashboard)
@@ -576,6 +601,18 @@ class TestPortsPerSwitch(PortCases, PerSwitch):
             series(port_id="1", type="lldp"): 1,
             series(port_id="2", type="lldp"): 1,
         }
+
+    async def test_neighbour_that_left(self, collector, dashboard, published, inventory) -> None:
+        """The metrics page: the series is absent when no neighbour is advertised."""
+        serve(dashboard)
+        self.reply_ports(dashboard, port(cdp={"portId": "3"}, lldp={"portId": "3"}))
+        await collector.collect()
+        self.reply_ports(dashboard, port(lldp={"portId": "3"}))
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert published.series(NEIGHBOR) == {series(port_id="1", type="lldp"): 1}
 
     async def test_usage(self, collector, dashboard, published) -> None:
         """KB is 1024 bytes (#1032), kbps is 125 bytes a second, a watt-hour is 3600 joules."""
@@ -1006,6 +1043,29 @@ class TestNetworkSettings(MSBehaviour):
         assert published.value(STACK_MEMBER, serial=SWITCH, role="primary") == 1
         assert published.value(STACK_MEMBER, serial=OTHER, role="member") == 1
 
+    async def test_changed_membership(self, collector, dashboard, published, inventory) -> None:
+        """A port, a stack member or a stack that left has no series, and nobody has two roles."""
+        serve(dashboard)
+        dashboard.reply(
+            STACKS_OP,
+            [
+                stack(member("S1", "active"), member("S2", "standby"), member("S3", "member")),
+                stack(member("S4", "active"), stack_id="9"),
+            ],
+        )
+        await collector.collect()
+        dashboard.reply(LAGS_OP, [lag("1", "3")])
+        dashboard.reply(STACKS_OP, [stack(member("S1", "standby"), member("S2", "active"))])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        assert {dict(key)["port_id"] for key in published.series(LAG_MEMBER)} == {"1", "3"}
+        assert {
+            (dict(key)["serial"], dict(key)["role"]) for key in published.series(STACK_MEMBER)
+        } == {("S1", "standby"), ("S2", "active")}
+        assert {dict(key)["stack_id"] for key in published.series(STACK_MEMBERS)} == {"8"}
+
     async def test_networks_without_switches_are_not_asked(self, collector, dashboard) -> None:
         """productTypes tells which networks hold switches."""
         serve(dashboard)
@@ -1066,6 +1126,18 @@ class TestPowerSupplies(MSBehaviour):
         }
         (request,) = dashboard.sent(PSU_OP)
         assert request.query["productTypes"] == ["switch"]
+
+    async def test_changed_status(self, collector, dashboard, published, inventory) -> None:
+        """The metrics page: 1 is "reported this cycle", so the old status goes."""
+        serve(dashboard)
+        await collector.collect()
+        dashboard.reply(PSU_OP, [power_modules("not connected")])
+        await inventory.invalidate()
+
+        await collector.collect()
+
+        (labels,) = [dict(key) for key in published.series(PSU)]
+        assert labels["status"] == "not connected"
 
     async def test_every_slot_and_page(self, collector, dashboard, published) -> None:
         """Slots start at 0, and an empty slot has no supply serial or model."""
