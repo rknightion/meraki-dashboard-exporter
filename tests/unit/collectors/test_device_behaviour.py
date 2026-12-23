@@ -1325,6 +1325,91 @@ class TestFamilies(DeviceBehaviour):
         assert published.value("meraki_mr_radio_channel", serial=SWITCH) == 11
         assert published.value("meraki_mr_ssid_client_count", ssid="Lab") == 4
 
+    async def test_access_point_load_and_connections(self, collector, dashboard, published) -> None:
+        """Metrics page: a load of 100 is one runnable task per core.
+
+        cpuLoad5 has 16 fractional bits, so 65536 is one task, here shared by four cores.
+        """
+        serve(dashboard, [device(model="MR56", product="wireless")])
+        dashboard.reply(
+            "getOrganizationWirelessDevicesSystemCpuLoadHistory",
+            {
+                "items": [
+                    {
+                        "serial": SWITCH,
+                        "model": "MR56",
+                        "network": {"id": "N_1", "name": "Site", "tags": []},
+                        "cpuCount": 4,
+                        "series": [{"ts": "2026-01-01T00:00:00Z", "cpuLoad5": 65536}],
+                    }
+                ]
+            },
+        )
+        dashboard.reply(
+            "getNetworkWirelessDevicesConnectionStats",
+            [
+                {
+                    "serial": SWITCH,
+                    "connectionStats": {"assoc": 0, "auth": 1, "dhcp": 0, "dns": 0, "success": 43},
+                }
+            ],
+        )
+
+        await collector.collect()
+
+        assert published.value("meraki_mr_cpu_load_5min", org_id="1", serial=SWITCH) == 25
+        stats = "meraki_mr_connection_stats_count"
+        assert published.value(stats, serial=SWITCH, stat_type="success") == 43
+        assert published.value(stats, serial=SWITCH, stat_type="auth") == 1
+
+    async def test_vpn_peers(self, collector, dashboard, published) -> None:
+        """Meraki and third-party peers both count; reachability gives the status."""
+        serve(dashboard, [device(model="MX68", product="appliance")])
+        dashboard.reply(
+            "getOrganizationApplianceVpnStatuses",
+            [
+                {
+                    "networkId": "N_1",
+                    "networkName": "Site",
+                    "deviceSerial": SWITCH,
+                    "deviceStatus": "online",
+                    "uplinks": [],
+                    "vpnMode": "hub",
+                    "exportedSubnets": [],
+                    "merakiVpnPeers": [
+                        {"networkId": "N_2", "networkName": "Far", "reachability": "reachable"}
+                    ],
+                    "thirdPartyVpnPeers": [
+                        {
+                            "name": "Partner",
+                            "publicIp": "192.0.2.9",
+                            "reachability": "unreachable",
+                        }
+                    ],
+                }
+            ],
+        )
+
+        await collector.collect()
+
+        assert published.value("meraki_mx_vpn_peers", org_id="1", network_id="N_1") == 2
+        status = "meraki_mx_vpn_peer_status"
+        assert published.value(status, peer_network_id="N_2", peer_type="meraki") == 1
+        assert published.value(status, peer_type="third_party") == 0
+
+    @pytest.mark.parametrize(("model", "asked"), [("VMX-S", False), ("MX68", True)])
+    async def test_malware_is_not_asked_of_a_passthrough_virtual_appliance(
+        self, collector, dashboard, model: str, asked: bool
+    ) -> None:
+        """A passthrough vMX answers 400, "AMP is not supported by this network"."""
+        serve(dashboard, [device(model=model, product="appliance")])
+        dashboard.reply("getNetworkApplianceSettings", {"deploymentMode": "passthrough"})
+        dashboard.reply("getNetworkApplianceSecurityMalware", {"mode": "enabled"})
+
+        await collector.collect()
+
+        assert bool(dashboard.sent("getNetworkApplianceSecurityMalware")) is asked
+
     @pytest.mark.parametrize("failing", [PORTS, CLIENTS, APPLIANCE, GATEWAY])
     async def test_one_family_failing_leaves_the_rest(
         self, collector, dashboard, published, failing: str
@@ -1354,3 +1439,9 @@ class TestFamilies(DeviceBehaviour):
         for operation, (metric, _) in expected.items():
             assert bool(published.series(metric)) is (operation != failing), metric
         assert len(published.series(UP)) == 4
+        # The wireless collectors log a failed request and do not count it, so CLIENTS is left out.
+        if failing != CLIENTS:
+            errors = "meraki_exporter_collector_errors_total"
+            assert (
+                published.value(errors, collector="DeviceCollector", error_type="validation") == 1
+            )
