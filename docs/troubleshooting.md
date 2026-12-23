@@ -32,8 +32,8 @@ or `/status` shows `authenticated: false`.
 **Check:**
 
 - `curl -s 'http://<host>:9099/status?format=json' | jq '.api_health.authenticated'` - this reflects
-  `AsyncMerakiClient.get_auth_ok()`, which is `true` after any HTTP 200 from the Meraki API, `false`
-  after any HTTP 401, and `null`/unset if no auth-signalling response has been seen yet.
+  inventory requests: it is `true` after a response without an API error, `false` after an HTTP
+  401, and `null` if neither has been observed. An error in a response body does not set it to `true`.
 - Run an offline config check plus a live auth probe:
   ```bash
   PYTHONPATH=src uv run --locked python -m meraki_dashboard_exporter --check --probe
@@ -158,16 +158,19 @@ endpoint groups stop completing within their solved interval.
   rate-limiter waits (the exporter proactively throttling itself before hitting Meraki's limit).
 - `meraki_exporter_api_rate_limiter_wait_seconds{org_id, endpoint}` - histogram of time spent
   waiting.
-- `meraki_exporter_scheduler_throttle_backoffs_total` - counts AIMD multiplicative-decrease events:
-  each increment is one real 429/`Retry-After` response from Meraki that halved the exporter's
-  effective client-side rate budget (at most once per 30s cooldown window), separate from the
-  proactive client-side throttle above.
+- `meraki_exporter_scheduler_throttle_backoffs_total` - counts AIMD backoff events after a
+  retried throttle, including a rate-limit error in an HTTP 200 response body. These are separate
+  from proactive client-side waits and occur at most once per 30s cooldown window. See
+  [AIMD feedback](observability/scheduler.md#the-pieces) for the budget calculation.
+- `meraki_exporter_api_retry_total` - counts retries by endpoint and reason. See
+  [Comparing API retries across an upgrade](upgrading.md#comparing-api-retries-across-an-upgrade)
+  for the rate-limit reasons.
 - `meraki_exporter_api_rate_limiter_tokens{org_id}` - estimated remaining tokens in the client-side
   bucket; a value pinned near zero indicates sustained pressure.
 - `curl -s 'http://<host>:9099/status?format=json' | jq '.api_health'` surfaces `throttle_events` and
   `per_org_rate_limits` (tokens remaining per org) in one place.
 
-**Fix:** the AIMD controller already self-adjusts the effective rate down on real 429s and
+**Fix:** the AIMD controller adjusts the effective rate down on retried throttles and
 recovers over time, so transient storms need no operator action. For a sustained problem, reduce
 concurrency (`MERAKI_EXPORTER_API__CONCURRENCY_LIMIT*` family) or the number of organizations
 polled per instance - see the [Scaling Guide](scaling-guide.md) for the API-budget sizing formula

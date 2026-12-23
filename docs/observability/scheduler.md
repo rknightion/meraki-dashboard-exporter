@@ -53,9 +53,10 @@ estate naturally produces larger cost estimates and, if the budget is tight, mor
 further by the live AIMD-controlled rate limiter (see below) — `EndpointScheduler` always solves
 against the *effective*, AIMD-adjusted budget, not just the static configured one.
 
-**AIMD feedback (`OrgRateLimiter`).** When the Meraki API returns a 429 with `Retry-After`, the
-rate limiter applies a multiplicative decrease (`effective ×= aimd_backoff_multiplier`, floored
-at `0.5` rps, cooled down to at most one halving per 30s) to the *effective* client-side budget.
+**AIMD feedback (`OrgRateLimiter`).** When the exporter retries a throttle, including an HTTP 429
+or a rate-limit error in an HTTP 200 response body, the rate limiter applies a multiplicative
+decrease (`effective ×= aimd_backoff_multiplier`, floored at `0.5` rps or the configured budget
+if lower, with at most one backoff per 30s) to the *effective* client-side budget.
 Outside of throttle events it recovers additively at `aimd_recovery_rps_per_minute`. A tightened
 effective budget flows straight into the next scheduler resolve, which then stretches more
 groups to compensate — this is what makes the scheduler "adaptive" beyond just organization
@@ -172,7 +173,7 @@ less often than the group's interval, the counter can miss deferred runs.
 | `MERAKI_EXPORTER_SCHEDULER__MAX_INTERVAL_SECONDS` | `3600` | Absolute per-group interval cap, regardless of stretch factor. |
 | `MERAKI_EXPORTER_SCHEDULER__RESOLVE_INTERVAL_SECONDS` | `900` | How often the solver recomputes from the current org shape. |
 | `MERAKI_EXPORTER_SCHEDULER__FAILURE_RETRY_SECONDS` | `300` | Spacing between retries of a group whose last attempt failed, capped at the group's own interval. |
-| `MERAKI_EXPORTER_SCHEDULER__AIMD_ENABLED` | `true` | Whether 429/`Retry-After` responses adjust the effective budget (adaptive mode only). |
+| `MERAKI_EXPORTER_SCHEDULER__AIMD_ENABLED` | `true` | Whether throttles adjust the effective budget (adaptive mode only). |
 | `MERAKI_EXPORTER_SCHEDULER__GROUP_INTERVAL_OVERRIDES` | `{}` | Per-group interval pins, e.g. `{"nh_connection_stats": 900}`. Pinned groups are excluded from solver stretching. |
 | `MERAKI_EXPORTER_COLLECTORS__MAX_CONCURRENT_COLLECTORS` | `5` | Global semaphore bounding how many collectors' group-clocked loops may be mid-run concurrently (replaces the old per-tier concurrency knobs). |
 
