@@ -10,11 +10,7 @@ from ..core.api_facade import facade_for
 from ..core.collector import MetricCollector
 from ..core.constants import OrgMetricName
 from ..core.domain_models import ConfigurationChange
-from ..core.error_handling import (
-    CollectorError,
-    ErrorCategory,
-    validate_response_format,
-)
+from ..core.error_handling import CollectorError, ErrorCategory
 from ..core.logging import get_logger
 from ..core.logging_decorators import log_api_call
 from ..core.logging_helpers import LogContext, log_metric_collection_summary
@@ -256,16 +252,7 @@ class ConfigCollector(MetricCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 security = await facade_for(self).call(
-                    "getOrganizationLoginSecurity",
-                    self.api.organizations.getOrganizationLoginSecurity,
-                    org_id,
-                )
-                # Normalize the SDK exhausted-retry error shape so an error-shaped
-                # dict raises instead of silently emitting false zeros (F-034).
-                security = validate_response_format(
-                    security,
-                    expected_type=dict,
-                    operation="getOrganizationLoginSecurity",
+                    self.api.organizations.getOrganizationLoginSecurity, org_id, expect=dict
                 )
 
             # Password expiration
@@ -395,12 +382,7 @@ class ConfigCollector(MetricCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 admins = await facade_for(self).call(
-                    "getOrganizationAdmins",
-                    self.api.organizations.getOrganizationAdmins,
-                    org_id,
-                )
-                admins = validate_response_format(
-                    admins, expected_type=list, operation="getOrganizationAdmins"
+                    self.api.organizations.getOrganizationAdmins, org_id, expect=list
                 )
 
             # Per-series TTL for the config_org group so a stretched (>2x tier)
@@ -486,12 +468,7 @@ class ConfigCollector(MetricCollector):
         try:
             with LogContext(org_id=org_id, org_name=org_name):
                 saml = await facade_for(self).call(
-                    "getOrganizationSaml",
-                    self.api.organizations.getOrganizationSaml,
-                    org_id,
-                )
-                saml = validate_response_format(
-                    saml, expected_type=dict, operation="getOrganizationSaml"
+                    self.api.organizations.getOrganizationSaml, org_id, expect=dict
                 )
 
             enabled = bool(saml.get("enabled", False))
@@ -501,12 +478,7 @@ class ConfigCollector(MetricCollector):
             if enabled:
                 with LogContext(org_id=org_id, org_name=org_name):
                     idps = await facade_for(self).call(
-                        "getOrganizationSamlIdps",
-                        self.api.organizations.getOrganizationSamlIdps,
-                        org_id,
-                    )
-                    idps = validate_response_format(
-                        idps, expected_type=list, operation="getOrganizationSamlIdps"
+                        self.api.organizations.getOrganizationSamlIdps, org_id, expect=list
                     )
                 idp_count = len(idps)
 
@@ -543,18 +515,11 @@ class ConfigCollector(MetricCollector):
             with LogContext(org_id=org_id, org_name=org_name):
                 # Get configuration changes for the last 24 hours
                 config_changes = await facade_for(self).call(
-                    "getOrganizationConfigurationChanges",
                     self.api.organizations.getOrganizationConfigurationChanges,
                     org_id,
+                    expect=list,
                     timespan=86400,  # 24 hours in seconds
                     total_pages="all",
-                )
-                # Normalize the SDK exhausted-retry error shape so an error-shaped
-                # dict raises instead of being counted as zero changes (F-034).
-                config_changes = validate_response_format(
-                    config_changes,
-                    expected_type=list,
-                    operation="getOrganizationConfigurationChanges",
                 )
 
             parsed_changes = []

@@ -41,6 +41,8 @@ def mock_api_client():
     mock_api.organizations.getOrganizationDevicesAvailabilities = MagicMock(
         __name__="getOrganizationDevicesAvailabilities"
     )
+    mock_api.organizations.getOrganizationAdmins = MagicMock(__name__="getOrganizationAdmins")
+    mock_api.organizations.getOrganizationSaml = MagicMock(__name__="getOrganizationSaml")
     mock_api.networks = MagicMock()
     mock_api.wireless = MagicMock()
     mock_api.sensor = MagicMock()
@@ -241,17 +243,19 @@ class TestMetricsIntegration:
 
         # Mock config APIs
         mock_api_client.api.organizations.getOrganizationLoginSecurity = MagicMock(
+            __name__="getOrganizationLoginSecurity",
             return_value={
                 "enforcePasswordExpiration": True,
                 "passwordExpirationDays": 90,
                 "enforceTwoFactorAuth": False,
-            }
+            },
         )
 
         mock_api_client.api.organizations.getOrganizationConfigurationChanges = MagicMock(
+            __name__="getOrganizationConfigurationChanges",
             return_value=[
                 {"ts": "2025-01-01T00:00:00Z", "adminName": "Test", "label": "Test change"}
-            ]
+            ],
         )
 
         # Create collector manager
@@ -358,10 +362,11 @@ class TestMetricsIntegration:
             }
         )
         mock_api_client.api.organizations.getOrganizationLoginSecurity = MagicMock(
-            return_value={"enforcePasswordExpiration": False}
+            __name__="getOrganizationLoginSecurity",
+            return_value={"enforcePasswordExpiration": False},
         )
         mock_api_client.api.organizations.getOrganizationConfigurationChanges = MagicMock(
-            return_value=[]
+            __name__="getOrganizationConfigurationChanges", return_value=[]
         )
 
         # Create collector manager
@@ -427,10 +432,11 @@ class TestMetricsIntegration:
             }
         )
         mock_api_client.api.organizations.getOrganizationLoginSecurity = MagicMock(
-            return_value={"enforcePasswordExpiration": False}
+            __name__="getOrganizationLoginSecurity",
+            return_value={"enforcePasswordExpiration": False},
         )
         mock_api_client.api.organizations.getOrganizationConfigurationChanges = MagicMock(
-            return_value=[]
+            __name__="getOrganizationConfigurationChanges", return_value=[]
         )
 
         # Create collector manager

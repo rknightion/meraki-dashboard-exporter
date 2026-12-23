@@ -78,7 +78,16 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getNetworkWirelessSignalQualityHistory",
         },
     ),
-    (ConfigCollector, {"getOrganizationSaml", "getOrganizationSamlIdps"}),
+    (
+        ConfigCollector,
+        {
+            "getOrganizationLoginSecurity",
+            "getOrganizationAdmins",
+            "getOrganizationSaml",
+            "getOrganizationSamlIdps",
+            "getOrganizationConfigurationChanges",
+        },
+    ),
     (AlertsCollector, {"getOrganizationAssuranceAlerts", "getNetworkSensorAlertsOverviewByMetric"}),
     (InsightCollector, {"getOrganizationInsightApplications"}),
     (NetworkHealthCollector, {"getNetworkWirelessConnectionStats"}),
@@ -137,6 +146,9 @@ def serve(dashboard: FakeDashboard) -> None:
         dashboard.reply(operation, [])
     dashboard.reply("getOrganizationAssuranceAlerts", [])
     dashboard.reply("getNetworkSensorAlertsOverviewByMetric", [])
+    dashboard.reply("getOrganizationLoginSecurity", {"enforceTwoFactorAuth": True})
+    dashboard.reply("getOrganizationAdmins", [])
+    dashboard.reply("getOrganizationConfigurationChanges", [])
     dashboard.reply("getOrganizationSaml", {"enabled": True})
     dashboard.reply("getOrganizationSamlIdps", [])
     dashboard.reply(
