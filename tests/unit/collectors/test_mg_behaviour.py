@@ -824,6 +824,8 @@ class TestSchedule(MGBehaviour):
         ("operation", "group"),
         [
             (STATUSES, "mg_uplink_status"),
+            (BANDS_OP, "mg_cellular_config"),
+            (TOWERS_OP, "mg_cellular_config"),
             (ESIMS_OP, "mg_esims"),
             (HA_OP, "mg_ha"),
         ],
