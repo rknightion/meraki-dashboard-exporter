@@ -79,7 +79,24 @@ def _is_approved_sdk_argument(
 ) -> bool:
     """Whether a method object is passed through one exact approved facade seam."""
     call = parents.get(node)
-    if not isinstance(call, ast.Call) or node not in call.args[1:]:
+    if not isinstance(call, ast.Call) or not call.args:
+        return False
+    first = call.args[0]
+    if first is node:
+        if not any(
+            kw.arg == "expect"
+            and isinstance(kw.value, ast.Name)
+            and kw.value.id in {"list", "dict"}
+            for kw in call.keywords
+        ):
+            return False
+    elif not (
+        len(call.args) > 1
+        and call.args[1] is node
+        and isinstance(first, ast.Constant)
+        and isinstance(node, ast.Attribute)
+        and first.value == node.attr
+    ):
         return False
     func = call.func
     if not isinstance(func, ast.Attribute):
@@ -97,9 +114,11 @@ def _is_approved_sdk_argument(
     if exemption is None:
         return False
     receiver_name, _reason = exemption
+    if receiver_name == "_make_api_call":
+        return (
+            isinstance(receiver, ast.Name) and receiver.id == "self" and func.attr == receiver_name
+        )
     return (
-        isinstance(receiver, ast.Name) and receiver.id == "self" and func.attr == receiver_name
-    ) or (
         func.attr == "call"
         and isinstance(receiver, ast.Attribute)
         and isinstance(receiver.value, ast.Name)
@@ -119,6 +138,22 @@ def _display_path(path: Path) -> str:
 def test_698_no_raw_sdk_thread_calls_outside_facade() -> None:
     """All production SDK endpoints must cross ``MerakiApiFacade.call``."""
     assert _sdk_call_violations() == []
+
+
+def test_698_only_accepts_named_or_schema_checked_method_slots(tmp_path: Path) -> None:
+    """A method cannot hide in SDK arguments or an unrelated object's call."""
+    source = tmp_path / "slots.py"
+    method = "self.api.organizations.getOrganizationDevices"
+    source.write_text(
+        "async def fetch(self):\n"
+        f"    await facade_for(self).call({method}, 'org', expect=list)\n"
+        f"    await facade_for(self).call('getOrganizationDevices', {method}, 'org')\n"
+        f"    await facade_for(self).call({method}, 'org')\n"
+        f"    await other.call({method}, 'org', expect=dict)\n"
+        f"    await facade_for(self).call('wrong', {method})\n"
+        f"    await facade_for(self).call('getOrganizationDevices', other, {method})\n"
+    )
+    assert _sdk_call_violations((source,)) == [f"slots.py:{n}" for n in range(4, 8)]
 
 
 def test_698_rejects_run_in_executor_sdk_bypass(tmp_path: Path) -> None:

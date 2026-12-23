@@ -424,7 +424,7 @@ class MockAPIBuilder:
                 entry.call_count = 0
 
             handler = self._make_handler(scoped_entries)
-            setattr(module, method_name, MagicMock(side_effect=handler))
+            setattr(module, method_name, MagicMock(__name__=method_name, side_effect=handler))
 
     def _make_handler(
         self, scoped_entries: dict[tuple[str, ...], _MethodEntry]

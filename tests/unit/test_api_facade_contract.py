@@ -24,11 +24,14 @@ from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCol
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
 from meraki_dashboard_exporter.core.api_facade import (
     FacadeRateLimiterUnavailableError,
+    FacadeRateLimitExhaustedError,
     MerakiApiFacade,
     facade_for,
 )
 from meraki_dashboard_exporter.core.collector import MetricCollector
+from meraki_dashboard_exporter.core.error_handling import DataValidationError, RetryableAPIError
 from meraki_dashboard_exporter.services.inventory import OrganizationInventory
+from tests.helpers.mock_api import MockAPIBuilder
 
 _SOURCE_ROOT = Path(__file__).parents[2] / "src" / "meraki_dashboard_exporter"
 OwnerFamily = Literal[
@@ -180,6 +183,118 @@ def metric_facade(monkeypatch: pytest.MonkeyPatch) -> MerakiApiFacade:
             record_throttle_event=MagicMock(),
         ),
     )
+
+
+@pytest.mark.asyncio
+async def test_method_schema_preserves_or_unwraps_the_same_envelope(
+    metric_facade: MerakiApiFacade,
+) -> None:
+    """The method name drives pacing and schema errors, never the positional SDK arguments."""
+    envelope = {"items": [{"id": "one"}], "total": 12}
+    api = MockAPIBuilder().with_custom_response("getOrganizations", envelope).build()
+    method = api.organizations.getOrganizations
+    with pytest.raises(TypeError, match="expect"):
+        await metric_facade.call(method)
+    assert await metric_facade.call(method, expect=list) == envelope["items"]
+    assert await metric_facade.call(method, expect=dict, unwrap_items=False) == envelope
+    with pytest.raises(DataValidationError, match="getOrganizations: Expected dict, got list"):
+        await metric_facade.call(method, expect=dict)
+    assert method.call_count == 3
+
+
+@pytest.mark.asyncio
+async def test_preserving_an_envelope_does_not_bypass_throttle_detection(
+    metric_facade: MerakiApiFacade, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An exhausted error body is not valid data even when it includes items."""
+    monkeypatch.setattr("asyncio.sleep", AsyncMock())
+    method = MagicMock(
+        __name__="getOrganizations", return_value={"errors": ["too many requests"], "items": []}
+    )
+    success = MagicMock()
+    with pytest.raises(FacadeRateLimitExhaustedError) as raised:
+        await metric_facade.call(method, expect=dict, unwrap_items=False, on_success=success)
+    assert isinstance(raised.value.__cause__, RetryableAPIError)
+    assert method.call_count == 2
+    success.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("body", "authenticated", "status"),
+    [
+        ({"unexpected": True}, True, "200"),
+        ({"errors": ["invalid filter"], "items": []}, False, "exception"),
+    ],
+)
+async def test_inventory_auth_precedes_schema_but_follows_error_detection(
+    metric_facade: MerakiApiFacade, body: dict, authenticated: bool, status: str
+) -> None:
+    """The new method form must preserve inventory's latch even for invalid payloads."""
+    api = MockAPIBuilder().with_custom_response("getOrganizations", body).build()
+    inventory = OrganizationInventory(api, SimpleNamespace(meraki=SimpleNamespace(org_id=None)))
+    AsyncMerakiClient.record_auth_outcome(False)
+    with pytest.raises(DataValidationError, match="getOrganizations"):
+        await inventory.get_organizations()
+    assert AsyncMerakiClient.get_auth_ok() is authenticated
+
+    AsyncMerakiClient.record_auth_outcome(False)
+    with pytest.raises(DataValidationError, match="getOrganizations"):
+        await metric_facade.call(
+            api.organizations.getOrganizations,
+            expect=list,
+            total_pages="all",
+            on_success=lambda: AsyncMerakiClient.record_auth_outcome(True),
+        )
+    assert AsyncMerakiClient.get_auth_ok() is authenticated
+    attempts = MerakiApiFacade._attempts_total
+    assert attempts is not None
+    assert attempts.labels(operation="getOrganizations", status=status)._value.get() == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 404])
+async def test_inventory_only_latches_auth_failure_on_401(status: int) -> None:
+    """Policy-specific SDK errors must survive unchanged for inventory."""
+    error = APIError(
+        {"tags": ["org"], "operation": "getOrganizations"}, _FakePageResponse(status, {}, {})
+    )
+    api = MockAPIBuilder().with_error("getOrganizations", error).build()
+    inventory = OrganizationInventory(api, SimpleNamespace(meraki=SimpleNamespace(org_id=None)))
+    AsyncMerakiClient.record_auth_outcome(True)
+    with pytest.raises(APIError) as raised:
+        await inventory.get_organizations()
+    assert raised.value is error
+    assert AsyncMerakiClient.get_auth_ok() is (status != 401)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_method_wait_counts_once_without_an_attempt(
+    metric_facade: MerakiApiFacade,
+) -> None:
+    """A cancelled token wait never dispatches or signals transport success."""
+    waiting = asyncio.Event()
+
+    async def acquire(*args: object) -> None:
+        waiting.set()
+        await asyncio.Event().wait()
+
+    calls: list[str] = []
+    limiter = SimpleNamespace(acquire=acquire)
+    facade = MerakiApiFacade(rate_limiter=limiter, count_call=calls.append)
+    method = MagicMock(__name__="getOrganizations")
+    success = MagicMock()
+    task = asyncio.create_task(facade.call(method, expect=list, on_success=success))
+    await asyncio.wait_for(waiting.wait(), timeout=2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert calls == ["getOrganizations"]
+    method.assert_not_called()
+    success.assert_not_called()
+    attempts = MerakiApiFacade._attempts_total
+    assert attempts is not None
+    assert not next(iter(attempts.collect())).samples
 
 
 @pytest.mark.asyncio
@@ -451,8 +566,9 @@ def _counting_limiter() -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("schema", [False, True])
 async def test_paginated_fetch_paces_and_retries_per_page(
-    monkeypatch: pytest.MonkeyPatch, metric_facade: MerakiApiFacade
+    monkeypatch: pytest.MonkeyPatch, metric_facade: MerakiApiFacade, schema: bool
 ) -> None:
     """Five pages with one 429 on page 3: six page requests, six tokens, six attempts.
 
@@ -464,10 +580,14 @@ async def test_paginated_fetch_paces_and_retries_per_page(
     session = _FakePagedSession(5, throttle_once=frozenset({3}))
     sdk = Organizations(session)
 
+    calls: list[str] = []
+    metric_facade._count_call = calls.append
+    prefix = () if schema else ("getOrganizationDevices",)
     result = await metric_facade.call(
-        "getOrganizationDevices",
+        *prefix,
         sdk.getOrganizationDevices,
         "org-id",
+        expect=list if schema else None,
         org_id="org-id",
         total_pages="all",
         perPage=1000,
@@ -475,6 +595,7 @@ async def test_paginated_fetch_paces_and_retries_per_page(
 
     assert result == [{"serial": f"Q2XX-PAGE-{page:04d}"} for page in range(1, 6)]
     assert session.requested_pages == [1, 2, 3, 3, 4, 5]
+    assert calls == ["getOrganizationDevices"]
     assert session.first_params == {"perPage": 1000}
     limiter = metric_facade._rate_limiter
     assert limiter.acquire.await_count == 6
@@ -584,17 +705,20 @@ async def test_paginated_fetch_exhausts_retries_on_the_throttled_page_only(
 
 
 @pytest.mark.asyncio
-async def test_paginated_fetch_deadline_leaves_no_worker_thread_paging() -> None:
+@pytest.mark.parametrize("schema", [False, True])
+async def test_paginated_fetch_deadline_leaves_no_worker_thread_paging(schema: bool) -> None:
     """After the deadline no further page is requested by an abandoned worker thread."""
     session = _FakePagedSession(5, page_delay={2: 0.3})
     facade = _paged_facade(_counting_limiter(), deadline=0.1)
 
+    prefix = () if schema else ("getOrganizationDevices",)
     with pytest.raises(TimeoutError):
         await facade.call(
-            "getOrganizationDevices",
+            *prefix,
             Organizations(session).getOrganizationDevices,
             "org-id",
             total_pages="all",
+            expect=list if schema else None,
         )
 
     # Give an abandoned SDK page loop ample time to reach the later pages.
