@@ -671,7 +671,7 @@ class ClientsCollector(MetricCollector):
                 network_name=network_name,
                 error_type=type(e).__name__,
             )
-            self._track_error(ErrorCategory.API_CLIENT_ERROR)
+            self._track_logged_failure(e)
             return False
 
         # Accumulate for the aggregate INFO summary emitted by _collect_impl (F-171).
@@ -1505,7 +1505,7 @@ class ClientsCollector(MetricCollector):
                     batch_size=len(batch_ids),
                     error_type=type(e).__name__,
                 )
-                self._track_error(ErrorCategory.API_CLIENT_ERROR)
+                self._track_logged_failure(e)
                 # Continue with next batch
                 continue
 
@@ -1698,7 +1698,7 @@ class ClientsCollector(MetricCollector):
                     network_id=network_id,
                     error_type=type(e).__name__,
                 )
-                self._track_error(ErrorCategory.API_CLIENT_ERROR)
+                self._track_logged_failure(e)
                 # Continue with next client
                 continue
 
