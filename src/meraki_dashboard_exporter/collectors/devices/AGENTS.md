@@ -28,9 +28,10 @@ filenames, so a change to the MX coordinator does not reach them.
 ## Never clear a shared gauge's label series
 
 An org-wide sub-collector method runs once per org, concurrently across orgs, against one shared
-gauge instance. Clearing the gauge's series there wipes every other org's series mid-cycle. Stale
-label series after a status transition are removed by the metric expiration manager via
-`parent._set_metric` tracking instead.
+gauge instance. Clearing the gauge's series there wipes every other org's series mid-cycle. A gauge
+whose labels carry a state is set through `StateSeries` (`../subcollector_mixin.py`), which drops the
+one series the new state replaces. Other stale series are removed by the metric expiration manager
+via `parent._set_metric` tracking.
 
 ## Device family quirks
 
