@@ -10,6 +10,8 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import threading
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -97,13 +99,18 @@ class FakeDashboard:
     settings: Settings
     requests: list[Request] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # Set pause to hold each answer, and read most_at_once for the peak of requests in flight.
+    pause: float = 0.0
+    most_at_once: int = 0
+    _in_flight: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock)
     _replies: dict[str, list[_Reply]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Build the exporter's own client and replace only its network transport."""
         self.client = AsyncMerakiClient(self.settings)
         http = self.client.api._session._client
-        http._transport = httpx.MockTransport(self._answer)
+        http._transport = httpx.MockTransport(self._handle)
         http._mounts = {}
 
     @property
@@ -144,6 +151,17 @@ class FakeDashboard:
         """Return the requests sent for one operation, in order."""
         assert operation in OPERATIONS, f"{operation} is not a documented GET operation"
         return [item for item in self.requests if item.operation == operation]
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        with self._lock:
+            self._in_flight += 1
+            self.most_at_once = max(self.most_at_once, self._in_flight)
+        try:
+            time.sleep(self.pause)
+            return self._answer(request)
+        finally:
+            with self._lock:
+                self._in_flight -= 1
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api/v1")
@@ -255,6 +273,18 @@ class CollectorBehaviourTest(BaseCollectorTest):
         limiter = create_autospec(OrgRateLimiter, instance=True)
         limiter.acquire.return_value = 0.0
         return limiter
+
+    @pytest.fixture
+    def inventory(
+        self, mock_api: meraki.DashboardAPI, settings: Settings, rate_limiter: OrgRateLimiter
+    ) -> OrganizationInventory:
+        """Provide the inventory with the operator's network filter, as the manager builds it."""
+        return OrganizationInventory(
+            mock_api,
+            settings,
+            rate_limiter=rate_limiter,
+            network_filter=NetworkFilter(settings.network_filter),
+        )
 
     @pytest.fixture
     def published(self, isolated_registry: CollectorRegistry) -> PublishedMetrics:
