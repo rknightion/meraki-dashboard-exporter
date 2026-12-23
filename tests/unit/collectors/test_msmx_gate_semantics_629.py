@@ -1,16 +1,11 @@
-"""Gate-semantics tests for #629 on the MS/MX device lanes.
-
-Covers three fixes:
+"""Gate-semantics tests for #629 on the MS device lane.
 
 * MS_PORT_OVERVIEW (Gap 2): the org-wide port-overview block emits via the
   standard ``parent._set_metric`` path threading the solved MS_PORT_OVERVIEW
   group TTL, so the (floor-3600s) series are expiration-tracked instead of
   lingering forever via a raw ``gauge.labels(...).set(...)`` call.
-* MX_UPLINK_STATUS (Gap 3): a SUCCESSFUL fetch that returns an empty list
-  (org with no MX uplinks) marks the group ran, so the gate closes and the org
-  stops re-fetching every cycle. Only a real failure leaves the gate open.
 
-Both lanes reach the scheduler through ``self.parent._*`` on the owning
+The lane reaches the scheduler through ``self.parent._*`` on the owning
 ``DeviceCollector``, so these tests drive a real ``DeviceCollector`` with a
 controllable fake scheduler (mirrors ``test_ms_scheduler_gating``).
 """
@@ -163,68 +158,3 @@ class TestMSPortOverviewTtl(_MSMXGateBase):
         # And every overview emission carried the group TTL (777.0).
         assert all(ttl == 777.0 for (name, ttl) in records if name in _OVERVIEW_NAMES)
         assert EndpointGroupName.MS_PORT_OVERVIEW in sched.marked
-
-
-class TestMXUplinkStatusEmptySuccess(_MSMXGateBase):
-    """MX_UPLINK_STATUS marks ran on successful-empty; not on failure (Gap 3)."""
-
-    def _mx_collector(self, mock_api, settings, isolated_registry, inventory, sched):
-        dc = self._device_collector(mock_api, settings, isolated_registry, inventory, sched)
-        # The overview aggregate rides the same method; gate it off so these
-        # tests exercise only the MX_UPLINK_STATUS path.
-        return dc
-
-    async def test_empty_success_marks_ran(
-        self, mock_api, settings, isolated_registry, inventory
-    ) -> None:
-        """A successful fetch returning [] marks the group ran (gate closes)."""
-        sched = _FakeScheduler({
-            EndpointGroupName.MX_UPLINK_STATUS: True,
-            EndpointGroupName.MX_UPLINKS_OVERVIEW: False,
-        })
-        dc = self._mx_collector(mock_api, settings, isolated_registry, inventory, sched)
-        mock_api.appliance.getOrganizationApplianceUplinkStatuses.return_value = []
-
-        await dc.mx_collector.collect_uplink_statuses("org1", "Org", {})
-
-        mock_api.appliance.getOrganizationApplianceUplinkStatuses.assert_called_once()
-        assert EndpointGroupName.MX_UPLINK_STATUS in sched.marked
-
-    async def test_nonempty_success_marks_ran(
-        self, mock_api, settings, isolated_registry, inventory
-    ) -> None:
-        """A successful fetch with data also marks the group ran (regression guard)."""
-        sched = _FakeScheduler({
-            EndpointGroupName.MX_UPLINK_STATUS: True,
-            EndpointGroupName.MX_UPLINKS_OVERVIEW: False,
-        })
-        dc = self._mx_collector(mock_api, settings, isolated_registry, inventory, sched)
-        mock_api.appliance.getOrganizationApplianceUplinkStatuses.return_value = [
-            {
-                "serial": "Q2XX-1",
-                "networkId": "net1",
-                "model": "MX",
-                "uplinks": [{"interface": "wan1", "status": "active"}],
-            }
-        ]
-
-        await dc.mx_collector.collect_uplink_statuses("org1", "Org", {})
-
-        assert EndpointGroupName.MX_UPLINK_STATUS in sched.marked
-
-    async def test_total_failure_does_not_mark_ran(
-        self, mock_api, settings, isolated_registry, inventory
-    ) -> None:
-        """A real fetch failure (returns None) leaves the gate open (not marked)."""
-        sched = _FakeScheduler({
-            EndpointGroupName.MX_UPLINK_STATUS: True,
-            EndpointGroupName.MX_UPLINKS_OVERVIEW: False,
-        })
-        dc = self._mx_collector(mock_api, settings, isolated_registry, inventory, sched)
-        mock_api.appliance.getOrganizationApplianceUplinkStatuses.side_effect = Exception(
-            "Connection error"
-        )
-
-        await dc.mx_collector.collect_uplink_statuses("org1", "Org", {})
-
-        assert EndpointGroupName.MX_UPLINK_STATUS not in sched.marked

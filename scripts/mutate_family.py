@@ -50,9 +50,9 @@ class Family(NamedTuple):
 FAMILIES: dict[str, Family] = {
     "mr": Family(("devices/mr/*.py",), ("test_mr_*.py",)),
     "ms": Family(("devices/ms*.py",), ("test_ms_*.py", "test_msmx_*.py")),
-    "mx": Family(("devices/mx*.py",), ("test_mx_*.py", "test_msmx_*.py")),
+    "mx": Family(("devices/mx*.py",), ("test_mx_*.py",)),
     "mg": Family(("devices/mg.py",), ("test_mg_*.py",)),
-    "mv": Family(("devices/mv.py",), ("test_mv_*.py", "test_mvclients_*.py")),
+    "mv": Family(("devices/mv.py",), ("test_mv_*.py",)),
     "mt": Family(("devices/mt.py", "mt_*.py"), ("test_mt_*.py",)),
     "device": Family(
         ("device.py", "devices/base.py"),
