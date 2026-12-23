@@ -970,10 +970,7 @@ class OrganizationCollector(MetricCollector):
         org_data = {"id": org_id, "name": org_name}
         org_labels = create_org_labels(org_data)
 
-        if self._networks_total:
-            self._networks_total.labels(**org_labels).set(total_networks)
-        else:
-            logger.error("_networks_total metric not initialized")
+        self._set_metric(self._networks_total, org_labels, total_networks)
 
         # Emit the network_id -> network_name join backbone (#534 NI-1). One
         # series (value 1) per NetworkFilter-allowed network, straight from the
@@ -1363,9 +1360,8 @@ class OrganizationCollector(MetricCollector):
             )
 
         # Fetch succeeded — record the group ran so gating stretches from here.
-        # (These two gauges use direct .set(), not _set_metric, so no per-series
-        # TTL applies — they never enter expiration tracking.)
         self._mark_group_ran(EndpointGroupName.ORG_PACKET_CAPTURES)
+        ttl = self._group_ttl_seconds(EndpointGroupName.ORG_PACKET_CAPTURES)
 
         # Extract meta counts
         if isinstance(response, dict) and "meta" in response and "counts" in response["meta"]:
@@ -1379,9 +1375,11 @@ class OrganizationCollector(MetricCollector):
             org_labels = create_org_labels(org_data)
 
             if total is not None:
-                self._packetcaptures_total.labels(**org_labels).set(total)
+                self._set_metric(self._packetcaptures_total, org_labels, total, ttl_seconds=ttl)
             if remaining is not None:
-                self._packetcaptures_remaining.labels(**org_labels).set(remaining)
+                self._set_metric(
+                    self._packetcaptures_remaining, org_labels, remaining, ttl_seconds=ttl
+                )
 
             logger.debug(
                 "Collected packet capture metrics",
