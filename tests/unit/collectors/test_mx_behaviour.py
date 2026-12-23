@@ -1437,6 +1437,22 @@ class TestFailures(MXBehaviour):
                 assert present(published, other) == {True}, other
         assert error_count(published) == (0 if status == 400 and operation in OPTIONAL else 1)
 
+    @pytest.mark.parametrize(
+        ("operation", "group"),
+        [(op, group) for group, ops in SELF_PACED.items() if len(ops) > 1 for op in ops],
+    )
+    async def test_failed_setting_does_not_stop_the_others(
+        self, collector, dashboard, published, operation: str, group: str
+    ) -> None:
+        """Each setting has its own operation, so one that fails costs only its own series."""
+        serve(dashboard)
+        dashboard.reply(operation, EXHAUSTED)
+
+        await collector.collect()
+
+        for other in SELF_PACED[group]:
+            assert present(published, other) == {other != operation}, other
+
     async def test_vpn_requests_fail_apart(self, collector, dashboard, published) -> None:
         """The two VPN requests share a group and not a failure."""
         serve(dashboard)
