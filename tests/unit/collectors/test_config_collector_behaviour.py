@@ -363,6 +363,16 @@ class TestConfigurationChanges(ConfigBehaviourTest):
         requests = dashboard.sent("getOrganizationConfigurationChanges")
         assert [float(item.query["timespan"]) for item in requests] == [86400, 86400]
 
+    async def test_a_row_without_a_time_is_left_out(self, collector, dashboard, published) -> None:
+        """Current behaviour, unconfirmed: the reference gives every row a ``ts``."""
+        broken = change()
+        del broken["ts"]
+        dashboard.reply("getOrganizationConfigurationChanges", [broken, change(), change()])
+
+        await collector.collect()
+
+        assert published.value("meraki_org_configuration_changes_count", org_id="1") == 2
+
     async def test_no_changes(self, collector, dashboard, published) -> None:
         """An empty change log reads 0, not absent."""
         dashboard.reply("getOrganizationConfigurationChanges", [])
@@ -595,6 +605,17 @@ class ScheduledConfigTest(ConfigBehaviourTest):
 class TestInterval(ScheduledConfigTest):
     """How often the operations are asked."""
 
+    async def test_each_request_is_charged_to_its_organisation_and_operation(
+        self, collector, dashboard, rate_limiter
+    ) -> None:
+        """The rate limiter's own metrics carry these two values as org_id and endpoint."""
+        await collector.collect()
+
+        charged = [call.args for call in rate_limiter.acquire.await_args_list]
+        assert {item for item in charged if item[1] in FAMILIES} == {
+            ("1", operation) for operation in FAMILIES
+        }
+
     async def test_nothing_is_asked_twice_within_the_interval(
         self, collector, scheduler, dashboard, inventory
     ) -> None:
@@ -677,13 +698,15 @@ class TestExpiry(ScheduledConfigTest):
         now = 1_000_000.0
         monkeypatch.setattr(metric_expiration, "time", SimpleNamespace(time=lambda: now))
 
-        def families() -> set[str]:
-            return {name for name in ALL if published.series(name)}
+        def series() -> dict[str, Any]:
+            return {name: found for name in ALL if (found := published.series(name))}
 
         await collector.collect()
+        collected = series()
+        assert set(collected) == ALL
         now += 5900
         await manager._cleanup_expired_metrics()
-        assert families() == ALL
+        assert series() == collected
         now += 200
         await manager._cleanup_expired_metrics()
-        assert families() == set()
+        assert series() == {}
