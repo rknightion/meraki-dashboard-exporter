@@ -693,13 +693,24 @@ class TestPerFetchDeadline:
         assert instance.tracked_errors == []
 
     def test_only_whole_org_coordinators_opt_out(self) -> None:
-        """Only the six whole-sweep coordinators omit the fetch deadline."""
+        """Only coordinators that sweep a whole organisation omit the fetch deadline."""
         source_root = Path(__file__).resolve().parents[1] / "src"
         expected = {
             ("meraki_dashboard_exporter/collectors/device.py", "_collect_org_devices"),
             (
                 "meraki_dashboard_exporter/collectors/devices/mr/firewall.py",
                 "collect_ssid_firewall",
+            ),
+            # Client logs ask every wireless network for its clients, then every client for its
+            # signal. Each of those requests, and the packet loss one, has its own deadline. The
+            # first method calls the second, so a deadline on either would end the whole sweep.
+            (
+                "meraki_dashboard_exporter/collectors/devices/mr/client_logs.py",
+                "collect_client_logs",
+            ),
+            (
+                "meraki_dashboard_exporter/collectors/devices/mr/client_logs.py",
+                "_collect_signal_quality",
             ),
             (
                 "meraki_dashboard_exporter/collectors/network_health.py",
