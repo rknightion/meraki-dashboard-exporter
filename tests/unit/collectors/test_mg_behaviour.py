@@ -322,6 +322,18 @@ class TestUplinks(MGBehaviour):
         assert published.series(ROAMING) == {}
         assert published.series(ERRORS) == {}
 
+    async def test_fields_the_document_does_not_name(self, collector, dashboard, published) -> None:
+        """A new API field does not cost the readings beside it."""
+        serve(dashboard)
+        dashboard.reply(STATUSES, [{**status_row(uplink(added=1)), "added": {"nested": True}}])
+        dashboard.reply(ESIMS_OP, items({**esim(), "added": True}))
+        dashboard.reply(HA_OP, [{**ha_row(), "added": True}])
+
+        await collector.collect()
+
+        for metric in (INFO, ESIM_INFO, HA_ENABLED):
+            assert published.value(metric, serial=GATEWAY) == 1, metric
+
     async def test_each_interface_and_gateway(self, collector, dashboard, published) -> None:
         """Every uplink of every gateway has its own series."""
         serve(dashboard, [device(), device(OTHER)])
@@ -412,12 +424,13 @@ class TestUplinks(MGBehaviour):
         dashboard.reply(HA_OP, [ha_row(OTHER)], organizationId="2")
         dashboard.reply(ESIMS_OP, items(esim(OTHER)), organizationId="2")
         dashboard.reply(TOWERS_OP, items(tower(OTHER)), organizationId="2")
+        dashboard.reply(BANDS_OP, items(bands(OTHER)), organizationId="2")
         await collector.collect()
         await inventory.invalidate()
 
         await collector.collect()
 
-        for metric in (INFO, HA_ROLE, ESIM_INFO):
+        for metric in (INFO, HA_ROLE, ESIM_INFO, BANDS, CELL):
             owners = {(dict(k)["org_id"], dict(k)["serial"]) for k in published.series(metric)}
             assert owners == {("1", GATEWAY), ("2", OTHER)}, metric
 
@@ -618,6 +631,15 @@ class TestEsims(MGBehaviour):
         assert published.value(ESIMS, org_id="1") == 1
         assert published.value(ESIM_INFO, eid=EID, serial="", network_id="", provider="") == 1
 
+    async def test_no_activated_profile(self, collector, dashboard, published) -> None:
+        """A profile that is not in use names no provider."""
+        serve(dashboard)
+        dashboard.reply(ESIMS_OP, items(esim(profiles=[("disabled", "Old")])))
+
+        await collector.collect()
+
+        assert published.value(ESIM_INFO, eid=EID, provider="") == 1
+
     async def test_moved_esim_has_one_series(
         self, collector, dashboard, published, inventory
     ) -> None:
@@ -734,6 +756,8 @@ class TestNetworkFilter(MGBehaviour):
 
         await collector.collect()
 
+        # The count is the whole organisation's inventory. Current behaviour, unconfirmed.
+        assert published.value(ESIMS, org_id="1") == 2
         for metric in ALL_METRICS:
             if metric == ESIMS:
                 continue
