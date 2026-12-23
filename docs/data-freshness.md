@@ -53,8 +53,8 @@ solved interval among its own enabled, gated groups (`MetricCollector.collector_
 
 Every collector also has an independent per-run timeout budget
 (`MERAKI_EXPORTER_COLLECTORS__COLLECTOR_TIMEOUT`, default 240s) — a slow API response can push a
-single cycle's effective staleness past the nominal interval; the next scheduled run still starts
-on time, it just skips whatever the timed-out cycle didn't finish.
+single cycle's effective staleness past the nominal interval. Groups left unfinished are retried
+according to the [failure-retry spacing](observability/scheduler.md#failure-retry-spacing).
 
 ### Approximate cadence by collector (default settings, small-to-medium estate)
 

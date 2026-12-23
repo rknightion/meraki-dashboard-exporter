@@ -118,14 +118,18 @@ or a staleness rule.
 
 `meraki_ms_poe_network_total_energy_joules` used to read `0` for every network with a switch when
 the port usage request failed or port metrics were switched off. The series is now absent until at
-least one switch in the network has an energy reading.
+least one switch in the network has an energy reading. The total includes only switches with a
+reading, so it can be incomplete if some readings are missing.
 
 ### Failed SAML and change log requests no longer read as 0
 
 `meraki_org_saml_enabled`, `meraki_org_saml_idps` and `meraki_org_configuration_changes_count` used
-to read `0` when Meraki answered their request with a 400 or 404. They are now absent, and the failure
-is counted in `meraki_exporter_collector_errors_total`. The login security, SAML and change log series
-also expire when their requests keep failing, instead of holding the last value until a restart.
+to read `0` when Meraki answered their request with a 400 or 404. A failed request now leaves the
+affected series absent if it has never been collected, or at its last value until it expires. The
+failure is counted in `meraki_exporter_collector_errors_total`. When the SAML settings request
+succeeds but the identity provider request fails, the enabled series is still refreshed. Login
+security and change log series also expire when their requests keep failing, instead of holding the
+last value until a restart.
 
 ### More failures reach the collector error counter
 
