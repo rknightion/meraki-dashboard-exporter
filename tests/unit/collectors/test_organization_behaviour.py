@@ -1246,11 +1246,17 @@ class TestWebhookLog(OrganizationBehaviour):
 class TestMissingFigures(OrganizationBehaviour):
     """docs/upgrading.md: a series without a reading is absent and does not read 0."""
 
-    @pytest.mark.parametrize(
+    left_out = pytest.mark.parametrize(
         ("operation", "body", "absent", "present"),
         [
             *(
-                pytest.param(board, [top("a", None), top("b")], [], [(metric, 1)], id=board)
+                pytest.param(
+                    board,
+                    [top(BODIES[board][0]["name"], None), top("b")],
+                    [],
+                    [(metric, 1)],
+                    id=board,
+                )
                 for board, (metric, _) in TestTopUsage.BOARDS.items()
             ),
             pytest.param(
@@ -1293,6 +1299,8 @@ class TestMissingFigures(OrganizationBehaviour):
             ),
         ],
     )
+
+    @left_out
     async def test_a_figure_that_is_left_out(
         self, operation, body, absent, present, collector, dashboard, published
     ) -> None:
@@ -1304,6 +1312,32 @@ class TestMissingFigures(OrganizationBehaviour):
         assert {name: published.series(name) for name in absent} == {name: {} for name in absent}
         assert [(name, len(published.series(name))) for name, _ in present] == present
         assert published.series(ERRORS) == {}
+
+    async def test_a_licence_count_that_goes_is_dropped(
+        self, collector, dashboard, published
+    ) -> None:
+        """The other device types of the same overview are still published."""
+        both = {**co_termination(), "licensedDeviceCounts": {"MS": 3, "MR": 2}}
+        dashboard.reply(LICENCES, both)
+        await collector.collect()
+        dashboard.reply(LICENCES, {**both, "licensedDeviceCounts": {"MS": 3, "MR": None}})
+        await self.next_run(collector)
+
+        assert by(published, "meraki_org_licenses", "license_type") == {"MS": 3}
+        assert published.series(ERRORS) == {}
+
+    @left_out
+    async def test_a_figure_that_goes_is_dropped(
+        self, operation, body, absent, present, collector, dashboard, published
+    ) -> None:
+        """An earlier value says nothing about an answer that leaves the figure out."""
+        await collector.collect()
+        assert all(published.series(name) for name in absent)
+        dashboard.reply(operation, body)
+        await self.next_run(collector)
+
+        assert {name: published.series(name) for name in absent} == {name: {} for name in absent}
+        assert [(name, len(published.series(name))) for name, _ in present] == present
 
 
 class TestNetworkFilter(OrganizationBehaviour):

@@ -204,6 +204,31 @@ class TestHealth(InsightBehaviourTest):
         found = {other for other, _, _, _ in READINGS if published.series(f"{PREFIX}{other}")}
         assert found == {other for other, _, _, _ in READINGS} - {name}
 
+    @pytest.mark.parametrize(("name", "field"), [item[:2] for item in READINGS])
+    async def test_a_reading_that_goes_is_dropped(
+        self, name, field, collector, dashboard, published
+    ) -> None:
+        """An earlier value says nothing about a bucket without that reading."""
+        await collector.collect()
+        dashboard.reply(HEALTH, [bucket(**{field: None})], networkId="N_1")
+        await collector.collect()
+
+        found = {other for other, _, _, _ in READINGS if published.series(f"{PREFIX}{other}")}
+        assert found == {other for other, _, _, _ in READINGS} - {name}
+
+    async def test_an_hour_without_a_reading_drops_them_all(
+        self, collector, dashboard, published
+    ) -> None:
+        """No complete bucket is left to read. The other network keeps its own series."""
+        dashboard.reply(HEALTH, [bucket()], networkId="N_2")
+        await collector.collect()
+        dashboard.reply(HEALTH, [], networkId="N_1")
+        await collector.collect()
+
+        for name, _, _, _ in READINGS:
+            networks = {dict(key)["network_id"] for key in published.series(f"{PREFIX}{name}")}
+            assert networks == {"N_2"}
+
     async def test_zero_is_a_reading(self, collector, dashboard, published) -> None:
         """No loss and no clients are measurements."""
         dashboard.reply(
