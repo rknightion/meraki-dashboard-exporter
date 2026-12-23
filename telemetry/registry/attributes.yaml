@@ -1,32 +1,217 @@
 file_format: definition/2
 
-# Label keys of the exporter's own metrics, as published.
+# Label keys of the exporter's metrics, as published.
 attributes:
+  - key: account_status
+    type: string
+    stability: stable
+    brief: "Status of the administrator account."
+    examples: ["ok"]
+  - key: alert_type
+    type: string
+    stability: stable
+    brief: "Meraki alert type."
+    examples: ["example"]
+  - key: apn
+    type: string
+    stability: stable
+    brief: "Access point name of the cellular connection."
+    examples: ["internet"]
+  - key: application_id
+    type: string
+    stability: stable
+    brief: "Meraki Insight application ID."
+    examples: ["1234"]
+  - key: authentication_method
+    type: string
+    stability: stable
+    brief: "How the administrator signs in."
+    examples: ["example"]
+  - key: band
+    type: string
+    stability: stable
+    brief: "Radio band in GHz."
+    examples: ["5"]
+  - key: blocked
+    type: string
+    stability: stable
+    brief: "Whether the appliance blocked the event: true, false or unknown."
+    examples: ["true"]
   - key: cache_type
     type: string
     stability: stable
     brief: "Which inventory cache."
     examples: ["example"]
+  - key: category
+    type: string
+    stability: stable
+    brief: "Category of the alert or application."
+    examples: ["example"]
+  - key: category_type
+    type: string
+    stability: stable
+    brief: "Type of the alert category."
+    examples: ["example"]
+  - key: cell_id
+    type: string
+    stability: stable
+    brief: "ID of the serving cell."
+    examples: ["example"]
+  - key: client_id
+    type: string
+    stability: stable
+    brief: "Meraki client ID."
+    examples: ["k123456"]
   - key: commit
     type: string
     stability: stable
     brief: "Commit the build was produced from."
+    examples: ["example"]
+  - key: connection_type
+    type: string
+    stability: stable
+    brief: "Radio access technology."
+    examples: ["LTE"]
+  - key: controller_serial
+    type: string
+    stability: stable
+    brief: "Cloud ID of the wireless controller an access point joined."
+    examples: ["example"]
+  - key: country_code
+    type: string
+    stability: stable
+    brief: "Two-letter country code."
+    examples: ["example"]
+  - key: description
+    type: string
+    stability: stable
+    brief: "Client description."
+    examples: ["laptop"]
+  - key: device_type
+    type: string
+    stability: stable
+    brief: "Device family, the first letters of the model."
+    examples: ["MR"]
+  - key: direction
+    type: string
+    stability: stable
+    brief: "Direction of traffic or of a state change."
+    examples: ["rx"]
+  - key: duplex
+    type: string
+    stability: stable
+    brief: "Duplex mode of the port."
+    examples: ["full"]
+  - key: eid
+    type: string
+    stability: stable
+    brief: "EID of the eSIM."
     examples: ["example"]
   - key: endpoint
     type: string
     stability: stable
     brief: "Meraki API operation, without identifiers."
     examples: ["example"]
+  - key: error_type
+    type: string
+    stability: stable
+    brief: "Kind of error."
+    examples: ["example"]
   - key: event
     type: string
     stability: stable
     brief: "Built-in data-log event name."
+    examples: ["example"]
+  - key: event_type
+    type: string
+    stability: stable
+    brief: "Kind of security event."
+    examples: ["example"]
+  - key: failure_step
+    type: string
+    stability: stable
+    brief: "Connection step that failed."
+    examples: ["dhcp"]
+  - key: feature
+    type: string
+    stability: stable
+    brief: "Short name of the Early Access feature."
+    examples: ["has_beta_api"]
+  - key: firmware
+    type: string
+    stability: stable
+    brief: "Firmware version."
+    examples: ["example"]
+  - key: gateway_serial
+    type: string
+    stability: stable
+    brief: "Serial of the gateway a sensor uses."
     examples: ["example"]
   - key: group
     type: string
     stability: stable
     brief: "Adaptive scheduler endpoint group."
     examples: ["device_availability"]
+  - key: hostname
+    type: string
+    stability: stable
+    brief: "Client host name."
+    examples: ["laptop"]
+  - key: interface
+    type: string
+    stability: stable
+    brief: "Uplink interface."
+    examples: ["wan1"]
+  - key: ip
+    type: string
+    stability: stable
+    brief: "IPv4 address."
+    examples: ["192.0.2.1"]
+  - key: ip6
+    type: string
+    stability: stable
+    brief: "Global IPv6 address."
+    examples: ["2001:db8::1"]
+  - key: is_allowed
+    type: string
+    stability: stable
+    brief: "Whether the DHCP server is on the allow list."
+    examples: ["true"]
+  - key: is_default
+    type: string
+    stability: stable
+    brief: "Whether the RF profile is the default one."
+    examples: ["true"]
+  - key: lag_id
+    type: string
+    stability: stable
+    brief: "Link aggregation group ID."
+    examples: ["example"]
+  - key: license_type
+    type: string
+    stability: stable
+    brief: "Meraki licence type."
+    examples: ["example"]
+  - key: link_speed
+    type: string
+    stability: stable
+    brief: "Link speed of the port."
+    examples: ["example"]
+  - key: mac
+    type: string
+    stability: stable
+    brief: "MAC address."
+    examples: ["example"]
+  - key: manufacturer
+    type: string
+    stability: stable
+    brief: "Client device manufacturer."
+    examples: ["Example"]
+  - key: media
+    type: string
+    stability: stable
+    brief: "Port media type."
+    examples: ["rj45"]
   - key: method
     type: string
     stability: stable
@@ -35,60 +220,315 @@ attributes:
   - key: metric
     type: string
     stability: stable
-    brief: "Metric family."
+    brief: "Metric family, or the kind of sensor reading."
     examples: ["example"]
   - key: metric_name
     type: string
     stability: stable
     brief: "Metric family."
     examples: ["example"]
+  - key: mode
+    type: string
+    stability: stable
+    brief: "Mode of the feature or device."
+    examples: ["example"]
+  - key: model
+    type: string
+    stability: stable
+    brief: "Device model."
+    examples: ["MR46"]
+  - key: name
+    type: string
+    stability: stable
+    brief: "Name of the device or application."
+    examples: ["example"]
+  - key: nat_type
+    type: string
+    stability: stable
+    brief: "Kind of NAT rule."
+    examples: ["example"]
   - key: network_id
     type: string
     stability: stable
     brief: "Meraki network ID."
+    examples: ["example"]
+  - key: network_name
+    type: string
+    stability: stable
+    brief: "Meraki network name."
     examples: ["example"]
   - key: operation
     type: string
     stability: stable
     brief: "Meraki SDK operation."
     examples: ["example"]
+  - key: opt_in_id
+    type: string
+    stability: stable
+    brief: "Early Access opt-in ID."
+    examples: ["123"]
   - key: org_id
     type: string
     stability: stable
     brief: "Meraki organisation ID."
+    examples: ["example"]
+  - key: org_name
+    type: string
+    stability: stable
+    brief: "Meraki organisation name."
+    examples: ["example"]
+  - key: peer_network_id
+    type: string
+    stability: stable
+    brief: "Network ID of the VPN peer."
+    examples: ["N_123"]
+  - key: peer_type
+    type: string
+    stability: stable
+    brief: "Kind of VPN peer."
     examples: ["example"]
   - key: phase
     type: string
     stability: stable
     brief: "Bounded task lifecycle phase."
     examples: ["task_group"]
+  - key: port_id
+    type: string
+    stability: stable
+    brief: "Port ID."
+    examples: ["1"]
+  - key: port_name
+    type: string
+    stability: stable
+    brief: "Port name."
+    examples: ["uplink"]
+  - key: press_type
+    type: string
+    stability: stable
+    brief: "How the button was pressed."
+    examples: ["example"]
+  - key: priority
+    type: string
+    stability: stable
+    brief: "Priority of the IDS rule."
+    examples: ["example"]
+  - key: product_type
+    type: string
+    stability: stable
+    brief: "Meraki product type."
+    examples: ["wireless"]
   - key: profile
     type: string
     stability: stable
     brief: "Active collection profile."
     examples: ["example"]
+  - key: profile_id
+    type: string
+    stability: stable
+    brief: "Camera quality and retention profile ID."
+    examples: ["123"]
+  - key: provider
+    type: string
+    stability: stable
+    brief: "Cellular provider."
+    examples: ["example"]
+  - key: psu_model
+    type: string
+    stability: stable
+    brief: "Model of the power supply."
+    examples: ["example"]
+  - key: psu_serial
+    type: string
+    stability: stable
+    brief: "Serial of the power supply."
+    examples: ["example"]
+  - key: quality
+    type: string
+    stability: stable
+    brief: "Camera video quality."
+    examples: ["High"]
+  - key: radio_index
+    type: string
+    stability: stable
+    brief: "Index of the radio in the access point."
+    examples: ["0"]
+  - key: related_serial
+    type: string
+    stability: stable
+    brief: "Serial of the device related to the sensor."
+    examples: ["example"]
+  - key: resolution
+    type: string
+    stability: stable
+    brief: "Camera video resolution."
+    examples: ["1920x1080"]
+  - key: result
+    type: string
+    stability: stable
+    brief: "Outcome of the operation."
+    examples: ["applied"]
   - key: retry_reason
     type: string
     stability: stable
     brief: "Why the request was retried."
     examples: ["example"]
+  - key: rf_profile_id
+    type: string
+    stability: stable
+    brief: "RF profile ID."
+    examples: ["123"]
+  - key: rf_profile_name
+    type: string
+    stability: stable
+    brief: "RF profile name."
+    examples: ["example"]
+  - key: roaming_status
+    type: string
+    stability: stable
+    brief: "Roaming state: home, roaming or unknown."
+    examples: ["home"]
+  - key: role
+    type: string
+    stability: stable
+    brief: "Role in a stack or a high-availability pair."
+    examples: ["example"]
+  - key: rule_type
+    type: string
+    stability: stable
+    brief: "Kind of firewall rule."
+    examples: ["example"]
+  - key: ruleset
+    type: string
+    stability: stable
+    brief: "Intrusion detection ruleset."
+    examples: ["example"]
+  - key: sensor_serial
+    type: string
+    stability: stable
+    brief: "Serial of the sensor."
+    examples: ["example"]
+  - key: serial
+    type: string
+    stability: stable
+    brief: "Device serial."
+    examples: ["example"]
   - key: severity
     type: string
     stability: stable
-    brief: "Severity of the warning."
+    brief: "Severity of the alert or warning."
+    examples: ["example"]
+  - key: signal_type
+    type: string
+    stability: stable
+    brief: "Kind of cellular signal."
+    examples: ["example"]
+  - key: slot
+    type: string
+    stability: stable
+    brief: "Slot of the SIM or power supply."
+    examples: ["1"]
+  - key: ssid
+    type: string
+    stability: stable
+    brief: "Wireless network name or number."
+    examples: ["example"]
+  - key: stack_id
+    type: string
+    stability: stable
+    brief: "Switch stack ID."
+    examples: ["example"]
+  - key: standard
+    type: string
+    stability: stable
+    brief: "Power over Ethernet standard."
+    examples: ["example"]
+  - key: stat
+    type: string
+    stability: stable
+    brief: "Statistic: min or max."
+    examples: ["max"]
+  - key: stat_type
+    type: string
+    stability: stable
+    brief: "Connection step counted."
+    examples: ["assoc"]
+  - key: state
+    type: string
+    stability: stable
+    brief: "Spanning tree state."
     examples: ["example"]
   - key: status
     type: string
     stability: stable
-    brief: "Outcome of the request attempt."
+    brief: "State of the item, or outcome of the request attempt."
     examples: ["success"]
   - key: status_code
     type: string
     stability: stable
     brief: "HTTP status code."
     examples: ["200"]
+  - key: subnet
+    type: string
+    stability: stable
+    brief: "Subnet in CIDR form."
+    examples: ["192.0.2.0/24"]
+  - key: tac
+    type: string
+    stability: stable
+    brief: "Tracking area code of the serving cell."
+    examples: ["example"]
+  - key: tag
+    type: string
+    stability: stable
+    brief: "Network tag."
+    examples: ["example"]
+  - key: threat_type
+    type: string
+    stability: stable
+    brief: "Air Marshal threat type."
+    examples: ["rogue"]
+  - key: traffic_class
+    type: string
+    stability: stable
+    brief: "Wireless traffic class."
+    examples: ["voice"]
+  - key: type
+    type: string
+    stability: stable
+    brief: "Kind of item counted."
+    examples: ["example"]
+  - key: utilization_type
+    type: string
+    stability: stable
+    brief: "Share of channel use: total, wifi or non_wifi."
+    examples: ["total"]
+  - key: validation_error
+    type: string
+    stability: stable
+    brief: "Why the webhook was rejected."
+    examples: ["example"]
   - key: version
     type: string
     stability: stable
     brief: "Exporter build version."
     examples: ["example"]
+  - key: vlan
+    type: string
+    stability: stable
+    brief: "VLAN ID."
+    examples: ["10"]
+  - key: warning_type
+    type: string
+    stability: stable
+    brief: "Kind of port warning."
+    examples: ["example"]
+  - key: zone_id
+    type: string
+    stability: stable
+    brief: "Camera analytics zone ID."
+    examples: ["0"]
+  - key: zone_name
+    type: string
+    stability: stable
+    brief: "Camera analytics zone name."
+    examples: ["entrance"]

@@ -1,0 +1,684 @@
+file_format: definition/2
+
+# MR access point metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_mr_aggregation_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point port aggregation enabled status (1 = enabled, 0 = disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_aggregation_speed_mbps
+    instrument: gauge
+    unit: "Mbit/s"
+    stability: stable
+    brief: "Access point total aggregated port speed in Mbps"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_clients_connected
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Number of clients connected to access point"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_connection_stats_count
+    instrument: gauge
+    unit: "{connection}"
+    stability: stable
+    brief: "Wireless connection statistics over the last 30 minutes (assoc/auth/dhcp/dns/success)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: stat_type
+        requirement_level: required
+  - name: meraki_mr_cpu_load_5min
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Access point 5-minute load average per core, percent (100 = one runnable task per core)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_network_packet_loss_downstream_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Downstream packet loss percentage for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packet_loss_total_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Total packet loss percentage for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packet_loss_upstream_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Upstream packet loss percentage for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packets_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total packets (upstream + downstream) for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packets_downstream_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total downstream packets for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packets_downstream_lost_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Downstream packets lost for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packets_lost_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total packets lost (upstream + downstream) for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packets_upstream_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total upstream packets for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_network_packets_upstream_lost_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Upstream packets lost for network (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+  - name: meraki_mr_packet_loss_downstream_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Downstream packet loss percentage for access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packet_loss_total_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Total packet loss percentage for access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packet_loss_upstream_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Upstream packet loss percentage for access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packets_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total packets (upstream + downstream) for access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packets_downstream_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total downstream packets transmitted by access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packets_downstream_lost_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Downstream packets lost by access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packets_lost_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total packets lost (upstream + downstream) for access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packets_upstream_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Total upstream packets received by access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_packets_upstream_lost_count
+    instrument: gauge
+    unit: "{packet}"
+    stability: stable
+    brief: "Upstream packets lost by access point (5-minute window)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_port_link_negotiation_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point port link negotiation information"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_name
+        requirement_level: required
+      - ref: duplex
+        requirement_level: required
+  - name: meraki_mr_port_link_negotiation_speed_mbps
+    instrument: gauge
+    unit: "Mbit/s"
+    stability: stable
+    brief: "Access point port link negotiation speed in Mbps"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_name
+        requirement_level: required
+  - name: meraki_mr_port_poe_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point port PoE information"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: port_name
+        requirement_level: required
+      - ref: standard
+        requirement_level: required
+  - name: meraki_mr_power_ac_connected
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point AC power connection status (1 = connected, 0 = not connected)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_power_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point power information"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: mode
+        requirement_level: required
+  - name: meraki_mr_power_mode
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point current power mode (1 = the device's most recent power mode within the trailing 1-day window; one series per mode)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: mode
+        requirement_level: required
+  - name: meraki_mr_power_poe_connected
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point PoE power connection status (1 = connected, 0 = not connected)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_radio_broadcasting
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point radio broadcasting status (1 = broadcasting, 0 = not broadcasting)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: band
+        requirement_level: required
+      - ref: radio_index
+        requirement_level: required
+  - name: meraki_mr_radio_channel
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Access point radio channel number"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: band
+        requirement_level: required
+      - ref: radio_index
+        requirement_level: required
+  - name: meraki_mr_radio_channel_width_mhz
+    instrument: gauge
+    unit: "MHz"
+    stability: stable
+    brief: "Access point radio channel width in MHz"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: band
+        requirement_level: required
+      - ref: radio_index
+        requirement_level: required
+  - name: meraki_mr_radio_power_dbm
+    instrument: gauge
+    unit: "dBm"
+    stability: stable
+    brief: "Access point radio transmit power in dBm"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: band
+        requirement_level: required
+      - ref: radio_index
+        requirement_level: required
+  - name: meraki_mr_rf_profile_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "AP RF profile assignment (join metric: serial -> rf_profile_id/name; value 1)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: rf_profile_id
+        requirement_level: required
+      - ref: rf_profile_name
+        requirement_level: required
+      - ref: is_default
+        requirement_level: required
+  - name: meraki_mr_signal_rssi_dbm
+    instrument: gauge
+    unit: "dBm"
+    stability: stable
+    brief: "Access point received signal strength indicator in dBm (mean over the trailing 1-hour bucket)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_signal_snr_db
+    instrument: gauge
+    unit: "dB"
+    stability: stable
+    brief: "Access point signal-to-noise ratio in dB (mean over the trailing 1-hour bucket)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mr_ssid_allow_lan_access
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether wireless clients on this SSID may access the LAN (1 = allowed, 0 = blocked)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_mr_ssid_client_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Number of clients connected to SSID over the last day"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_mr_ssid_firewall_rules
+    instrument: gauge
+    unit: "{rule}"
+    stability: stable
+    brief: "Number of user-defined SSID firewall rules by type (excludes the implicit default rule)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+      - ref: rule_type
+        requirement_level: required
+  - name: meraki_mr_ssid_usage_downstream_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Downstream data usage in bytes by SSID over the last day"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_mr_ssid_usage_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Percentage of total organization data usage by SSID over the last day"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_mr_ssid_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total data usage in bytes by SSID over the last day"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_mr_ssid_usage_upstream_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Upstream data usage in bytes by SSID over the last day"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_mr_wireless_controller_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Catalyst access point to wireless-controller association info (1 = associated)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: controller_serial
+        requirement_level: required
+      - ref: mode
+        requirement_level: required
+      - ref: country_code
+        requirement_level: required
+  - name: meraki_mr_wireless_controller_joined_timestamp_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Unix timestamp when the Catalyst access point joined its wireless controller"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required

@@ -1,0 +1,480 @@
+file_format: definition/2
+
+# Organisation metrics. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_org
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Organization information"
+    annotations:
+      prometheus_type: info
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: org_name
+        requirement_level: required
+  - name: meraki_org_adaptive_policy_acls
+    instrument: gauge
+    unit: "{acl}"
+    stability: stable
+    brief: "Number of adaptive policy custom ACLs in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_adaptive_policy_groups
+    instrument: gauge
+    unit: "{group}"
+    stability: stable
+    brief: "Number of adaptive policy groups in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_adaptive_policy_policies
+    instrument: gauge
+    unit: "{policy}"
+    stability: stable
+    brief: "Number of adaptive policies in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_admins
+    instrument: gauge
+    unit: "{admin}"
+    stability: stable
+    brief: "Number of org dashboard admins by authentication method and account status"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: authentication_method
+        requirement_level: required
+      - ref: account_status
+        requirement_level: required
+  - name: meraki_org_admins_two_factor_enabled
+    instrument: gauge
+    unit: "{admin}"
+    stability: stable
+    brief: "Number of org dashboard admins with two-factor auth enabled"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_api_requests_by_operation
+    instrument: gauge
+    unit: "{request}"
+    stability: stable
+    brief: "API requests by Meraki operation and HTTP status code in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: endpoint
+        requirement_level: required
+      - ref: status_code
+        requirement_level: required
+  - name: meraki_org_api_requests_by_status
+    instrument: gauge
+    unit: "{request}"
+    stability: stable
+    brief: "API requests by HTTP status code in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: status_code
+        requirement_level: required
+  - name: meraki_org_api_requests_count
+    instrument: gauge
+    unit: "{request}"
+    stability: stable
+    brief: "Meraki-reported total API requests made by ALL clients of this organization's Dashboard API (any app/integration, not just this exporter) in the trailing 1-hour window; a snapshot count, not a monotonic counter"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_application_usage_downstream_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Downstream application usage in bytes by category over the trailing 1-day window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: category
+        requirement_level: required
+  - name: meraki_org_application_usage_percent
+    instrument: gauge
+    unit: "%"
+    stability: stable
+    brief: "Application usage percent by category over the trailing 1-day window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: category
+        requirement_level: required
+  - name: meraki_org_application_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total application usage in bytes by category over the trailing 1-day window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: category
+        requirement_level: required
+  - name: meraki_org_application_usage_upstream_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Upstream application usage in bytes by category over the trailing 1-day window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: category
+        requirement_level: required
+  - name: meraki_org_clients_count
+    instrument: gauge
+    unit: "{client}"
+    stability: stable
+    brief: "Number of active clients in the organization in the last hour"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_config_templates
+    instrument: gauge
+    unit: "{template}"
+    stability: stable
+    brief: "Number of configuration templates defined in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_configuration_changes_count
+    instrument: gauge
+    unit: "{change}"
+    stability: stable
+    brief: "Number of configuration changes observed in the last 24 hours (fetch timespan=86400s)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_devices
+    instrument: gauge
+    unit: "{device}"
+    stability: stable
+    brief: "Number of devices in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_org_devices_availability
+    instrument: gauge
+    unit: "{device}"
+    stability: stable
+    brief: "Number of devices by availability status and product type"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+      - ref: product_type
+        requirement_level: required
+  - name: meraki_org_devices_availability_changes_count
+    instrument: gauge
+    unit: "{change}"
+    stability: stable
+    brief: "Number of device availability transitions observed in the collection window (tied to the configured MEDIUM update interval, default 300s) by product type and new status"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: product_type
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_org_devices_by_model
+    instrument: gauge
+    unit: "{device}"
+    stability: stable
+    brief: "Number of devices by specific model"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+  - name: meraki_org_early_access_opt_in_info
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Early Access feature opt-in inventory join carrier (value 1): one series per active org opt-in, labelled by feature (shortName) and opt_in_id. Per #534 the mutable feature string lives only here"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: feature
+        requirement_level: required
+      - ref: opt_in_id
+        requirement_level: required
+  - name: meraki_org_early_access_opt_in_scoped_networks
+    instrument: gauge
+    unit: "{network}"
+    stability: stable
+    brief: "Number of networks an Early Access opt-in is scope-limited to (0 = org-wide / not scoped), by feature (shortName)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: feature
+        requirement_level: required
+  - name: meraki_org_firmware_upgrades
+    instrument: gauge
+    unit: "{upgrade}"
+    stability: stable
+    brief: "Number of firmware upgrade events by product type and status"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: product_type
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_org_firmware_upgrades_pending
+    instrument: gauge
+    unit: "{upgrade}"
+    stability: stable
+    brief: "Number of pending/in-flight firmware upgrade events by product type"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: product_type
+        requirement_level: required
+  - name: meraki_org_has_beta_api
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether the organization has opted into the Meraki beta API spec (1 = has_beta_api opt-in present, 0 = absent). Emitted for every org so absence is queryable rather than a missing series"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_licenses
+    instrument: gauge
+    unit: "{license}"
+    stability: stable
+    brief: "Number of licenses"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: license_type
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_org_licenses_expiring
+    instrument: gauge
+    unit: "{license}"
+    stability: stable
+    brief: "Number of licenses expiring within the configured warning window (default 30 days)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: license_type
+        requirement_level: required
+  - name: meraki_org_login_security_account_lockout_attempts
+    instrument: gauge
+    unit: "{attempt}"
+    stability: stable
+    brief: "Number of failed login attempts before lockout (0 if not set)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_account_lockout_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether account lockout is enforced (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_api_ip_restrictions_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether API key IP restrictions are enabled (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_different_passwords_count
+    instrument: gauge
+    unit: "{password}"
+    stability: stable
+    brief: "Number of different passwords required (0 if not set)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_different_passwords_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether different passwords are enforced (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_idle_timeout_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether idle timeout is enforced (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_idle_timeout_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Seconds before idle timeout (0 if not set)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_ip_ranges_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether login IP ranges are enforced (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_minimum_password_length
+    instrument: gauge
+    unit: "{character}"
+    stability: stable
+    brief: "Minimum password length required"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_password_expiration_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether password expiration is enforced (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_password_expiration_seconds
+    instrument: gauge
+    unit: "s"
+    stability: stable
+    brief: "Seconds before password expires (0 if not set)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_login_security_two_factor_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether two-factor authentication is enforced (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_networks
+    instrument: gauge
+    unit: "{network}"
+    stability: stable
+    brief: "Number of networks in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_networks_bound_to_template
+    instrument: gauge
+    unit: "{network}"
+    stability: stable
+    brief: "Number of NetworkFilter-visible networks bound to a configuration template (counts only networks within the configured NetworkFilter, not the whole org)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_packetcaptures
+    instrument: gauge
+    unit: "{capture}"
+    stability: stable
+    brief: "Number of packet captures in the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_packetcaptures_remaining
+    instrument: gauge
+    unit: "{capture}"
+    stability: stable
+    brief: "Number of remaining packet captures to process"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_saml_enabled
+    instrument: gauge
+    unit: "1"
+    stability: stable
+    brief: "Whether SAML SSO is enabled for the organization (1=enabled, 0=disabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_saml_idps
+    instrument: gauge
+    unit: "{provider}"
+    stability: stable
+    brief: "Number of SAML IdPs configured for the organization"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_top_client_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total bytes used by each top-N client over the trailing 1-day window (labelled by client_id only per #533; join client_id -> name via meraki_client_info, which may miss clients on untracked networks)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: client_id
+        requirement_level: required
+  - name: meraki_org_top_manufacturer_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total bytes used by each top-N client-device manufacturer over the trailing 1-day window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: manufacturer
+        requirement_level: required
+  - name: meraki_org_top_ssid_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total bytes used by each top-N SSID over the trailing 1-day window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: ssid
+        requirement_level: required
+  - name: meraki_org_usage_downstream_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Downstream data usage in bytes for the 1-hour window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_usage_total_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Total data usage in bytes for the 1-hour window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_usage_upstream_bytes
+    instrument: gauge
+    unit: "By"
+    stability: stable
+    brief: "Upstream data usage in bytes for the 1-hour window"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+  - name: meraki_org_webhook_deliveries_count
+    instrument: gauge
+    unit: "{delivery}"
+    stability: stable
+    brief: "Number of Meraki webhook delivery attempts in the trailing 1-hour window by HTTP response status code (windowed count, resets each cycle; failures are status_code!~\"2..\")"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: status_code
+        requirement_level: required

@@ -1,0 +1,170 @@
+file_format: definition/2
+
+# MV camera metrics. Experimental in docs/stability.md. Names, units and labels follow the rules at the top of metrics.yaml.
+metrics:
+  - name: meraki_mv_analytics_zones
+    instrument: gauge
+    unit: "{zone}"
+    stability: development
+    brief: "Number of configured analytics zones on the MV camera"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mv_audio_recording_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether audio recording is enabled (1 = enabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mv_motion_based_retention_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether motion-based retention is enabled (1 = enabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mv_onboarding_status
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MV camera onboarding status (1 = current status; bounded enum, unknown values normalize to 'other')"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: status
+        requirement_level: required
+  - name: meraki_mv_people_count
+    instrument: gauge
+    unit: "{person}"
+    stability: development
+    brief: "Current person count reported by MV camera analytics zone"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: zone_id
+        requirement_level: required
+  - name: meraki_mv_quality_retention_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MV camera quality and retention configuration info (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+      - ref: quality
+        requirement_level: required
+      - ref: resolution
+        requirement_level: required
+      - ref: profile_id
+        requirement_level: required
+  - name: meraki_mv_restricted_bandwidth_mode_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether restricted bandwidth mode is enabled (1 = enabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mv_sense_enabled
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether MV Sense is enabled on the camera (1 = enabled)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mv_sense_mqtt_broker_configured
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "Whether an MQTT broker is configured for MV Sense (1 = configured)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: model
+        requirement_level: required
+      - ref: device_type
+        requirement_level: required
+  - name: meraki_mv_zone_info
+    instrument: gauge
+    unit: "1"
+    stability: development
+    brief: "MV camera analytics zone ID to zone name mapping (1 = present)"
+    attributes:
+      - ref: org_id
+        requirement_level: required
+      - ref: network_id
+        requirement_level: required
+      - ref: serial
+        requirement_level: required
+      - ref: zone_id
+        requirement_level: required
+      - ref: zone_name
+        requirement_level: required
