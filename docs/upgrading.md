@@ -105,6 +105,38 @@ A paginated or retried call still counts once. `meraki_exporter_api_requests_tot
 and retry, and has not changed. The supplied dashboards and alerts do not read the collector counter.
 Check your own queries and thresholds.
 
+### Organisation metrics follow the latest answer
+
+- A device model, application category, licence state, Early Access opt-in or leaderboard row that is
+  no longer in Meraki's answer now goes absent at once. It used to keep its last value until it
+  expired.
+- A usage, count or adaptive policy figure that Meraki leaves out is now absent. It used to read `0`.
+- When one of the three top usage requests fails, the other two leaderboards are still published.
+- `meraki_org_top_client_usage_total_bytes` and `meraki_org_webhook_deliveries_count` now leave out
+  the networks that the network filter excludes, and so do the webhook delivery log records.
+  Deliveries that name no network still count.
+- `meraki_org_networks`, `meraki_org_packetcaptures` and `meraki_org_packetcaptures_remaining` now
+  expire like every other series.
+
+### Organisation failures are reported
+
+An endpoint that answers 402 or 404 no longer adds to `io_m7kni_exporter_collector_errors_total` or
+sets `meraki_exporter_org_collection_status` to `0`. The counter now also covers a failed API usage or
+client overview request, and a configuration template or adaptive policy answer that cannot be read.
+
+A failed licence request used to look like a success. It now counts as an error and sets the status to
+`0`. A run in which every request was refused used to move the last success time, and now fails. An
+organisation without the licensing model (400, 402 or 404) is still left out quietly.
+
+### Meraki Insight series follow the documented buckets
+
+- Application health now comes from the most recent complete five-minute bucket. The bucket that is
+  still filling is ignored.
+- A renamed application keeps one info series, with its new name.
+- An organisation without an Insight licence adds no collector errors.
+- A run that cannot read any application list now fails, and health that could not be read is tried
+  again early.
+
 ## Changes after 3.0.0
 
 ### Switch port collection with a custom SDK
