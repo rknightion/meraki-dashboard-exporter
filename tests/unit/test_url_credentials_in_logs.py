@@ -143,8 +143,8 @@ def test_tracing_init_log_omits_endpoint_credentials() -> None:
 
 
 @pytest.mark.usefixtures("force_debug_log_capture")
-async def test_api_client_creation_log_omits_base_url_credentials() -> None:
-    """The API client creation log shows the base URL without its credentials."""
+def test_api_property_creates_client_without_logging_base_url() -> None:
+    """Accessing client.api creates the client and logs no base URL."""
     from unittest.mock import MagicMock, patch
 
     from meraki_dashboard_exporter.api.client import AsyncMerakiClient
@@ -157,15 +157,19 @@ async def test_api_client_creation_log_omits_base_url_credentials() -> None:
         )
     )
     client = AsyncMerakiClient(settings)
-    with (
-        patch.object(client, "_create_api_client", return_value=MagicMock()),
-        capture_logs() as logs,
-    ):
-        await client._get_api_client()
+    sentinel_api = MagicMock()
+    try:
+        with (
+            patch.object(client, "_create_api_client", return_value=sentinel_api) as create,
+            capture_logs() as logs,
+        ):
+            api = client.api
+    finally:
+        client.executor.shutdown(wait=False)
 
-    created = [e for e in logs if e["event"] == "Creating new Meraki Dashboard API client"]
-    assert created, logs
-    assert created[0]["base_url"] == "https://***@meraki-proxy.example/api/v1"
+    assert api is sentinel_api
+    create.assert_called_once_with()
+    assert all("base_url" not in entry for entry in logs)
     assert SENTINEL not in repr(logs)
 
 

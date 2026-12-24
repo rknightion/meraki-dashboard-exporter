@@ -10,13 +10,11 @@ groma:
       file: src/meraki_dashboard_exporter/core/otel_tracing.py
     - scanner: python
       file: src/meraki_dashboard_exporter/core/exemplars.py
-    - scanner: python
-      file: src/meraki_dashboard_exporter/core/span_metrics.py
   technology: Python, OpenTelemetry SDK, OTLP gRPC
 description: OpenTelemetry tracing for self-observability
 ---
 
-Sets up the tracer provider and OTLP gRPC span exporter when OpenTelemetry is enabled, and supplies the resource and credential helpers the other OTLP channels reuse. `exemplars.py` links metric samples to traces. `span_metrics.py` is a deprecated stub kept after span metrics were removed.
+Sets up the tracer provider and OTLP gRPC span exporter when OpenTelemetry is enabled, and supplies the resource and credential helpers the other OTLP channels reuse. `exemplars.py` links metric samples to traces.
 
 ## Relationships
 

@@ -31,7 +31,7 @@ avoid a cost that this measurement does not show for model subtypes.
 ## Basic steps
 1. Create a new module under `collectors/` and add it to the import list in `collectors/manager.py`.
 2. Define a class inheriting from `MetricCollector` (or the relevant base) and decorate it with `@register_collector`. Declare its endpoint group(s) (name, priority, `floor_seconds`, `cost_fn`) as the `endpoint_groups` class attribute, and add the group's name to `EndpointGroupName` in `core/scheduler.py` so the scheduler knows how to pace it.
-3. Define metrics in `_initialize_metrics()` using `_create_gauge/_create_counter/_create_histogram/_create_info` and MetricName/LabelName enums.
+3. Define metrics in `_initialize_metrics()` using `_create_gauge/_create_counter/_create_info` and MetricName/LabelName enums.
 4. Implement `_collect_impl()` with `with_error_handling` and Pydantic domain models. Pass the bound synchronous SDK method to `facade_for(self).call(...)` with `expect=list` or `expect=dict`. The facade takes the operation name from the method and checks for SDK error envelopes before validating the response.
 5. Use shared services:
    - `self.inventory` for org/network/device lookups. **Network fetches must go through `inventory.get_networks(org_id)`** (or `self.parent.inventory.get_networks(org_id)` from sub-collectors). Calling `getOrganizationNetworks` directly bypasses the configured `NetworkFilter` (`core/network_filter.py`).
