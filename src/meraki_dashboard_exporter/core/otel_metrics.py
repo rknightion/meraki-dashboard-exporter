@@ -552,17 +552,15 @@ class OTelMetricsBridge:
             await self._export_once()
 
     async def _export_once(self) -> None:
-        """Snapshot + export once. Failures are logged and counted, never raised."""
+        """Snapshot + export once. Snapshot failures are logged; export outcomes are counted."""
         exporter = self._exporter
         if not self._enabled or exporter is None:
             return
 
-        start = time.perf_counter()
         try:
             metrics_data = await asyncio.to_thread(self._snapshot)
-        except Exception as error:
+        except Exception:
             logger.exception("OTLP metrics snapshot failed")
-            self._record_export(time.perf_counter() - start, 0, type(error).__name__)
             return
 
         if self._last_dropped and self._points_dropped_counter is not None:

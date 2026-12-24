@@ -32,7 +32,9 @@ from prometheus_client import (
 from prometheus_client import (
     Histogram as PromHistogram,
 )
+from prometheus_client.core import Metric as PrometheusMetricFamily
 from prometheus_client.exposition import generate_latest
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.otel_metrics import (
@@ -454,6 +456,48 @@ class TestBridgeLoop:
         await bridge._export_once()  # must not raise
 
         assert reg.get_sample_value(EXPORTS, _delivery("RuntimeError")) == 1.0
+
+    async def test_snapshot_failure_is_logged_and_not_counted_as_export(self) -> None:
+        """A snapshot failure is logged only and never recorded as an OTLP export."""
+        reg = CollectorRegistry()
+
+        class _FailingCollector:
+            """Registry collector that fails once snapshot collection starts."""
+
+            def __init__(self) -> None:
+                self.should_fail = False
+
+            def collect(self) -> list[PrometheusMetricFamily]:
+                """Return empty on registration, then raise when armed."""
+                if self.should_fail:
+                    raise RuntimeError("snapshot broken")
+                return []
+
+        collector = _FailingCollector()
+        reg.register(collector)
+        exp = _StubExporter()
+        bridge = OTelMetricsBridge(
+            _settings(enabled=True, endpoint="http://otel:4317"),
+            registry=reg,
+            exporter=exp,
+        )
+
+        collector.should_fail = True
+        with capture_logs() as logs:
+            await bridge._export_once()  # must not raise
+        collector.should_fail = False
+
+        assert exp.exported == []
+        assert any(line["log_level"] == "error" for line in logs)
+        assert reg.get_sample_value(EXPORTS, _delivery("RuntimeError")) is None
+        duration_samples = [
+            sample
+            for fam in reg.collect()
+            if fam.name == "otel_sdk_exporter_operation_duration_seconds"
+            for sample in fam.samples
+        ]
+        assert duration_samples == []
+        assert reg.get_sample_value(HEARTBEAT) is None
 
     async def test_stop_does_final_export_and_shutdown(self) -> None:
         """stop() performs a final export and shuts the exporter down."""
