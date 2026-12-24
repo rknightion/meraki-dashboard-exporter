@@ -132,8 +132,9 @@ groups:
         annotations:
           summary: "Meraki API is repeatedly returning 429s (adaptive scheduler backing off)"
           description: >-
-            The adaptive budget scheduler has halved its effective request
-            rate more than 3 times in 15 minutes - the Meraki Dashboard API is
+            The adaptive budget scheduler has applied the configured
+            multiplicative decrease to its effective client-side rate budget
+            more than 3 times in 15 minutes - the Meraki Dashboard API is
             rate-limiting this org harder than the configured budget allows.
 
   - name: meraki-exporter-collection-health

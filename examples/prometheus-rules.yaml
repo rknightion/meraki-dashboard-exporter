@@ -117,8 +117,9 @@ spec:
 
         - alert: MerakiSchedulerThrottleBackoffStorm
           # SCHEDULER_THROTTLE_BACKOFFS_TOTAL increments on each AIMD multiplicative-decrease
-          # event, i.e. each 429/Retry-After-driven halving of the effective request budget
-          # (at most one per 30s cooldown) - repeated increments indicate a genuine 429 storm.
+          # event: a 429 or response-body rate-limit error applies the configured multiplicative
+          # decrease to the effective client-side rate budget (at most once per 30s
+          # cooldown) - repeated increments indicate a genuine 429 storm.
           expr: increase(meraki_exporter_scheduler_throttle_backoffs_total[15m]) > 3
           for: 15m
           labels:
@@ -126,8 +127,9 @@ spec:
           annotations:
             summary: "Meraki API is repeatedly returning 429s (adaptive scheduler backing off)"
             description: >-
-              The adaptive budget scheduler has halved its effective request
-              rate more than 3 times in 15 minutes - the Meraki Dashboard API is
+              The adaptive budget scheduler has applied the configured
+              multiplicative decrease to its effective client-side rate budget
+              more than 3 times in 15 minutes - the Meraki Dashboard API is
               rate-limiting this org harder than the configured budget allows.
 
     # ------------------------------------------------------------------

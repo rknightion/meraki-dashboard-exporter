@@ -950,7 +950,7 @@ class ExporterApp:
 
         * **Every 60s** - ``scheduler.needs_resolve()``: an early re-solve when
           the AIMD-effective budget has moved past its hysteresis band (a 429
-          burst halved it, or clean-minute recovery lifted it), so the solver
+          burst lowered it, or clean-minute recovery lifted it), so the solver
           reacts to throttling faster than the scheduled cadence.
         * **Every ``settings.scheduler.resolve_interval_seconds``** (default
           900, matching the inventory TTL): a scheduled re-solve from a fresh

@@ -15,8 +15,9 @@
 - `ConfigMetricName` is deliberately an empty enum. Configuration-change metrics live under
   `OrgMetricName`; it does not need populating.
 - `CollectorProtocol` is not in the module its name suggests: it is in `collector.py`.
-- `OrgRateLimiter` also runs AIMD on top of the token bucket: a real 429 or `Retry-After` halves the
-  effective budget, floored at 0.5 rps and at most one halving per 30s cooldown, and
+- `OrgRateLimiter` also runs AIMD on top of the token bucket: a 429 or response-body rate-limit error
+  applies the configured multiplicative decrease to the effective budget, floored (0.5 rps at most) and
+  at most once per 30s cooldown, and
   `effective_rate_per_second()` feeds straight into the scheduler's next solve. A throttled org's
   cadence therefore changes with no config change.
 - `OrgHealthTracker` (`org_health.py`) backs an org off after 5 consecutive failures, for 60s
