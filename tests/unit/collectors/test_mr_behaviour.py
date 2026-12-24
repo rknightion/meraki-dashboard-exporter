@@ -8,6 +8,7 @@ get-organization-wireless-devices-ethernet-statuses. "Metrics page" means docs/m
 from __future__ import annotations
 
 import asyncio
+import copy
 import time
 from typing import Any
 from unittest.mock import AsyncMock
@@ -17,6 +18,7 @@ from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PL
 from prometheus_client import REGISTRY, CollectorRegistry
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
+from meraki_dashboard_exporter.core.api_facade import MerakiApiFacade
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter
@@ -295,6 +297,113 @@ class TestConnections(WirelessBehaviour):
         assert {
             dict(key)["stat_type"] for key in published.series(metric) if dict(key)["serial"] == AP3
         } == {"success"}
+
+    async def test_concurrent_requests_bounded_by_concurrency_limit(
+        self,
+        collector,
+        dashboard,
+        published,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """More wireless networks than concurrency_limit run concurrently within the bound."""
+        settings.api.concurrency_limit = 2
+        wireless_networks = [f"N_{i}" for i in range(1, 6)]
+        devices = [device(f"Q2XX-0000-000{i}", network=f"N_{i}") for i in range(1, 6)]
+        serve(dashboard, *devices)
+        dashboard.reply(
+            "getOrganizationNetworks",
+            [
+                {
+                    "id": net_id,
+                    "name": f"Site {net_id}",
+                    "productTypes": ["wireless"],
+                    "tags": [],
+                }
+                for net_id in wireless_networks
+            ]
+            + [{"id": "N_SW", "name": "Switch Site", "productTypes": ["switch"], "tags": []}],
+        )
+        for i in range(1, 6):
+            dashboard.reply(
+                CONNECTIONS,
+                [connection_row(f"Q2XX-0000-000{i}")],
+                networkId=f"N_{i}",
+            )
+
+        original_call = MerakiApiFacade.call
+        in_flight = 0
+        peak_in_flight = 0
+
+        async def tracked_call(
+            facade: MerakiApiFacade,
+            method: Any,
+            /,
+            *args: Any,
+            **kwargs: Any,
+        ) -> Any:
+            nonlocal in_flight, peak_in_flight
+            if getattr(method, "__name__", None) == CONNECTIONS:
+                in_flight += 1
+                peak_in_flight = max(peak_in_flight, in_flight)
+                try:
+                    await asyncio.sleep(0)
+                    return await original_call(facade, method, *args, **kwargs)
+                finally:
+                    in_flight -= 1
+            return await original_call(facade, method, *args, **kwargs)
+
+        monkeypatch.setattr(MerakiApiFacade, "call", tracked_call)
+
+        await collector.collect()
+
+        assert 1 < peak_in_flight <= settings.api.concurrency_limit
+        sent_networks = [req.path["networkId"] for req in dashboard.sent(CONNECTIONS)]
+        assert sorted(sent_networks) == wireless_networks
+        assert serials(published, "meraki_mr_connection_stats_count") == {
+            f"Q2XX-0000-000{i}" for i in range(1, 6)
+        }
+
+    async def test_partial_failure_leaves_other_networks_and_counts_error(
+        self, collector, dashboard, published
+    ) -> None:
+        """One failing network leaves the other networks' series published and counts one error."""
+        serve(dashboard, device(), device(AP2, network="N_2"), device(AP3, network="N_3"))
+        dashboard.reply(CONNECTIONS, [connection_row(AP)], networkId="N_1")
+        dashboard.reply(CONNECTIONS, EXHAUSTED, networkId="N_2")
+        dashboard.reply(CONNECTIONS, [connection_row(AP3)], networkId="N_3")
+
+        await collector.collect()
+
+        assert serials(published, "meraki_mr_connection_stats_count") == {AP, AP3}
+        assert failures(published) == 1
+
+    async def test_device_lookup_is_unchanged(self, collector, dashboard, published) -> None:
+        """Collecting connection stats must not mutate the shared device_lookup entries."""
+        serve(dashboard)
+        dashboard.reply(CONNECTIONS, [connection_row(AP)])
+        device_lookup = {
+            AP: {
+                "serial": AP,
+                "name": "AP 1",
+                "model": "MR56",
+                "network_id": "N_1",
+                "network_name": "Site N_1",
+                "device_type": "MR",
+            }
+        }
+        before = copy.deepcopy(device_lookup)
+        networks = [{"id": "N_1", "name": "Site N_1", "productTypes": ["wireless"]}]
+
+        await collector.mr_collector.clients.collect_connection_stats(
+            "1", "Org", networks, device_lookup
+        )
+
+        assert (
+            published.value("meraki_mr_connection_stats_count", serial=AP, stat_type="success")
+            == 43
+        )
+        assert device_lookup == before
 
 
 def ethernet_row(serial: str = AP, network: str = "N_1", **fields: Any) -> dict[str, Any]:
@@ -1788,6 +1897,59 @@ class TestSchedule(WirelessBehaviour):
 
         assert len(dashboard.sent(operation)) == 2
         assert self.failed_groups() == set()
+
+    async def test_connection_stats_gate_empty_success_marks_ran(
+        self, collector, dashboard, inventory
+    ) -> None:
+        """MR_CONNECTION_STATS is marked run when wireless networks return empty lists."""
+        serve(dashboard, device(model="CW9166I"), device(AP2, "CW9166I", "N_2"))
+
+        await collector.collect()
+        await inventory.invalidate()
+        await collector.collect()
+
+        assert len(dashboard.sent(CONNECTIONS)) == 2
+        assert self.failed_groups() == set()
+
+    async def test_connection_stats_gate_partial_success_marks_ran(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """MR_CONNECTION_STATS is marked run when at least one wireless network succeeds."""
+        serve(dashboard, device(model="CW9166I"), device(AP2, "CW9166I", "N_2"))
+        dashboard.reply(CONNECTIONS, EXHAUSTED, networkId="N_1")
+        dashboard.reply(CONNECTIONS, [connection_row(AP2)], networkId="N_2")
+
+        await collector.collect()
+        await inventory.invalidate()
+        await collector.collect()
+
+        assert len(dashboard.sent(CONNECTIONS)) == 2
+        assert serials(published, "meraki_mr_connection_stats_count") == {AP2}
+        assert failures(published) == 1
+        assert self.failed_groups() == set()
+
+    async def test_connection_stats_gate_total_failure_leaves_gate_open(
+        self, collector, dashboard, published, inventory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """MR_CONNECTION_STATS is not marked run when every wireless network fails."""
+        serve(dashboard, device(model="CW9166I"), device(AP2, "CW9166I", "N_2"))
+        dashboard.reply(CONNECTIONS, EXHAUSTED, networkId="N_1")
+        dashboard.reply(CONNECTIONS, EXHAUSTED, networkId="N_2")
+
+        await collector.collect()
+
+        assert "mr_connection_stats" in self.failed_groups()
+        assert published.series("meraki_mr_connection_stats_count") == {}
+        assert failures(published) == 2
+
+        await inventory.invalidate()
+        clock = time.monotonic
+        later = Settings().scheduler.failure_retry_seconds + 1
+        monkeypatch.setattr(time, "monotonic", lambda: clock() + later)
+
+        await collector.collect()
+
+        assert len(dashboard.sent(CONNECTIONS)) == 4
 
     @pytest.mark.parametrize(
         ("operation", "path"),
