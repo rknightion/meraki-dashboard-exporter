@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from threading import Event
+from typing import Any
 
 import pytest
 from structlog.testing import capture_logs
@@ -280,3 +281,100 @@ def test_page_snapshot_is_stable_without_blocking_concurrent_store_mutation(stor
     assert snapshot.total_clients == 1
     assert [client.id for client in snapshot.clients] == ["c1"]
     assert [client.id for client in store.get_network_clients("N1")] == ["c1", "c2"]
+
+
+def test_client_store_retains_all_network_client_fields_on_insert_and_update(store):
+    """AC2: ClientStore preserves every NetworkClient field on insert and update."""
+    insert_values: dict[str, Any] = {
+        "id": "c1",
+        "mac": "02:00:00:00:00:01",
+        "description": "Client One",
+        "ip": "192.0.2.10",
+        "ip6": "2001:db8::10",
+        "ip6Local": "fe80::10",
+        "user": "alice@example.com",
+        "firstSeen": datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
+        "lastSeen": datetime(2026, 1, 1, 11, 0, tzinfo=UTC),
+        "manufacturer": "VendorA",
+        "os": "Linux",
+        "deviceTypePrediction": "Workstation",
+        "recentDeviceSerial": "Q2XX-0000-0001",
+        "recentDeviceName": "AP-1",
+        "recentDeviceMac": "02:00:00:00:01:01",
+        "recentDeviceConnection": "Wireless",
+        "ssid": "Corp-WiFi",
+        "vlan": "100",
+        "switchport": "1",
+        "usage": {"sent": 12.5, "recv": 34.5},
+        "status": "Online",
+        "notes": "Initial note",
+        "groupPolicy8021x": "PolicyA",
+        "adaptivePolicyGroup": "GroupA",
+        "smInstalled": True,
+        "namedVlan": "Staff",
+        "pskGroup": "PSK-A",
+        "wirelessCapabilities": "802.11be",
+        "is11beCapable": True,
+        "mcgSerial": "Q2MG-0000-0001",
+        "mcgNodeName": "MCG-Node-1",
+        "mcgNodeMac": "02:00:00:00:02:01",
+        "mcgNetworkId": "N_mcg_1",
+    }
+    assert set(insert_values) == set(NetworkClient.model_fields)
+
+    store.update_clients("N1", [NetworkClient(**insert_values)], network_name="Net1", org_id="O1")
+    inserted = _stored(store, "N1", "c1")
+    assert inserted is not None
+    actual_insert = {
+        field: getattr(inserted, field)
+        for field in type(inserted).model_fields
+        if field in insert_values
+    }
+    assert actual_insert == insert_values
+
+    update_values: dict[str, Any] = {
+        "id": "c1",
+        "mac": "02:00:00:00:00:02",
+        "description": "Client One Updated",
+        "ip": "192.0.2.20",
+        "ip6": "2001:db8::20",
+        "ip6Local": "fe80::20",
+        "user": "bob@example.com",
+        "firstSeen": datetime(2026, 1, 2, 10, 0, tzinfo=UTC),
+        "lastSeen": datetime(2026, 1, 2, 11, 0, tzinfo=UTC),
+        "manufacturer": "VendorB",
+        "os": "macOS",
+        "deviceTypePrediction": "Laptop",
+        "recentDeviceSerial": "Q2XX-0000-0002",
+        "recentDeviceName": "Switch-1",
+        "recentDeviceMac": "02:00:00:00:01:02",
+        "recentDeviceConnection": "Wired",
+        "ssid": "Guest-WiFi",
+        "vlan": "200",
+        "switchport": "2",
+        "usage": {"sent": 55.0, "recv": 77.5},
+        "status": "Offline",
+        "notes": "Updated note",
+        "groupPolicy8021x": "PolicyB",
+        "adaptivePolicyGroup": "GroupB",
+        "smInstalled": False,
+        "namedVlan": "Guest",
+        "pskGroup": "PSK-B",
+        "wirelessCapabilities": "802.11ax",
+        "is11beCapable": False,
+        "mcgSerial": "Q2MG-0000-0002",
+        "mcgNodeName": "MCG-Node-2",
+        "mcgNodeMac": "02:00:00:00:02:02",
+        "mcgNetworkId": "N_mcg_2",
+    }
+    assert set(update_values) == set(NetworkClient.model_fields)
+
+    store.update_clients("N1", [NetworkClient(**update_values)], network_name="Net1", org_id="O1")
+    updated = _stored(store, "N1", "c1")
+    assert updated is not None
+    actual_update = {
+        field: getattr(updated, field)
+        for field in type(updated).model_fields
+        if field in update_values
+    }
+    assert actual_update == update_values

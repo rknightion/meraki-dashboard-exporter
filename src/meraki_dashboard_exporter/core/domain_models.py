@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator
 
+from .api_models import NetworkClient
+
 # Network Health Models
 
 
@@ -860,43 +862,15 @@ class CameraQualityAndRetention(BaseModel):
 # Client Models
 
 
-class ClientData(BaseModel):
+class ClientData(NetworkClient):
     """Enhanced client data with resolved hostname."""
 
     # apidrift: enriched getNetworkClients shape; DNS/derived fields surface as
     # INFO model-extra (expected), real upstream drift still caught by oasdiff.
     __meraki_op__ = "getNetworkClients"
 
-    id: str
-    mac: str
-    description: str | None = None
     hostname: str | None = None  # Resolved via reverse DNS
     calculatedHostname: str | None = None  # The actual hostname used in metrics
-    ip: str | None = None
-    ip6: str | None = None
-    ip6Local: str | None = None
-    user: str | None = None
-    firstSeen: datetime | None = None
-    lastSeen: datetime | None = None
-    manufacturer: str | None = None
-    os: str | None = None
-    deviceTypePrediction: str | None = None
-    recentDeviceSerial: str | None = None
-    recentDeviceName: str | None = None
-    recentDeviceMac: str | None = None
-    recentDeviceConnection: Literal["Wired", "Wireless"] | str | None = None
-    ssid: str | None = None
-    vlan: str | None = None
-    switchport: str | None = None
-    status: Literal["Online", "Offline"] | str | None = "Offline"
-    usage: dict[str, float | None] | None = None
-    notes: str | None = None
-    groupPolicy8021x: str | None = None
-    adaptivePolicyGroup: str | None = None
-    smInstalled: bool | None = False
-    namedVlan: str | None = None
-    pskGroup: str | None = None
-    wirelessCapabilities: str | None = None
     networkId: str | None = None
     networkName: str | None = None
     organizationId: str | None = None
@@ -912,8 +886,6 @@ class ClientData(BaseModel):
     def display_name(self) -> str:
         """Get best available display name."""
         return self.description or self.hostname or self.mac
-
-    model_config = ConfigDict(extra="allow")
 
 
 # Wireless (MR) SSID Firewall Models (Phase 4, #290)

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from meraki_dashboard_exporter.core.api_models import NetworkClient
 from meraki_dashboard_exporter.core.domain_models import (
     ClientData,
     ConfigurationChange,
@@ -339,3 +340,21 @@ class TestClientData:
         assert client.status == "Online"
         assert client.smInstalled is True
         assert client.organizationId == "org_456"
+
+    def test_client_data_inherits_network_client_without_redeclaring_fields(self):
+        """AC1: ClientData subclasses NetworkClient and redeclares none of its fields."""
+        assert issubclass(ClientData, NetworkClient)
+        redeclared = set(ClientData.__dict__.get("__annotations__", {})) & set(
+            NetworkClient.model_fields
+        )
+        assert redeclared == set()
+        assert set(NetworkClient.model_fields) <= set(ClientData.model_fields)
+
+    def test_client_data_vlan_coercion(self):
+        """AC3: ClientData coerces integer vlan to string via NetworkClient validator."""
+        client = ClientData(
+            id="c_123",
+            mac="02:00:00:00:00:01",
+            vlan=100,  # type: ignore[arg-type]
+        )
+        assert client.vlan == "100"

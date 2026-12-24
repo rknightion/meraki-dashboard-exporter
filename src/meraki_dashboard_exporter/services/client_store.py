@@ -16,9 +16,7 @@ from ..core.domain_models import ClientData
 
 logger = structlog.get_logger(__name__)
 
-_API_OWNED_CLIENT_FIELDS = frozenset(ClientData.model_fields) & frozenset(
-    NetworkClient.model_fields
-)
+_API_OWNED_CLIENT_FIELDS = frozenset(NetworkClient.model_fields)
 
 
 @dataclass(frozen=True)
