@@ -34,8 +34,8 @@ docker run -d \
 - `http://localhost:9099/status` shows the exporter self-health dashboard
   (per-collector cadence, last run results, and the effective network filter with
   per-organization total and included network counts).
-- `http://localhost:9099/cardinality` reports appear after the first cardinality
-  analysis, about five minutes after startup.
+- `http://localhost:9099/cardinality` shows a report after the first collection completes.
+  If it is pending, reload the page when collection is ready. See [Cardinality reports](troubleshooting.md#cardinality-reports).
 
 The endpoints above are the common ones; see the
 [HTTP Endpoints reference](reference/endpoints.md) for the complete list

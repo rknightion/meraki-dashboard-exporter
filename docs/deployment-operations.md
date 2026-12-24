@@ -44,6 +44,45 @@ that manages the single pod; `maxReplicas` is capped at 1). Read the `resources:
 [Scaling Guide](scaling-guide.md) for the API-budget sizing formula, resource sizing guidance, and
 shard-by-org / HA recipes.
 
+### Mount certificates with Helm
+
+Use extra volumes to make custom CA bundles or OTLP client certificates available to the exporter.
+The chart mounts a `64Mi` `emptyDir` named `tmp` at `/tmp` for its read-only root filesystem.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `extraVolumes` | `[]` | Additional pod volumes. The name `tmp` is reserved. |
+| `extraVolumeMounts` | `[]` | Additional exporter container mounts. Mounts at `/tmp` with or without trailing slashes are reserved. |
+
+For example, mount a CA bundle from a ConfigMap and an OTLP client certificate and key from a Secret:
+
+```yaml
+config:
+  apiCertificatePath: /etc/custom-ca/ca.crt
+  otelEnabled: true
+  otelEndpoint: otel-collector:4317
+  otelInsecure: false
+  otelClientCertPath: /etc/otel/tls/tls.crt
+  otelClientKeyPath: /etc/otel/tls/tls.key
+extraVolumes:
+  - name: custom-ca
+    configMap:
+      name: custom-ca-bundle
+  - name: otel-mtls
+    secret:
+      secretName: otel-client-tls
+extraVolumeMounts:
+  - name: custom-ca
+    mountPath: /etc/custom-ca
+    readOnly: true
+  - name: otel-mtls
+    mountPath: /etc/otel/tls
+    readOnly: true
+```
+
+The chart rejects reserved volume names and mount paths at render time. For OTLP server trust,
+you can also set `config.otelCaCertPath` to a mounted CA bundle. See [OTLP TLS configuration](observability/otel.md#tls-mtls-for-otlp-channels).
+
 ### Shutdown behaviour and grace period
 
 On `SIGTERM`, the exporter starts an orderly shutdown: in-flight HTTP requests are allowed to
@@ -70,7 +109,10 @@ value defaults to **150s** — comfortably above the `per_fetch_deadline_seconds
 a fixed 30s margin for the deadline to actually fire and the fetch to unwind before Kubernetes gives
 up. Set longer fetches with Helm's `config.apiPerFetchDeadlineSeconds`; the chart rejects a
 `terminationGracePeriodSeconds` below `per_fetch_deadline_seconds + 30s`, and rejects an `extraEnv`
-override of that environment variable so the relationship cannot be bypassed.
+override of that environment variable or its `_FILE` variant so the relationship cannot be bypassed.
+If your Helm values set `MERAKI_EXPORTER_API__PER_FETCH_DEADLINE_SECONDS_FILE` in `extraEnv`, move
+the deadline value to `config.apiPerFetchDeadlineSeconds` before upgrading; otherwise the chart
+fails to render.
 
 That render-time rule prevents a known contradictory configuration; it is not a hard process-exit
 guarantee. An SDK pagination call or operating-system DNS lookup already running in a thread cannot

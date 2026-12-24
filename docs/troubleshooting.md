@@ -180,6 +180,15 @@ concurrency (`MERAKI_EXPORTER_API__CONCURRENCY_LIMIT*` family) or the number of 
 polled per instance - see the [Scaling Guide](scaling-guide.md) for the API-budget sizing formula
 and shard-by-org recipes.
 
+## Cardinality reports
+
+The cardinality pages show a pending reason while the initial collector run is incomplete; reload
+the page manually once collection is ready. The full JSON export at `/cardinality/export/json` or
+`/api/metrics/cardinality?format=full` reports `summary.health_status` as `pending` and includes
+`summary.pending_reason` while analysis is unavailable. The default summary API instead returns
+an `error` and an empty `top_metrics` list. If initial collection fails, the exporter enables
+analysis after a fallback delay of `1800s`.
+
 ## Cardinality shedding
 
 **Symptom:** a metric family you expect stops growing new label combinations, or logs show a
@@ -187,8 +196,8 @@ cardinality warning/error.
 
 **Check:**
 
-- `GET /cardinality` (HTML report) or `GET /api/metrics/cardinality` (JSON) - both populate only
-  **after the first full collection cycle** completes.
+- `GET /cardinality` (HTML report) or `GET /api/metrics/cardinality` (JSON) - see
+  [Cardinality reports](#cardinality-reports) for startup behaviour.
 - Log lines: `"High cardinality metrics detected"` (warning, with a `warning_metrics` list) or
   `"Critical cardinality threshold exceeded"` (error, with a `critical_metrics` list), emitted by
   the periodic `CardinalityMonitor` sweep.
