@@ -82,7 +82,7 @@ helm install meraki-dashboard-exporter \
 ```
 
 Replace `<exporter-version>` with a [released version](https://github.com/rknightion/meraki-dashboard-exporter/releases)
-(chart versions track exporter releases, e.g. `5.0.2`), or use an `existingSecret` instead of <!-- x-release-please-version -->
+(chart versions track exporter releases, e.g. `5.0.3`), or use an `existingSecret` instead of <!-- x-release-please-version -->
 `meraki.apiKey` for production. See
 [`values.yaml`](charts/meraki-dashboard-exporter/values.yaml) for all configurable settings and
 [the chart's `AGENTS.md`](charts/meraki-dashboard-exporter/AGENTS.md) for implementation notes. An

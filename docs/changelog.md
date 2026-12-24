@@ -5,6 +5,14 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.0.3](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.2...v5.0.3) (2026-12-24)
+
+
+### Documentation
+
+* **alerts:** describe the configured rate-limit decrease ([#1497](https://github.com/rknightion/meraki-dashboard-exporter/issues/1497)) ([119db5e](https://github.com/rknightion/meraki-dashboard-exporter/commit/119db5ed95bd186886e77bbbe42585bdb8779058))
+* refresh documentation for changes since 3884e4efbf39 ([#1495](https://github.com/rknightion/meraki-dashboard-exporter/issues/1495)) ([e8e68ca](https://github.com/rknightion/meraki-dashboard-exporter/commit/e8e68ca8acd507ee6ca6ea9045fa7f8d8eccb2ae))
+
 ## [5.0.2](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.1...v5.0.2) (2026-12-24)
 
 
