@@ -212,9 +212,11 @@ Ordered by leverage. These are the only levers that actually reduce the calls a 
    endpoints to refresh matching switches in inventory. A failed or unavailable
    organisation-wide endpoint does not trigger per-switch requests. If you set
    `MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT=false`, the exporter requests each
-   switch's port status instead; each response supplies both status and usage. A run due for
-   either group refreshes both, so increasing the usage interval alone does not necessarily reduce
-   these requests.
+   switch's port status instead; each response supplies both status and usage. The scheduler
+   budgets one request per switch for both `ms_port_status` and `ms_port_usage` in that mode,
+   so it stretches their intervals against the per-switch cost rather than org-wide page counts.
+   A run due for either group refreshes both, so increasing the usage interval alone does not
+   necessarily reduce these requests.
 
 7. **Then, only for pacing/headroom**, tune `MERAKI_EXPORTER_API__RATE_LIMIT_SHARED_FRACTION`
    (share the org budget with other tools) and `MERAKI_EXPORTER_API__RATE_LIMIT_REQUESTS_PER_SECOND`

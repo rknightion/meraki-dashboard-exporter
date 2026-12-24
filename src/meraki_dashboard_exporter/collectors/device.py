@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextvars import ContextVar
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..core.async_utils import ManagedTaskGroup
@@ -51,6 +52,10 @@ from ..core.org_health import SOURCE_DEVICE
 logger = get_logger(__name__)
 
 _MX_NETWORK_TYPES = frozenset({"MX", "Z3", "Z4"})
+_PER_SWITCH_PORT_GROUPS = frozenset({
+    EndpointGroupName.MS_PORT_STATUS,
+    EndpointGroupName.MS_PORT_USAGE,
+})
 
 
 @register_collector
@@ -438,6 +443,24 @@ class DeviceCollector(MetricCollector):
             enabled_fn=lambda s: s.appliance_count > 0,
         ),
     )
+
+    def get_endpoint_groups(self) -> tuple[EndpointGroup, ...]:
+        """Return endpoint groups with per-switch port costs when org endpoints are off.
+
+        When ``api.ms_port_status_use_org_endpoint`` is False, one per-switch
+        ``getDeviceSwitchPortsStatuses`` pass serves both ``MS_PORT_STATUS`` and
+        ``MS_PORT_USAGE`` whenever either group is due, so both groups carry
+        per-switch cost (``float(shape.switch_count)``) and the solver never
+        underestimates demand (#1408).
+        """
+        if self.settings.api.ms_port_status_use_org_endpoint:
+            return type(self).endpoint_groups
+        return tuple(
+            replace(group, cost_fn=lambda s: float(s.switch_count))
+            if group.name in _PER_SWITCH_PORT_GROUPS
+            else group
+            for group in type(self).endpoint_groups
+        )
 
     @property
     def api(self) -> DashboardAPI:
