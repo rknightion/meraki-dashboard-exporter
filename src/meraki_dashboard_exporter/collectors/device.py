@@ -635,10 +635,9 @@ class DeviceCollector(MetricCollector):
             self.mx_collector.firewall_collector.prune_networks(mx_networks)
             self.mv_collector.analytics.prune(serials)
             self.mv_collector.sense.prune(serials)
+            self.ms_collector._evict_stale_serials(self.ms_collector._active_serials)
 
-        # Evict MS collector timestamp caches for serials no longer seen this cycle
-        self.ms_collector._evict_stale_serials(self.ms_collector._active_serials)
-        # Reset MS active serials for next cycle
+        # A partial cycle's switches must not count towards the next inventory.
         self.ms_collector._active_serials = set()
 
         # Log collection summary
