@@ -436,6 +436,28 @@ async def test_every_production_facade_owner_resolves_a_limiter_before_call(
 
 
 @pytest.mark.asyncio
+async def test_facade_retry_uses_fixture_counter_from_cold_start(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """Lazy client initialisation must not replace the fixture's retry counter."""
+    monkeypatch.setattr(AsyncMerakiClient, "_metrics_initialized", False)
+    monkeypatch.setattr(AsyncMerakiClient, "_api_requests_total", None)
+    monkeypatch.setattr(AsyncMerakiClient, "_api_retry_attempts", None)
+    facade = request.getfixturevalue("metric_facade")
+    retries = AsyncMerakiClient._api_retry_attempts
+    assert retries is not None
+    sdk_call = MagicMock(
+        __name__="getOrganizations", side_effect=[RetryableAPIError("Rate limit exceeded"), []]
+    )
+
+    assert await facade.call(sdk_call, expect=list) == []
+    assert (
+        retries.labels(endpoint="getOrganizations", retry_reason="http_200_rate_limit")._value.get()
+        == 1
+    )
+
+
+@pytest.mark.asyncio
 async def test_facade_retry_records_one_compatibility_retry_and_honors_capped_retry_after(
     monkeypatch: pytest.MonkeyPatch, metric_facade: MerakiApiFacade
 ) -> None:
