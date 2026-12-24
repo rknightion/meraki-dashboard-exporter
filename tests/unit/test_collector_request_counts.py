@@ -155,7 +155,21 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
         InsightCollector,
         {"getOrganizationInsightApplications", "getNetworkInsightApplicationHealthByTime"},
     ),
-    (NetworkHealthCollector, {"getNetworkWirelessConnectionStats"}),
+    (
+        NetworkHealthCollector,
+        {
+            "getNetworkBluetoothClients",
+            "getNetworkWirelessAirMarshal",
+            "getNetworkWirelessClientsLatencyStats",
+            "getNetworkWirelessConnectionStats",
+            "getNetworkWirelessDataRateHistory",
+            "getNetworkWirelessDevicesLatencyStats",
+            "getNetworkWirelessFailedConnections",
+            "getNetworkWirelessMeshStatuses",
+            "getOrganizationWirelessDevicesChannelUtilizationByDevice",
+            "getOrganizationWirelessDevicesChannelUtilizationByNetwork",
+        },
+    ),
     (
         MTSensorCollector,
         {"getOrganizationSensorReadingsLatest", "getOrganizationSensorGatewaysConnectionsLatest"},
@@ -214,6 +228,16 @@ def serve(dashboard: FakeDashboard) -> None:
     )
     dashboard.reply("getOrganizationWirelessClientsOverviewByDevice", {"items": []})
     dashboard.reply("getNetworkWirelessDevicesConnectionStats", [])
+    dashboard.reply("getNetworkBluetoothClients", [])
+    dashboard.reply("getNetworkWirelessAirMarshal", [])
+    dashboard.reply("getNetworkWirelessClientsLatencyStats", [])
+    dashboard.reply("getNetworkWirelessConnectionStats", {"success": 1})
+    dashboard.reply("getNetworkWirelessDataRateHistory", [])
+    dashboard.reply("getNetworkWirelessDevicesLatencyStats", [])
+    dashboard.reply("getNetworkWirelessFailedConnections", [])
+    dashboard.reply("getNetworkWirelessMeshStatuses", [])
+    dashboard.reply("getOrganizationWirelessDevicesChannelUtilizationByDevice", [])
+    dashboard.reply("getOrganizationWirelessDevicesChannelUtilizationByNetwork", [])
     dashboard.reply("getOrganizationWirelessDevicesEthernetStatuses", [])
     dashboard.reply("getOrganizationWirelessDevicesPacketLossByDevice", [])
     dashboard.reply("getOrganizationWirelessDevicesPacketLossByNetwork", [])

@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
 from ...core.domain_models import ConnectionStats, NetworkConnectionStats
-from ...core.error_handling import validate_response_format
 from ...core.label_helpers import create_network_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -43,19 +42,11 @@ class ConnectionStatsCollector(BaseNetworkHealthCollector):
 
         """
         _ = org_id  # Included for logging/rate limiting context
-        response = await facade_for(self).call(
-            "getNetworkWirelessConnectionStats",
+        return await facade_for(self).call(
             self.api.wireless.getNetworkWirelessConnectionStats,
             network_id,
             timespan=1800,  # 30 minutes
-        )
-        return cast(
-            dict[str, Any],
-            validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getNetworkWirelessConnectionStats",
-            ),
+            expect=dict,
         )
 
     async def collect(self, network: dict[str, Any]) -> None:

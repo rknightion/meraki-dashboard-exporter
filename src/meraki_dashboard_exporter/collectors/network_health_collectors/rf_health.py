@@ -25,10 +25,9 @@ shape is confirmed on the wire:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import validate_response_format
 from ...core.label_helpers import create_device_labels, create_network_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -97,22 +96,14 @@ class RFHealthCollector(BaseNetworkHealthCollector):
             Per-device utilization rows (``serial``, ``network``, ``byBand``).
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationWirelessDevicesChannelUtilizationByDevice",
+        return await facade_for(self).call(
             self.api.wireless.getOrganizationWirelessDevicesChannelUtilizationByDevice,
             org_id,
             timespan=600,
             interval=600,
             perPage=1000,
             total_pages="all",
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationWirelessDevicesChannelUtilizationByDevice",
-            ),
+            expect=list,
         )
 
     @log_api_call("getOrganizationWirelessDevicesChannelUtilizationByNetwork")
@@ -130,22 +121,14 @@ class RFHealthCollector(BaseNetworkHealthCollector):
             Per-network utilization rows (``network``, ``byBand``).
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationWirelessDevicesChannelUtilizationByNetwork",
+        return await facade_for(self).call(
             self.api.wireless.getOrganizationWirelessDevicesChannelUtilizationByNetwork,
             org_id,
             timespan=600,
             interval=600,
             perPage=1000,
             total_pages="all",
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationWirelessDevicesChannelUtilizationByNetwork",
-            ),
+            expect=list,
         )
 
     @staticmethod

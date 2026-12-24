@@ -16,7 +16,6 @@ from ...core.constants.metrics_constants import NetworkHealthMetricName
 from ...core.error_handling import (
     CollectorError,
     ErrorCategory,
-    validate_response_format,
     with_error_handling,
 )
 from ...core.label_helpers import create_network_labels
@@ -143,18 +142,12 @@ class AirMarshalCollector(BaseNetworkHealthCollector):
             List of entries, or an error category when the fetch fails.
 
         """
-        response = await facade_for(self).call(
-            "getNetworkWirelessAirMarshal",
+        return await facade_for(self).call(
             self.api.wireless.getNetworkWirelessAirMarshal,
             network_id,
             timespan=3600,
+            expect=list,
         )
-        result: list[dict[str, Any]] = validate_response_format(
-            response,
-            expected_type=list,
-            operation="getNetworkWirelessAirMarshal",
-        )
-        return result
 
     async def collect(self, network: dict[str, Any]) -> None:
         """Collect Air Marshal rogue AP detection counts for a network.
