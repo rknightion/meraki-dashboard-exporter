@@ -148,7 +148,8 @@ groma-check:
         echo "groma-check: the scan reported no components" >&2
         exit 1
     fi
-    # groma scan returns while a detached "scanner refresh" child still holds .groma/.groma.lock.
+    # .groma/config.json sets automaticUpdates: false so groma scan does not spawn a detached
+    # "scanner refresh" child; keep a defensive lock wait in case an external lock is clearing.
     for _ in $(seq 1 120); do
         [ -e .groma/.groma.lock ] || break
         sleep 0.5
