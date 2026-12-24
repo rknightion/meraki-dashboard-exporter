@@ -56,7 +56,7 @@ gh workflow run red-proof.yml --repo rknightion/meraki-dashboard-exporter -f ref
   Reach the API only through the instrumented facade (AIMD is the sole pacer).
 - No raw `asyncio.gather` in a collector: use `ManagedTaskGroup` or `process_in_batches_with_errors`.
   Metric and label names come from the enums in `core/constants/metrics_constants.py` and `LabelName`;
-  emit through `parent._set_metric()`; wrap new fetchers in `validate_response_format`.
+  emit through `parent._set_metric()`; pass `expect=list` or `expect=dict` to the facade, which validates the response.
 - Model every Meraki field as optional (nulls arrive), and treat a 404/402 on a license-gated endpoint
   as "not licensed", never a failure streak.
 - A metric or label rename is not done until `grafana/dashboards/*.json` and `grafana/alerts/` are
