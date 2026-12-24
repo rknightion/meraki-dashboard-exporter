@@ -5,6 +5,55 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.0.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.0...v5.0.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **api:** count HTTP success before validating decoded errors ([#1481](https://github.com/rknightion/meraki-dashboard-exporter/issues/1481)) ([a9f6591](https://github.com/rknightion/meraki-dashboard-exporter/commit/a9f65915daa2fbe3b7bd01bf9eb28fef5e68fbfc))
+* **api:** reject page errors before merging and count body throttles ([#1448](https://github.com/rknightion/meraki-dashboard-exporter/issues/1448)) ([9cf6b00](https://github.com/rknightion/meraki-dashboard-exporter/commit/9cf6b00a64ded6047f1739a62ea990c9bbe50755))
+* **collectors:** respect an empty network selection ([#1432](https://github.com/rknightion/meraki-dashboard-exporter/issues/1432)) ([2d6f451](https://github.com/rknightion/meraki-dashboard-exporter/commit/2d6f4519f97cb5079227db4ea48b656fb1870029))
+* **collectors:** share organisation dispatch and failure accounting ([#1434](https://github.com/rknightion/meraki-dashboard-exporter/issues/1434)) ([90e3d67](https://github.com/rknightion/meraki-dashboard-exporter/commit/90e3d676e1afa5574c877b99292208d60ceac5ba))
+* **collectors:** share per-key pacing and retry unanswered MV analytics ([#1440](https://github.com/rknightion/meraki-dashboard-exporter/issues/1440)) ([5dee1f5](https://github.com/rknightion/meraki-dashboard-exporter/commit/5dee1f5e18eb07a1d0177c83eec3775e094763ee))
+* **device:** keep switch timers through partial discovery ([#1478](https://github.com/rknightion/meraki-dashboard-exporter/issues/1478)) ([66cc0b6](https://github.com/rknightion/meraki-dashboard-exporter/commit/66cc0b656d3a422fe98810c260f077058dec9035))
+* **device:** prune MX and MV pacing keys after complete discovery ([#1442](https://github.com/rknightion/meraki-dashboard-exporter/issues/1442)) ([5c580d7](https://github.com/rknightion/meraki-dashboard-exporter/commit/5c580d74aaedc8e14f742302db4f01ee38fb6add))
+* **inventory:** refresh unrelated cache resources independently ([#1443](https://github.com/rknightion/meraki-dashboard-exporter/issues/1443)) ([1cd722e](https://github.com/rknightion/meraki-dashboard-exporter/commit/1cd722ef27e3cc05fe9543a6c903d65fe405def2))
+* **mr:** report malformed SSID rule responses as failed fetches ([#1465](https://github.com/rknightion/meraki-dashboard-exporter/issues/1465)) ([1b747c5](https://github.com/rknightion/meraki-dashboard-exporter/commit/1b747c5332a6e218fd10f125d21a4b4f8a5f5dec))
+
+
+### Code Refactoring
+
+* **alerts:** validate alert lists in the API facade ([#1451](https://github.com/rknightion/meraki-dashboard-exporter/issues/1451)) ([fabf4fb](https://github.com/rknightion/meraki-dashboard-exporter/commit/fabf4fbca1075b66d577ec5a59f5ddeb13046370))
+* **api:** leave throttle retries to the facade ([#1476](https://github.com/rknightion/meraki-dashboard-exporter/issues/1476)) ([95d4012](https://github.com/rknightion/meraki-dashboard-exporter/commit/95d401217fc872e3f43fdbce3a86bd64da974306))
+* **api:** require a response shape for every SDK method ([#1475](https://github.com/rknightion/meraki-dashboard-exporter/issues/1475)) ([53ec5ca](https://github.com/rknightion/meraki-dashboard-exporter/commit/53ec5ca7912e4216309a8a4d2bd033b84378e2f1))
+* **api:** validate bound SDK calls at the facade boundary ([#1444](https://github.com/rknightion/meraki-dashboard-exporter/issues/1444)) ([02e2b31](https://github.com/rknightion/meraki-dashboard-exporter/commit/02e2b314dba7ae195d97ad69337c87a8130fa754))
+* **clients:** validate client lists through the API facade ([#1456](https://github.com/rknightion/meraki-dashboard-exporter/issues/1456)) ([2b4da80](https://github.com/rknightion/meraki-dashboard-exporter/commit/2b4da807a5929cfdc4cedc5ec123bbd473ca33fb))
+* **collectors:** isolate config and device steps in one runner ([#1435](https://github.com/rknightion/meraki-dashboard-exporter/issues/1435)) ([1344280](https://github.com/rknightion/meraki-dashboard-exporter/commit/1344280d79ef43934851f27766c683a0a508635f))
+* **collectors:** use one result for organisation steps ([#1436](https://github.com/rknightion/meraki-dashboard-exporter/issues/1436)) ([f618744](https://github.com/rknightion/meraki-dashboard-exporter/commit/f6187443a1a0939dd408452374c9e69c6aea98b8))
+* **collectors:** use step outcomes for group completion ([#1439](https://github.com/rknightion/meraki-dashboard-exporter/issues/1439)) ([879f4a9](https://github.com/rknightion/meraki-dashboard-exporter/commit/879f4a9729d6003ee2e2790869730c3f072135cf))
+* **config:** validate responses in the API facade ([#1452](https://github.com/rknightion/meraki-dashboard-exporter/issues/1452)) ([e0dd916](https://github.com/rknightion/meraki-dashboard-exporter/commit/e0dd916adec644d5f3183ce4a3cfab9be9b567db))
+* **device:** validate memory history in the API facade ([#1459](https://github.com/rknightion/meraki-dashboard-exporter/issues/1459)) ([66651c1](https://github.com/rknightion/meraki-dashboard-exporter/commit/66651c174ba858222ecbf7c689e5983e6941f8b5))
+* **discovery:** validate startup responses in the API facade ([#1449](https://github.com/rknightion/meraki-dashboard-exporter/issues/1449)) ([e5978b0](https://github.com/rknightion/meraki-dashboard-exporter/commit/e5978b09b6aba19c7421decdad37b32cb7938bbf))
+* **docs:** share metric visitor scopes and settings loading ([#1480](https://github.com/rknightion/meraki-dashboard-exporter/issues/1480)) ([3133749](https://github.com/rknightion/meraki-dashboard-exporter/commit/3133749cb91f3451abcde440f4ef4179c9c7a311))
+* **insight:** validate both list responses in the API facade ([#1457](https://github.com/rknightion/meraki-dashboard-exporter/issues/1457)) ([20289f0](https://github.com/rknightion/meraki-dashboard-exporter/commit/20289f0c62172f6808fe1bf3328759b51f0d525e))
+* **inventory:** delegate bound SDK response checks to the facade ([#1450](https://github.com/rknightion/meraki-dashboard-exporter/issues/1450)) ([8ba2362](https://github.com/rknightion/meraki-dashboard-exporter/commit/8ba236239e08cfb9eb4818f9670364d6bdf04451))
+* **mg:** validate cellular responses in the API facade ([#1460](https://github.com/rknightion/meraki-dashboard-exporter/issues/1460)) ([a32546f](https://github.com/rknightion/meraki-dashboard-exporter/commit/a32546f52a0b729e497791fbb39d429094a45b38))
+* **ms:** validate switch responses through the API facade ([#1463](https://github.com/rknightion/meraki-dashboard-exporter/issues/1463)) ([5982bd7](https://github.com/rknightion/meraki-dashboard-exporter/commit/5982bd7d86eda357b2bfc89b355527c86f75733a))
+* **mt:** validate sensor alert responses in the API facade ([#1458](https://github.com/rknightion/meraki-dashboard-exporter/issues/1458)) ([2af619a](https://github.com/rknightion/meraki-dashboard-exporter/commit/2af619a323e6accf94f2a39e1b53363c1dc5854e))
+* **mt:** validate sensor responses through the API facade ([#1461](https://github.com/rknightion/meraki-dashboard-exporter/issues/1461)) ([7beafb5](https://github.com/rknightion/meraki-dashboard-exporter/commit/7beafb547701cb898927bc509b9d97b71cf22521))
+* **mv:** validate camera responses in the API facade ([#1462](https://github.com/rknightion/meraki-dashboard-exporter/issues/1462)) ([534e95b](https://github.com/rknightion/meraki-dashboard-exporter/commit/534e95b5c515c9b36aa7cb28e548ca70c6d75d3d))
+* **mx:** validate appliance responses in the API facade ([#1464](https://github.com/rknightion/meraki-dashboard-exporter/issues/1464)) ([c4fa840](https://github.com/rknightion/meraki-dashboard-exporter/commit/c4fa840c866ccdd0b56d69694c39c5d2d51e6fe2))
+* **network:** validate network health responses in the facade ([#1466](https://github.com/rknightion/meraki-dashboard-exporter/issues/1466)) ([d72386a](https://github.com/rknightion/meraki-dashboard-exporter/commit/d72386a8feff5d8c0d589060318db2bb3a1a6926))
+* validate organisation responses in the API facade ([#1467](https://github.com/rknightion/meraki-dashboard-exporter/issues/1467)) ([e793c8d](https://github.com/rknightion/meraki-dashboard-exporter/commit/e793c8dcb7f67a1eda78db8e1e0285d10611e875))
+
+
+### Documentation
+
+* refresh documentation for changes since 2d6f4519f97c ([#1438](https://github.com/rknightion/meraki-dashboard-exporter/issues/1438)) ([e5d54e9](https://github.com/rknightion/meraki-dashboard-exporter/commit/e5d54e935cba455794f24b271e54883bac8601b2))
+* refresh documentation for changes since a5ee3dc75a7d ([#1447](https://github.com/rknightion/meraki-dashboard-exporter/issues/1447)) ([ca971df](https://github.com/rknightion/meraki-dashboard-exporter/commit/ca971dfd096b259abcaefe121dbbe7c26d764ccb))
+* refresh documentation for changes since ca971dfd096b ([#1455](https://github.com/rknightion/meraki-dashboard-exporter/issues/1455)) ([5e371d9](https://github.com/rknightion/meraki-dashboard-exporter/commit/5e371d9de197e04d163e1cdbb5e784ad6f4c78bb))
+* refresh documentation for changes since e5d54e935cba ([#1441](https://github.com/rknightion/meraki-dashboard-exporter/issues/1441)) ([a5ee3dc](https://github.com/rknightion/meraki-dashboard-exporter/commit/a5ee3dc75a7dc72d21204821c55b49a69292e9f7))
+
 ## [5.0.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v4.1.2...v5.0.0) (2026-12-23)
 
 
