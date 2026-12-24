@@ -66,7 +66,13 @@ class BluetoothCollector(BaseNetworkHealthCollector):
         org_id = network.get("orgId", "")
         org_name = network.get("orgName", org_id)
 
-        try:
+        with self._handle_collection_errors(
+            logger,
+            network_id=network_id,
+            network_name=network_name,
+            unavailable_message="Bluetooth clients API not available",
+            failure_message="Failed to collect Bluetooth clients",
+        ):
             with LogContext(network_id=network_id, network_name=network_name, org_id=org_id):
                 # Get Bluetooth clients for the last 5 minutes with page size 1000
                 bluetooth_clients = await self._fetch_bluetooth_clients(network_id, org_id=org_id)
@@ -89,31 +95,3 @@ class BluetoothCollector(BaseNetworkHealthCollector):
                 client_count,
                 ttl_seconds=ttl_seconds,
             )
-
-        except Exception as e:
-            # Log at debug level if it's just not available (400/404 errors)
-            # or if the API exhausted retries on a rate limit.
-            #
-            # Deliberately do NOT emit a value here (F-015): a transient 429 or a
-            # temporarily-unavailable endpoint must not manufacture a confident
-            # "0 clients" reading that a presence/asset-tracking alert would see as
-            # a real drop to zero. Skipping emission lets the series keep its prior
-            # value and expire naturally, matching the other network-health
-            # sub-collectors (see network_health_collectors/CLAUDE.md).
-            # The HTTP status decides: str(APIError) carries the response body (#1282).
-            if getattr(e, "status", None) in {400, 404}:
-                logger.debug(
-                    "Bluetooth clients API not available",
-                    network_id=network_id,
-                    network_name=network_name,
-                    error=str(e),
-                )
-                return
-            # A rate limit is expected under load, so it gets no traceback.
-            if "rate limit" not in str(e).lower():
-                logger.exception(
-                    "Failed to collect Bluetooth clients",
-                    network_id=network_id,
-                    network_name=network_name,
-                )
-            raise

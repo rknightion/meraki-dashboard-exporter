@@ -65,7 +65,13 @@ class DataRatesCollector(BaseNetworkHealthCollector):
         org_id = network.get("orgId", "")
         org_name = network.get("orgName", org_id)
 
-        try:
+        with self._handle_collection_errors(
+            logger,
+            network_id=network_id,
+            network_name=network_name,
+            unavailable_message="Network data rates not available",
+            failure_message="Failed to collect network data rates",
+        ):
             with LogContext(network_id=network_id, network_name=network_name, org_id=org_id):
                 # Use 300 second (5 minute) resolution with recent timespan
                 # Using timespan of 300 seconds to get the most recent 5-minute data block
@@ -121,24 +127,3 @@ class DataRatesCollector(BaseNetworkHealthCollector):
                     upload_bytes_per_second,
                     ttl_seconds=ttl_seconds,
                 )
-
-        except Exception as e:
-            # Log at debug level if it's just not available (400/404 errors)
-            # or if the API exhausted retries on a rate limit.
-            # The HTTP status decides: str(APIError) carries the response body (#1282).
-            if getattr(e, "status", None) in {400, 404}:
-                logger.debug(
-                    "Network data rates not available",
-                    network_id=network_id,
-                    network_name=network_name,
-                    error=str(e),
-                )
-                return
-            # A rate limit is expected under load, so it gets no traceback.
-            if "rate limit" not in str(e).lower():
-                logger.exception(
-                    "Failed to collect network data rates",
-                    network_id=network_id,
-                    network_name=network_name,
-                )
-            raise

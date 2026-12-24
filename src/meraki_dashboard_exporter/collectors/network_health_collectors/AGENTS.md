@@ -28,11 +28,14 @@ there is no direct-API fallback.
 
 ## Error handling is not uniform
 
-Four sub-collectors (`bluetooth`, `connection_stats`, `data_rates`, `ssid_performance`) catch broadly
-and read the structured HTTP status (`error.status`): a 400 or 404 means "not available for this
-network" (logged at `debug`, collection continues) and anything else is logged and re-raised. Never
-match on `str(e)`: the SDK puts the response body in that text (#1282). `rf_health` swallows every
-failure after counting it through `_track_logged_failure`, and only picks its log level from the
+Four sub-collectors (`bluetooth`, `connection_stats`, `data_rates`, `ssid_performance`) share
+`BaseNetworkHealthCollector._handle_collection_errors` in `base.py`. It reads the structured HTTP
+status (`error.status`) so a 400 or 404 logs at `debug` (using the sub-collector's own logger) and
+returns cleanly without counting an error or raising, while anything else (including 402) is
+re-raised: rate-limit failures (`RetryableAPIError`, status 429, or `"rate limit"` in `str(e).lower()`)
+are re-raised without a traceback log, and all other failures log a traceback via
+`logger.exception` before re-raising. Never match 400/404 on `str(e)`: the SDK puts the response
+body in that text (#1282). `rf_health` swallows every failure after counting it through `_track_logged_failure`, and only picks its log level from the
 text. `latency_stats` and `air_marshal` instead wrap their fetchers in
 `@with_error_handling(continue_on_error=True, ...)` and let the shared decorator categorise;
 `MetricCollector._track_error` leaves a 402 or 404 uncounted. `mesh`
