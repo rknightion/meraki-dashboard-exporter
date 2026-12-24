@@ -1,13 +1,12 @@
 """One Meraki request adds one to the collector API call counter, under its own operation name.
 
-The requests that reached the fake Dashboard are the expected counts, so an operation counted twice,
-counted without a request, counted under another name or not counted fails here.
+For a single-page fleet without retries, the fake Dashboard requests and published logical
+counts must both match the independent budget on each cold and cached run.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from contextlib import suppress
 from functools import partial
 from typing import Any
 
@@ -27,7 +26,6 @@ from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCol
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.discovery import DiscoveryService, resolve_org_id
-from meraki_dashboard_exporter.core.error_handling import CollectorError
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
@@ -43,10 +41,100 @@ FLEET = [
     ("MG21", "cellularGateway"),
 ]
 
-# Each collector, with operations it must have requested for its row to prove anything.
-TABLE: list[tuple[type[MetricCollector], set[str]]] = [
+# Cold requests for one organisation, one network and one device of each family.
+ORG = {"getOrganizations"}
+NETWORKS = ORG | {"getOrganizationNetworks"}
+DEVICES = NETWORKS | {"getOrganizationDevices"}
+STATUS = DEVICES | {"getOrganizationDevicesAvailabilities"}
+SIGNAL = "getNetworkWirelessSignalQualityHistory"
+CLIENT_LOSS = "getOrganizationWirelessDevicesPacketLossByClient"
+SWITCH_BULK = {
+    "getOrganizationSwitchPortsStatusesBySwitch",
+    "getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
+    "getOrganizationSwitchPortsClientsOverviewByDevice",
+}
+SWITCH_SINGLE = "getDeviceSwitchPortsStatuses"
+
+# Only ordinary groups run again without a scheduler. Per-key pacing and the
+# inventory cache keep the following reads off the wire on the second pass.
+DEVICE_COLD = STATUS | {
+    "getNetworkWirelessSsids",
+    "getNetworkWirelessSsidFirewallL3FirewallRules",
+    "getNetworkWirelessSsidFirewallL7FirewallRules",
+    SIGNAL,
+    "getDeviceSwitchPortsStatusesPackets",
+    "getNetworkSwitchStp",
+    "getNetworkApplianceFirewallL3FirewallRules",
+    "getNetworkApplianceFirewallL7FirewallRules",
+    "getNetworkApplianceSecurityIntrusion",
+    "getNetworkApplianceSecurityMalware",
+    "getNetworkApplianceContentFiltering",
+    "getNetworkApplianceFirewallPortForwardingRules",
+    "getNetworkApplianceFirewallOneToOneNatRules",
+    "getNetworkApplianceFirewallOneToManyNatRules",
+    "getNetworkApplianceSettings",
+    "getNetworkApplianceVlans",
+    "getNetworkApplianceStaticRoutes",
+    "getDeviceAppliancePerformance",
+    "getDeviceApplianceDhcpSubnets",
+    "getDeviceCameraAnalyticsZones",
+    "getDeviceCameraAnalyticsRecent",
+    "getDeviceCameraQualityAndRetention",
+    "getDeviceCameraSense",
+}
+HEALTH_COLD = DEVICES | {
+    "getNetworkBluetoothClients",
+    "getNetworkWirelessAirMarshal",
+    "getNetworkWirelessClientsLatencyStats",
+    "getNetworkWirelessConnectionStats",
+    "getNetworkWirelessDataRateHistory",
+    "getNetworkWirelessDevicesLatencyStats",
+    "getNetworkWirelessFailedConnections",
+    "getNetworkWirelessMeshStatuses",
+}
+
+DEVICE_REPEAT = {
+    "getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
+    "getOrganizationWirelessClientsOverviewByDevice",
+    "getNetworkWirelessDevicesConnectionStats",
+    "getOrganizationWirelessDevicesEthernetStatuses",
+    "getOrganizationWirelessDevicesPacketLossByDevice",
+    "getOrganizationWirelessDevicesPacketLossByNetwork",
+    "getOrganizationWirelessDevicesSystemCpuLoadHistory",
+    "getOrganizationWirelessDevicesPowerModeHistory",
+    "getOrganizationWirelessSsidsStatusesByDevice",
+    "getOrganizationSummaryTopSsidsByUsage",
+    "getOrganizationWirelessRfProfilesAssignmentsByDevice",
+    "getOrganizationWirelessDevicesWirelessControllersByDevice",
+    "getOrganizationSwitchPortsOverview",
+    "getOrganizationSummarySwitchPowerHistory",
+    "getOrganizationDevicesPowerModulesStatusesByDevice",
+    "getNetworkSwitchDhcpV4ServersSeen",
+    "getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice",
+    "getNetworkSwitchLinkAggregations",
+    "getNetworkSwitchStacks",
+    "getNetworkApplianceVpnSiteToSiteVpn",
+    "getOrganizationApplianceUplinkStatuses",
+    "getOrganizationApplianceUplinksStatusesOverview",
+    "getOrganizationApplianceDevicesRedundancyByNetwork",
+    "getOrganizationApplianceUplinksUsageByNetwork",
+    "getOrganizationDevicesUplinksLossAndLatency",
+    "getOrganizationApplianceSecurityEvents",
+    "getOrganizationApplianceVpnStatuses",
+    "getOrganizationApplianceVpnStats",
+    "getOrganizationCameraOnboardingStatuses",
+    "getOrganizationCellularGatewayUplinkStatuses",
+    "getOrganizationDevicesCellularUplinksBandsByDevice",
+    "getOrganizationDevicesCellularUplinksTowersByDevice",
+    "getOrganizationCellularGatewayEsimsInventory",
+    "getOrganizationUplinksStatuses",
+}
+
+# Collector, cold-only requests, requests on both passes.
+TABLE: list[tuple[type[MetricCollector], set[str], set[str]]] = [
     (
         OrganizationCollector,
+        STATUS | {"getOrganizationLicensesOverview", "getOrganizationLicenses"},
         {
             "getOrganizationSummaryTopClientsByUsage",
             "getOrganizationSummaryTopSsidsByUsage",
@@ -64,92 +152,23 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationWebhooksLogs",
             "getOrganizationConfigTemplates",
             "getOrganizationAdaptivePolicyOverview",
-            "getOrganizationLicensesOverview",
-            "getOrganizationLicenses",
         },
     ),
     (
         DeviceCollector,
-        {
-            "getOrganizations",
-            "getOrganizationNetworks",
-            "getOrganizationDevices",
-            "getOrganizationDevicesAvailabilities",
-            "getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
-            "getOrganizationWirelessClientsOverviewByDevice",
-            "getNetworkWirelessDevicesConnectionStats",
-            "getOrganizationWirelessDevicesEthernetStatuses",
-            "getOrganizationWirelessDevicesPacketLossByDevice",
-            "getOrganizationWirelessDevicesPacketLossByNetwork",
-            "getOrganizationWirelessDevicesPacketLossByClient",
-            "getOrganizationWirelessDevicesSystemCpuLoadHistory",
-            "getOrganizationWirelessDevicesPowerModeHistory",
-            "getOrganizationWirelessSsidsStatusesByDevice",
-            "getOrganizationSummaryTopSsidsByUsage",
-            "getOrganizationWirelessRfProfilesAssignmentsByDevice",
-            "getOrganizationWirelessDevicesWirelessControllersByDevice",
-            "getNetworkWirelessSsids",
-            "getNetworkWirelessSsidFirewallL3FirewallRules",
-            "getNetworkWirelessSsidFirewallL7FirewallRules",
-            "getNetworkClients",
-            "getNetworkWirelessSignalQualityHistory",
-            "getOrganizationSwitchPortsStatusesBySwitch",
-            "getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
-            "getOrganizationSwitchPortsClientsOverviewByDevice",
-            "getOrganizationSwitchPortsOverview",
-            "getOrganizationSummarySwitchPowerHistory",
-            "getOrganizationDevicesPowerModulesStatusesByDevice",
-            "getDeviceSwitchPortsStatusesPackets",
-            "getNetworkSwitchStp",
-            "getNetworkSwitchDhcpV4ServersSeen",
-            "getNetworkSwitchDhcpServerPolicyArpInspectionWarningsByDevice",
-            "getNetworkSwitchLinkAggregations",
-            "getNetworkSwitchStacks",
-            "getNetworkApplianceFirewallL3FirewallRules",
-            "getNetworkApplianceFirewallL7FirewallRules",
-            "getNetworkApplianceSecurityIntrusion",
-            "getNetworkApplianceSecurityMalware",
-            "getNetworkApplianceContentFiltering",
-            "getNetworkApplianceFirewallPortForwardingRules",
-            "getNetworkApplianceFirewallOneToOneNatRules",
-            "getNetworkApplianceFirewallOneToManyNatRules",
-            "getNetworkApplianceSettings",
-            "getNetworkApplianceVlans",
-            "getNetworkApplianceStaticRoutes",
-            "getNetworkApplianceVpnSiteToSiteVpn",
-            "getDeviceAppliancePerformance",
-            "getDeviceApplianceDhcpSubnets",
-            "getOrganizationApplianceUplinkStatuses",
-            "getOrganizationApplianceUplinksStatusesOverview",
-            "getOrganizationApplianceDevicesRedundancyByNetwork",
-            "getOrganizationApplianceUplinksUsageByNetwork",
-            "getOrganizationDevicesUplinksLossAndLatency",
-            "getOrganizationApplianceSecurityEvents",
-            "getOrganizationApplianceVpnStatuses",
-            "getOrganizationApplianceVpnStats",
-            "getOrganizationCameraOnboardingStatuses",
-            "getDeviceCameraAnalyticsZones",
-            "getDeviceCameraAnalyticsRecent",
-            "getDeviceCameraQualityAndRetention",
-            "getDeviceCameraSense",
-            "getOrganizationCellularGatewayUplinkStatuses",
-            "getOrganizationDevicesCellularUplinksBandsByDevice",
-            "getOrganizationDevicesCellularUplinksTowersByDevice",
-            "getOrganizationCellularGatewayEsimsInventory",
-            "getOrganizationUplinksStatuses",
-        },
+        DEVICE_COLD | {"getNetworkClients"},
+        DEVICE_REPEAT | SWITCH_BULK | {CLIENT_LOSS},
     ),
-    (DeviceCollector, {"getDeviceSwitchPortsStatuses"}),
+    # Per-switch status includes usage and clients. Also exercise a pinned org without client logs.
+    (DeviceCollector, (DEVICE_COLD - ORG) | {"getOrganization"}, DEVICE_REPEAT | {SWITCH_SINGLE}),
     (
         ClientsCollector,
-        {
-            "getNetworkClients",
-            "getNetworkClientsApplicationUsage",
-            "getNetworkWirelessSignalQualityHistory",
-        },
+        NETWORKS | {"getNetworkClientsApplicationUsage", SIGNAL},
+        {"getNetworkClients"},
     ),
     (
         ConfigCollector,
+        ORG,
         {
             "getOrganizationLoginSecurity",
             "getOrganizationAdmins",
@@ -158,32 +177,32 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationConfigurationChanges",
         },
     ),
-    (AlertsCollector, {"getOrganizationAssuranceAlerts", "getNetworkSensorAlertsOverviewByMetric"}),
+    (
+        AlertsCollector,
+        DEVICES,
+        {"getOrganizationAssuranceAlerts", "getNetworkSensorAlertsOverviewByMetric"},
+    ),
     (
         InsightCollector,
+        NETWORKS,
         {"getOrganizationInsightApplications", "getNetworkInsightApplicationHealthByTime"},
     ),
     (
         NetworkHealthCollector,
+        HEALTH_COLD,
         {
-            "getNetworkBluetoothClients",
-            "getNetworkWirelessAirMarshal",
-            "getNetworkWirelessClientsLatencyStats",
-            "getNetworkWirelessConnectionStats",
-            "getNetworkWirelessDataRateHistory",
-            "getNetworkWirelessDevicesLatencyStats",
-            "getNetworkWirelessFailedConnections",
-            "getNetworkWirelessMeshStatuses",
             "getOrganizationWirelessDevicesChannelUtilizationByDevice",
             "getOrganizationWirelessDevicesChannelUtilizationByNetwork",
         },
     ),
     (
         MTSensorCollector,
+        ORG | {"getOrganizationDevices"},
         {"getOrganizationSensorReadingsLatest", "getOrganizationSensorGatewaysConnectionsLatest"},
     ),
     (
         MTSensorAlertsCollector,
+        NETWORKS,
         {
             "getNetworkSensorAlertsCurrentOverviewByMetric",
             "getNetworkSensorAlertsProfiles",
@@ -368,6 +387,17 @@ def counted(published: PublishedMetrics) -> dict[tuple[str, str], float]:
     }
 
 
+def assert_attempts(published: PublishedMetrics, expected: Counter[str]) -> None:
+    """Each successful single-page request has one attempt and one HTTP outcome."""
+    assert published.series("meraki_exporter_api_request_attempts_total") == {
+        frozenset({("operation", op), ("status", "200")}): n for op, n in expected.items()
+    }
+    assert published.series("meraki_exporter_api_requests_total") == {
+        frozenset({("endpoint", op), ("method", "GET"), ("status_code", "200")}): n
+        for op, n in expected.items()
+    }
+
+
 @pytest.fixture(autouse=True)
 def isolated_attempts(monkeypatch, isolated_registry) -> None:
     """Publish facade counters alongside the isolated collector metrics."""
@@ -468,8 +498,7 @@ class TestInventoryRequests(CollectorBehaviourTest):
             await inventory.get_device_availabilities("1")
             assert await inventory.get_licenses_overview("1") == {"status": "OK"}
             assert await inventory.get_licenses("1") == []
-            sent = [request.operation for request in dashboard.requests]
-            assert sent == [
+            expected = [
                 lookup,
                 "getOrganizationNetworks",
                 "getOrganizationDevices",
@@ -477,9 +506,8 @@ class TestInventoryRequests(CollectorBehaviourTest):
                 "getOrganizationLicensesOverview",
                 "getOrganizationLicenses",
             ]
-            assert published.series("meraki_exporter_api_request_attempts_total") == {
-                frozenset({("operation", operation), ("status", "200")}): 1 for operation in sent
-            }
+            assert [request.operation for request in dashboard.requests] == expected
+            assert_attempts(published, Counter(expected))
             assert counted(published) == {}
 
 
@@ -513,31 +541,32 @@ class TestDiscoveryRequests(CollectorBehaviourTest):
             [{"id": "N_1", "name": "excluded-site", "productTypes": ["switch"]}],
             organizationId="1",
         )
-        summary = await DiscoveryService(dashboard.api, settings, rate_limiter).run_discovery()
-        assert summary["networks"]["1"]["product_types"] == {"switch": 1}
-        assert await resolve_org_id(dashboard.api, settings, rate_limiter) == "1"
-        sent = [request.operation for request in dashboard.requests]
-        assert sent == expected
-        assert published.series("meraki_exporter_api_request_attempts_total") == {
-            frozenset({("operation", operation), ("status", "200")}): count
-            for operation, count in Counter(sent).items()
-        }
-        assert counted(published) == {}
+        discovery = DiscoveryService(dashboard.api, settings, rate_limiter)
+        # Auto-selection pins the org for the next audit. Discovery bypasses inventory.
+        for budget in (expected, [*expected, "getOrganization", "getOrganizationNetworks"]):
+            summary = await discovery.run_discovery()
+            assert summary["networks"]["1"]["product_types"] == {"switch": 1}
+            assert await resolve_org_id(dashboard.api, settings, rate_limiter) == "1"
+            assert settings.meraki.org_id == "1"
+            assert [request.operation for request in dashboard.requests] == budget
+            assert_attempts(published, Counter(budget))
+            assert counted(published) == {}
 
 
 @pytest.mark.parametrize(
-    ("collector_class", "expected"), TABLE, ids=[row[0].__name__ for row in TABLE]
+    ("collector_class", "cold", "repeat"), TABLE, ids=[row[0].__name__ for row in TABLE]
 )
 class TestRequestCounts(CollectorBehaviourTest):
     """Every collector, run against the same small organisation."""
 
     @pytest.fixture(autouse=True)
-    def options(self, monkeypatch: pytest.MonkeyPatch, expected: set[str]) -> None:
+    def options(self, monkeypatch: pytest.MonkeyPatch, repeat: set[str]) -> None:
         """Turn on the collectors and fetches that are off by default."""
-        if "getOrganizationWirelessDevicesPacketLossByClient" in expected:
+        if CLIENT_LOSS in repeat:
             monkeypatch.setenv("MERAKI_EXPORTER_OTEL__LOGS__ENABLED", "true")
             monkeypatch.setenv("MERAKI_EXPORTER_OTEL__LOGS__ENDPOINT", "http://192.0.2.1:4317")
-        if "getDeviceSwitchPortsStatuses" in expected:
+        if SWITCH_SINGLE in repeat:
+            monkeypatch.setenv("MERAKI_EXPORTER_MERAKI__ORG_ID", "1")
             monkeypatch.setenv("MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT", "false")
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__ENABLED", "true")
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__SIGNAL_QUALITY_ENABLED", "true")
@@ -563,51 +592,36 @@ class TestRequestCounts(CollectorBehaviourTest):
         )
 
     async def test_each_request_is_counted_once(
-        self, collector, dashboard, published, expected: set[str]
+        self, collector, dashboard, published, cold: set[str], repeat: set[str]
     ) -> None:
         """The second run reads the inventory from its cache, which must count nothing."""
         serve(dashboard)
 
-        for _ in range(2):
-            # Some fetches have no answer here, and a run that got nothing raises.
-            with suppress(CollectorError):
-                await collector.collect()
+        first = Counter(cold | repeat)
+        if isinstance(collector, ClientsCollector):
+            first[SIGNAL] = 2
+        if CLIENT_LOSS in repeat:
+            first[SIGNAL] = 3  # one AP and two clients
+        total: Counter[str] = Counter()
+        for budget in (first, Counter(repeat)):
+            start = len(dashboard.requests)
+            await collector.collect()
+            sent = Counter(request.operation for request in dashboard.requests[start:])
+            assert sent == budget, (sent - budget, budget - sent)
+            total.update(budget)
+            assert_attempts(published, total)
+            assert counted(published) == {
+                (type(collector).__name__, op): n for op, n in total.items()
+            }
 
-        sent = Counter(request.operation for request in dashboard.requests)
-        assert expected <= set(sent)
         if isinstance(collector, OrganizationCollector):
-            assert sent["getOrganizationLicensesOverview"] == sent["getOrganizationLicenses"] == 1
             assert published.value("meraki_org_packetcaptures", org_id="1") == 7
             assert published.value("meraki_org_packetcaptures_remaining", org_id="1") == 4
-        if isinstance(collector, DeviceCollector):
-            # Without a scheduler, memory history is due even on the cached inventory run.
-            assert sent["getOrganizationDevicesSystemMemoryUsageHistoryByInterval"] == 2
-            # MX per-network settings and per-device performance stay paced.
-            assert sent["getNetworkApplianceSettings"] == 1
-            assert sent["getNetworkApplianceVlans"] == 1
-            assert sent["getNetworkApplianceStaticRoutes"] == 1
-            assert sent["getDeviceAppliancePerformance"] == 1
-            if "getOrganizationWirelessDevicesPacketLossByClient" in expected:
-                # The AP and client log producers share one operation label.
-                signal = dashboard.sent("getNetworkWirelessSignalQualityHistory")
-                assert sum("deviceSerial" in item.query for item in signal) == 1
-                assert sum("clientId" in item.query for item in signal) == 2
-        if isinstance(collector, MTSensorCollector):
-            # Both sensor reads stay due when only the inventory is cached.
-            assert sent["getOrganizationSensorReadingsLatest"] == 2
-            assert sent["getOrganizationSensorGatewaysConnectionsLatest"] == 2
-        if isinstance(collector, ClientsCollector):
-            # Both runs refresh the list. The paced children run once, with two
-            # signal requests for the three wireless clients in the fixture.
-            assert sent["getNetworkClients"] == 2
-            assert sent["getNetworkClientsApplicationUsage"] == 1
-            assert sent["getNetworkWirelessSignalQualityHistory"] == 2
-        name = type(collector).__name__
-        requests = {(name, item): count for item, count in sent.items()}
-        calls = counted(published)
-        wrong = [
-            f"{key[1]}: {requests.get(key, 0)} sent, {calls.get(key, 0):g} counted"
-            for key in sorted(requests | calls)
-            if requests.get(key, 0) != calls.get(key, 0)
-        ]
-        assert not wrong, "\n".join(wrong)
+        if SIGNAL in cold:
+            # AP and client producers share one operation label.
+            signal = dashboard.sent(SIGNAL)
+            assert sum("deviceSerial" in item.query for item in signal) == int(
+                isinstance(collector, DeviceCollector)
+            )
+            clients = isinstance(collector, ClientsCollector) or CLIENT_LOSS in repeat
+            assert sum("clientId" in item.query for item in signal) == (2 if clients else 0)

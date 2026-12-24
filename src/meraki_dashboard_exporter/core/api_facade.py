@@ -116,10 +116,10 @@ class MerakiApiFacade:
 
     async def call(
         self,
-        method: Callable[..., Any] | str,
+        method: Callable[..., Any],
         /,
         *args: Any,
-        expect: type[list] | type[dict] | None = None,
+        expect: type[list] | type[dict],
         allow_none: bool = False,
         unwrap_items: bool = True,
         org_id: str | None = None,
@@ -141,15 +141,9 @@ class MerakiApiFacade:
         deadline still bounds the whole logical fetch, and no worker thread is
         left paging after it expires.
         """
-        if isinstance(method, str):
-            # Remove after the last fetcher moves its schema check here.
-            operation = method
-            fn, args = args[0], args[1:]
-        else:
-            if expect is not list and expect is not dict:
-                raise TypeError("An SDK method requires expect=list or expect=dict")
-            fn = method
-            operation = cast(MethodType, fn).__name__
+        if expect is not list and expect is not dict:
+            raise TypeError("An SDK method requires expect=list or expect=dict")
+        operation = cast(MethodType, method).__name__
 
         deadline = _numeric_setting(self._settings, "per_fetch_deadline_seconds", 120.0)
         resolved_org_id = _resolve_org_id(operation, args, org_id)
@@ -161,12 +155,12 @@ class MerakiApiFacade:
                 )
             if self._count_call is not None:
                 self._count_call(operation)
-            plan = _capture_page_plan(fn, args, kwargs)
+            plan = _capture_page_plan(method, args, kwargs)
             if plan is None:
                 result = await self._paced_attempts(
                     operation,
                     resolved_org_id,
-                    functools.partial(fn, *args, **kwargs),
+                    functools.partial(method, *args, **kwargs),
                 )
             else:
                 pages = await self._fetch_pages(operation, resolved_org_id, plan)
@@ -174,8 +168,8 @@ class MerakiApiFacade:
 
         if on_success is not None:
             on_success()
-        if expect is None or (allow_none and result is None):
-            return result
+        if allow_none and result is None:
+            return None
         return validate_response_format(result, expect, operation, unwrap_items=unwrap_items)
 
     async def _fetch_pages(self, operation: str, org_id: str | None, plan: _PagePlan) -> Any:

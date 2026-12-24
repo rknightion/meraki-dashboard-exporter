@@ -53,9 +53,9 @@ class FleetInventoryProbe(MetricCollector):
         """Treat an individual network failure as partial collection, not a fabricated zero."""
         try:
             response = await facade_for(self).call(
-                "getNetworkClients",
                 self.api.networks.getNetworkClients,
                 network_id,
+                expect=list,
                 total_pages="all",
             )
         except Exception:
@@ -108,7 +108,9 @@ def _fleet_api(network_clients: Callable[..., list[dict[str, object]]]) -> tuple
     api.organizations.getOrganizationNetworks = MagicMock(
         __name__="getOrganizationNetworks", return_value=fleet.networks_by_org[org_id]
     )
-    api.networks.getNetworkClients = MagicMock(side_effect=network_clients)
+    api.networks.getNetworkClients = MagicMock(
+        __name__="getNetworkClients", side_effect=network_clients
+    )
     return api, fleet.network_count
 
 
