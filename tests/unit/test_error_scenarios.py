@@ -6,11 +6,15 @@ and exponential backoff with jitter verification.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from prometheus_client import CollectorRegistry, Counter
 
+from meraki_dashboard_exporter.api.client import AsyncMerakiClient
+from meraki_dashboard_exporter.core.api_facade import MerakiApiFacade, facade_for
 from meraki_dashboard_exporter.core.error_handling import (
     CollectorError,
     ErrorCategory,
@@ -32,13 +36,21 @@ class MockCollector:
     def __init__(self) -> None:
         """Initialize tracking lists."""
         self._tracked_errors: list[ErrorCategory] = []
-        self._tracked_retries: list[tuple[str, str]] = []
+        self.settings = SimpleNamespace(api=SimpleNamespace())
 
     def _track_error(self, category: ErrorCategory) -> None:
         self._tracked_errors.append(category)
 
-    def _track_retry(self, operation: str, reason: str) -> None:
-        self._tracked_retries.append((operation, reason))
+
+@pytest.fixture
+def retries(isolated_registry: CollectorRegistry, monkeypatch: pytest.MonkeyPatch) -> Counter:
+    """Read retry attribution from the API client's actual counter interface."""
+    counter = Counter(
+        "test_retries", "Retries", ["endpoint", "retry_reason"], registry=isolated_registry
+    )
+    monkeypatch.setattr(AsyncMerakiClient, "_metrics_initialized", True)
+    monkeypatch.setattr(AsyncMerakiClient, "_api_retry_attempts", counter)
+    return counter
 
 
 # ---------------------------------------------------------------------------
@@ -54,14 +66,9 @@ class TestRateLimiting429:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Fetch devices",
-            continue_on_error=True,
-            max_retries=3,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def fetch_devices(self: MockCollector) -> list[dict[str, Any]]:
+        collector.settings.api.max_retries = 3
+
+        def get_organizations() -> list[dict[str, Any]]:
             nonlocal call_count
             call_count += 1
             if call_count <= 2:
@@ -70,12 +77,16 @@ class TestRateLimiting429:
                 raise err
             return [{"serial": "Q2AA-1234-5678"}]
 
+        @with_error_handling(operation="Fetch devices", continue_on_error=True)
+        async def fetch_devices(self: MockCollector) -> list[dict[str, Any]]:
+            return await facade_for(self).call(get_organizations, expect=list)
+
         with (
             patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 new_callable=AsyncMock,
             ),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await fetch_devices(collector)
 
@@ -88,26 +99,25 @@ class TestRateLimiting429:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Fetch org",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def fetch_org(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 2
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             if call_count <= 2:
                 raise RetryableAPIError("Rate limit exceeded", retry_after=None)
-            return "ok"
+            return {"name": "ok"}
+
+        @with_error_handling(operation="Fetch org", continue_on_error=True)
+        async def fetch_org(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         async def mock_sleep(delay: float) -> None:
             sleep_calls.append(delay)
 
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", mock_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("asyncio.sleep", mock_sleep),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await fetch_org(collector)
 
@@ -143,26 +153,25 @@ class TestRateLimiting429:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Persistent 429",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def always_rate_limited(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 2
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             err = Exception("HTTP 429 Too Many Requests")
             err.status = 429  # type: ignore[attr-defined]
             raise err
 
+        @with_error_handling(operation="Persistent 429", continue_on_error=True)
+        async def always_rate_limited(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
+
         with (
             patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 new_callable=AsyncMock,
             ),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await always_rate_limited(collector)
 
@@ -173,98 +182,94 @@ class TestRateLimiting429:
         """When max retries exhausted and continue_on_error=False, raise CollectorError."""
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Persistent 429 raise",
-            continue_on_error=False,
-            max_retries=1,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def always_rate_limited(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 1
+
+        def get_organization() -> dict[str, Any]:
             err = Exception("HTTP 429 Too Many Requests")
             err.status = 429  # type: ignore[attr-defined]
             raise err
 
+        @with_error_handling(operation="Persistent 429 raise", continue_on_error=False)
+        async def always_rate_limited(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
+
         with (
             patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 new_callable=AsyncMock,
             ),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("random.uniform", return_value=0.0),
         ):
             with pytest.raises(CollectorError) as exc_info:
                 await always_rate_limited(collector)
 
         assert exc_info.value.category == ErrorCategory.API_RATE_LIMIT
 
-    async def test_429_retry_tracks_retry_metric(self) -> None:
-        """Retrying on HTTP 429 should call _track_retry on the collector."""
+    async def test_429_retry_tracks_retry_metric(self, retries: Counter) -> None:
+        """A 429 retry belongs to the SDK endpoint, not the decorated operation."""
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Track retry",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def flaky(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 2
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
                 err = Exception("HTTP 429 Too Many Requests")
                 err.status = 429  # type: ignore[attr-defined]
                 raise err
-            return "ok"
+            return {"name": "ok"}
+
+        @with_error_handling(operation="Track retry", continue_on_error=True)
+        async def flaky(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with (
             patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 new_callable=AsyncMock,
             ),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await flaky(collector)
 
         assert result == "ok"
-        assert len(collector._tracked_retries) == 1
-        operation, reason = collector._tracked_retries[0]
-        assert operation == "Track retry"
-        assert reason == "http_429_rate_limit"
+        assert [
+            (s.labels, s.value) for s in retries.collect()[0].samples if s.name.endswith("_total")
+        ] == [({"endpoint": "get_organization", "retry_reason": "http_429_rate_limit"}, 1)]
 
-    async def test_retryable_api_error_retry_tracks_retry_metric(self) -> None:
-        """RetryableAPIError retry should call _track_retry with 'http_200_rate_limit'."""
+    async def test_retryable_api_error_retry_tracks_retry_metric(self, retries: Counter) -> None:
+        """An error body attributes one HTTP-200 retry to the SDK endpoint."""
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Track retry 200",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def flaky(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 2
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                raise RetryableAPIError("embedded rate limit")
-            return "ok"
+                return {"errors": ["throttled"]}
+            return {"name": "ok"}
+
+        @with_error_handling(operation="Track retry 200", continue_on_error=True)
+        async def flaky(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with (
             patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 new_callable=AsyncMock,
             ),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await flaky(collector)
 
         assert result == "ok"
-        assert len(collector._tracked_retries) == 1
-        operation, reason = collector._tracked_retries[0]
-        assert reason == "http_200_rate_limit"
+        assert [
+            (s.labels, s.value) for s in retries.collect()[0].samples if s.name.endswith("_total")
+        ] == [({"endpoint": "get_organization", "retry_reason": "http_200_rate_limit"}, 1)]
 
 
 # ---------------------------------------------------------------------------
@@ -345,15 +350,16 @@ class TestServerErrors5xx:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="No retry 500",
-            continue_on_error=True,
-            max_retries=3,
-        )
-        async def call_api(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 3
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise Exception("500 Internal Server Error")
+
+        @with_error_handling(operation="No retry 500", continue_on_error=True)
+        async def call_api(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         result = await call_api(collector)
         assert result is None
@@ -458,15 +464,16 @@ class TestTimeoutErrors:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Timeout no retry",
-            continue_on_error=True,
-            max_retries=3,
-        )
-        async def slow_call(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 3
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise TimeoutError("timed out")
+
+        @with_error_handling(operation="Timeout no retry", continue_on_error=True)
+        async def slow_call(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         result = await slow_call(collector)
         assert result is None
@@ -519,15 +526,16 @@ class TestAPIUnavailable404:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="No retry 404",
-            continue_on_error=True,
-            max_retries=3,
-        )
-        async def call_api(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 3
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise Exception("404 Not Found")
+
+        @with_error_handling(operation="No retry 404", continue_on_error=True)
+        async def call_api(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         result = await call_api(collector)
         assert result is None
@@ -547,29 +555,33 @@ class TestAPIUnavailable404:
 class TestExponentialBackoff:
     """Tests for exponential backoff and jitter behavior."""
 
-    async def test_exponential_delay_increases_between_retries(self) -> None:
+    async def test_exponential_delay_increases_between_retries(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Delays should follow base_delay * 2^(attempt-1) pattern."""
+        monkeypatch.setattr(
+            "meraki_dashboard_exporter.core.api_facade._FACADE_RETRY_BASE_SECONDS", 2.0
+        )
         delays: list[float] = []
         call_count = 0
 
-        @with_error_handling(
-            operation="Backoff test",
-            continue_on_error=True,
-            max_retries=3,
-            base_delay=2.0,
-            max_delay=100.0,
-        )
-        async def always_fails() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=3)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise RetryableAPIError("Rate limit")
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Backoff test", continue_on_error=True)
+        async def always_fails() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         async def capture_sleep(delay: float) -> None:
             delays.append(delay)
 
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", capture_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("asyncio.sleep", capture_sleep),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await always_fails()
 
@@ -580,54 +592,58 @@ class TestExponentialBackoff:
         # attempt 3: base_delay * 2^2 = 8.0
         assert delays == [2.0, 4.0, 8.0]
 
-    async def test_delay_capped_at_max_delay(self) -> None:
+    @pytest.mark.real_facade_backoff
+    async def test_delay_capped_at_max_delay(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Computed delay must never exceed max_delay."""
+        monkeypatch.setattr(
+            "meraki_dashboard_exporter.core.api_facade._FACADE_RETRY_MAX_SECONDS", 15.0
+        )
         delays: list[float] = []
         call_count = 0
 
-        @with_error_handling(
-            operation="Cap test",
-            continue_on_error=True,
-            max_retries=5,
-            base_delay=10.0,
-            max_delay=15.0,  # Very low cap
-        )
-        async def always_fails() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=5)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise RetryableAPIError("Rate limit")
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Cap test", continue_on_error=True)
+        async def always_fails() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         async def capture_sleep(delay: float) -> None:
             delays.append(delay)
 
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", capture_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("asyncio.sleep", capture_sleep),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await always_fails()
 
         assert result is None
+        assert delays == [10.0, 15.0, 15.0, 15.0, 15.0]
         # All delays should be capped at max_delay before jitter is applied.
         # With jitter multiplier of 1.0 (random.uniform=0.0 -> 1+0=1.0),
         # each delay == min(base_delay*2^n, max_delay) * 1.0
         for d in delays:
             assert d <= 15.0, f"Delay {d} exceeds max_delay=15.0"
 
+    @pytest.mark.real_facade_backoff
     async def test_jitter_varies_delay_between_calls(self) -> None:
         """Jitter should produce different delay values across separate invocations."""
 
         # Use real random.uniform to verify jitter creates variation
         delays: list[float] = []
 
-        @with_error_handling(
-            operation="Jitter test",
-            continue_on_error=True,
-            max_retries=1,
-            base_delay=10.0,
-            max_delay=60.0,
-        )
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=1)))
+
+        def get_organization() -> dict[str, Any]:
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Jitter test", continue_on_error=True)
         async def fails_once() -> str:
-            raise RetryableAPIError("Rate limit")
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         # Collect multiple delay samples (one per decorator invocation)
         for _ in range(10):
@@ -640,7 +656,7 @@ class TestExponentialBackoff:
                 return _capture
 
             with patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 make_capture(call_delays),
             ):
                 await fails_once()
@@ -674,9 +690,7 @@ class TestExponentialBackoff:
     async def test_apply_jitter_negative_delay_returns_zero(self) -> None:
         """_apply_jitter should clamp negative results to zero."""
         # Force a large negative jitter to test the max(0.0, ...) guard
-        with patch(
-            "meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=-0.9999
-        ):
+        with patch("random.uniform", return_value=-0.9999):
             result = _apply_jitter(1.0, jitter_ratio=0.2)
         assert result >= 0.0
 
@@ -685,29 +699,28 @@ class TestExponentialBackoff:
         delays: list[float] = []
         call_count = 0
 
-        @with_error_handling(
-            operation="Retry-After header",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=100.0,  # Would produce huge delays if used
-            max_delay=200.0,
-        )
-        async def always_fails() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=2)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise RetryableAPIError("Rate limit", retry_after=5.0)
+            raise RetryableAPIError("Rate limit exceeded", retry_after=5.0)
+
+        @with_error_handling(operation="Retry-After header", continue_on_error=True)
+        async def always_fails() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         async def capture_sleep(delay: float) -> None:
             delays.append(delay)
 
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", capture_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("asyncio.sleep", capture_sleep),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await always_fails()
 
         assert result is None
-        # retry_after=5.0 should be used as base_wait, not base_delay * 2^n
+        assert delays == [5.0, 5.0]
         for d in delays:
             assert d == 5.0, f"Expected retry_after=5.0 used as delay but got {d}"
 
@@ -717,14 +730,9 @@ class TestExponentialBackoff:
         call_count = 0
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="429 retry-after",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=100.0,
-            max_delay=200.0,
-        )
-        async def always_fails(self: MockCollector) -> str:
+        collector.settings.api.max_retries = 2
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             err = Exception("HTTP 429 Too Many Requests")
@@ -732,17 +740,21 @@ class TestExponentialBackoff:
             err.retry_after = 3.0  # type: ignore[attr-defined]
             raise err
 
+        @with_error_handling(operation="429 retry-after", continue_on_error=True)
+        async def always_fails(self: MockCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
+
         async def capture_sleep(delay: float) -> None:
             delays.append(delay)
 
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", capture_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0.0),
+            patch("asyncio.sleep", capture_sleep),
+            patch("random.uniform", return_value=0.0),
         ):
             result = await always_fails(collector)
 
         assert result is None
-        # retry_after=3.0 should override base_delay=100.0
+        assert delays == [3.0, 3.0]
         for d in delays:
             assert d == 3.0, f"Expected retry_after=3.0 used as delay but got {d}"
 
@@ -754,15 +766,16 @@ class TestExponentialBackoff:
             nonlocal sleep_called
             sleep_called = True
 
-        @with_error_handling(
-            operation="No sleep on 500",
-            continue_on_error=True,
-            max_retries=3,
-        )
-        async def fails_with_server_error() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=3)))
+
+        def get_organization() -> dict[str, Any]:
             raise Exception("500 Internal Server Error")
 
-        with patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", assert_no_sleep):
+        @with_error_handling(operation="No sleep on 500", continue_on_error=True)
+        async def fails_with_server_error() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
+
+        with patch("asyncio.sleep", assert_no_sleep):
             await fails_with_server_error()
 
         assert not sleep_called, "asyncio.sleep was called for a non-retryable error"
@@ -860,19 +873,18 @@ class TestCollectorContextExtraction:
         """_track_error should be called when retry limit is exhausted."""
         collector = MockCollector()
 
-        @with_error_handling(
-            operation="Exhaust retries",
-            continue_on_error=True,
-            max_retries=1,
-            base_delay=0.0,
-            max_delay=1.0,
-        )
+        collector.settings.api.max_retries = 1
+
+        def get_organization() -> dict[str, Any]:
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Exhaust retries", continue_on_error=True)
         async def always_rate_limited(self: MockCollector) -> str:
-            raise RetryableAPIError("Rate limit")
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with (
             patch(
-                "meraki_dashboard_exporter.core.error_handling.asyncio.sleep",
+                "asyncio.sleep",
                 new_callable=AsyncMock,
             ),
         ):
@@ -880,8 +892,8 @@ class TestCollectorContextExtraction:
 
         assert ErrorCategory.API_RATE_LIMIT in collector._tracked_errors
 
-    async def test_no_tracking_on_success(self) -> None:
-        """_track_error and _track_retry should not be called on success."""
+    async def test_no_tracking_on_success(self, retries: Counter) -> None:
+        """A successful call should count neither errors nor retries."""
         collector = MockCollector()
 
         @with_error_handling(
@@ -889,9 +901,12 @@ class TestCollectorContextExtraction:
             continue_on_error=True,
         )
         async def succeeds(self: MockCollector) -> str:
-            return "data"
+            def get_organization() -> dict[str, str]:
+                return {"name": "data"}
+
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         result = await succeeds(collector)
         assert result == "data"
         assert len(collector._tracked_errors) == 0
-        assert len(collector._tracked_retries) == 0
+        assert retries.collect()[0].samples == []

@@ -7,10 +7,15 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
+from meraki_dashboard_exporter.core.api_facade import (
+    FacadeRateLimitExhaustedError,
+    MerakiApiFacade,
+    facade_for,
+)
 from meraki_dashboard_exporter.core.error_handling import (
     CollectorError,
     DataValidationError,
@@ -19,7 +24,6 @@ from meraki_dashboard_exporter.core.error_handling import (
     RetryableAPIError,
     _categorize_error,  # noqa: PLC2701  (intentionally testing the private categorizer)
     _resolve_per_fetch_deadline,  # noqa: PLC2701  (deadline seam, #546)
-    _resolve_retry_after_cap,  # noqa: PLC2701  (Retry-After cap seam, #545)
     validate_response_format,
     with_error_handling,
 )
@@ -347,25 +351,26 @@ class TestRetryableAPIError:
         assert error.category == ErrorCategory.API_RATE_LIMIT
 
 
-class TestWithErrorHandlingRetry:
-    """Test retry behavior in with_error_handling decorator."""
+class TestFacadeRetryPolicy:
+    """The facade retries and the decorator handles the final outcome."""
 
     @pytest.mark.asyncio
     async def test_retries_on_retryable_error(self) -> None:
-        """Test that decorator retries on RetryableAPIError."""
+        """The facade retries a throttled response body."""
         call_count = 0
 
-        @with_error_handling(
-            operation="Test operation",
-            max_retries=2,
-            base_delay=0.01,  # Fast for testing
-        )
-        async def flaky_operation() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=2)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             if call_count < 2:
-                raise RetryableAPIError("Rate limit exceeded")
-            return "success"
+                return {"errors": ["throttled"]}
+            return {"name": "success"}
+
+        @with_error_handling(operation="Test operation")
+        async def flaky_operation() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         result = await flaky_operation()
         assert result == "success"
@@ -373,19 +378,19 @@ class TestWithErrorHandlingRetry:
 
     @pytest.mark.asyncio
     async def test_respects_max_retries(self) -> None:
-        """Test that decorator stops after max_retries."""
+        """The facade stops after max_retries."""
         call_count = 0
 
-        @with_error_handling(
-            operation="Test operation",
-            continue_on_error=True,
-            max_retries=2,
-            base_delay=0.01,
-        )
-        async def always_fails() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=2)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise RetryableAPIError("Rate limit exceeded")
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Test operation", continue_on_error=True)
+        async def always_fails() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         result = await always_fails()
         assert result is None
@@ -396,21 +401,23 @@ class TestWithErrorHandlingRetry:
         """Test that decorator re-raises after max_retries when continue_on_error=False."""
         call_count = 0
 
-        @with_error_handling(
-            operation="Test operation",
-            continue_on_error=False,
-            max_retries=1,
-            base_delay=0.01,
-        )
-        async def always_fails() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=1)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise RetryableAPIError("Rate limit exceeded")
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Test operation", continue_on_error=False)
+        async def always_fails() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         with pytest.raises(CollectorError) as exc_info:
             await always_fails()
 
-        assert "failed after 1 retries" in str(exc_info.value)
+        assert "failed after facade retries" in str(exc_info.value)
+        assert isinstance(exc_info.value.__cause__, FacadeRateLimitExhaustedError)
+        assert isinstance(exc_info.value.__cause__.__cause__, RetryableAPIError)
         assert call_count == 2  # Initial + 1 retry
 
     @pytest.mark.asyncio
@@ -423,22 +430,23 @@ class TestWithErrorHandlingRetry:
 
         call_count = 0
 
-        @with_error_handling(
-            operation="Test operation",
-            max_retries=2,
-            base_delay=100.0,  # Would be very long if used
-        )
-        async def fails_with_retry_after() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=2)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             if call_count <= 2:
-                raise RetryableAPIError("Rate limit", retry_after=0.05)
-            return "success"
+                raise RetryableAPIError("Rate limit exceeded", retry_after=0.05)
+            return {"name": "success"}
+
+        @with_error_handling(operation="Test operation")
+        async def fails_with_retry_after() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         # Patch asyncio.sleep and disable jitter for deterministic testing
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", mock_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0),
+            patch("asyncio.sleep", mock_sleep),
+            patch("random.uniform", return_value=0),
         ):
             result = await fails_with_retry_after()
 
@@ -451,24 +459,27 @@ class TestWithErrorHandlingRetry:
         """Test that non-retryable errors are not retried."""
         call_count = 0
 
-        @with_error_handling(
-            operation="Test operation",
-            continue_on_error=True,
-            max_retries=3,
-            base_delay=0.01,
-        )
-        async def fails_with_validation_error() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=3)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise DataValidationError("Invalid format")
+
+        @with_error_handling(operation="Test operation", continue_on_error=True)
+        async def fails_with_validation_error() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         result = await fails_with_validation_error()
         assert result is None
         assert call_count == 1  # No retries for DataValidationError
 
     @pytest.mark.asyncio
-    async def test_exponential_backoff(self) -> None:
+    async def test_exponential_backoff(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that exponential backoff is applied correctly."""
+        monkeypatch.setattr(
+            "meraki_dashboard_exporter.core.api_facade._FACADE_RETRY_BASE_SECONDS", 1.0
+        )
         delays_used: list[float] = []
 
         async def mock_sleep(delay: float) -> None:
@@ -476,21 +487,21 @@ class TestWithErrorHandlingRetry:
 
         call_count = 0
 
-        @with_error_handling(
-            operation="Test operation",
-            max_retries=3,
-            base_delay=1.0,
-            max_delay=60.0,
-        )
-        async def always_fails() -> str:
+        facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace(max_retries=3)))
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise RetryableAPIError("Rate limit exceeded")
+            return {"errors": ["throttled"]}
+
+        @with_error_handling(operation="Test operation")
+        async def always_fails() -> str:
+            return (await facade.call(get_organization, expect=dict))["name"]
 
         # Disable jitter for deterministic testing
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", mock_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0),
+            patch("asyncio.sleep", mock_sleep),
+            patch("random.uniform", return_value=0),
         ):
             result = await always_fails()
 
@@ -580,38 +591,42 @@ class _FakeCollector:
     """Instance shape used by the runtime settings seams (#545/#546).
 
     Mirrors just enough of ``MetricCollector``: ``.settings.api.<field>``,
-    ``_track_error`` and ``_track_retry`` recorders.
+    and the ``_track_error`` recorder.
     """
 
     def __init__(self, **api_fields: Any) -> None:
         self.settings = SimpleNamespace(api=SimpleNamespace(**api_fields))
         self.tracked_errors: list[ErrorCategory] = []
-        self.tracked_retries: list[tuple[str, str]] = []
 
     def _track_error(self, category: ErrorCategory) -> None:
         self.tracked_errors.append(category)
-
-    def _track_retry(self, operation: str, reason: str) -> None:
-        self.tracked_retries.append((operation, reason))
 
 
 class TestRetryAfterCap:
     """#545: server-sent Retry-After waits are capped by settings."""
 
-    def test_resolve_cap_from_instance_settings(self) -> None:
-        """Cap comes from settings.api.retry_after_max_seconds when present."""
-        instance = _FakeCollector(retry_after_max_seconds=7)
-        assert _resolve_retry_after_cap(instance, 60.0) == 7.0
-
-    def test_resolve_cap_falls_back_without_settings(self) -> None:
-        """No settings on the instance -> the decorator's max_delay fallback."""
-        assert _resolve_retry_after_cap(object(), 60.0) == 60.0
-        assert _resolve_retry_after_cap(None, 45.0) == 45.0
-
-    def test_resolve_cap_falls_back_when_field_missing(self) -> None:
-        """settings.api without the field (pre-seam) -> fallback."""
-        instance = _FakeCollector()
-        assert _resolve_retry_after_cap(instance, 60.0) == 60.0
+    @pytest.mark.parametrize(
+        ("settings", "cap"),
+        [
+            (SimpleNamespace(api=SimpleNamespace(retry_after_max_seconds=7)), 7.0),
+            (object(), 60.0),
+            (None, 60.0),
+            (SimpleNamespace(api=SimpleNamespace()), 60.0),
+        ],
+        ids=["configured", "no-api", "no-settings", "missing-field"],
+    )
+    async def test_resolve_retry_after_cap(self, settings: Any, cap: float) -> None:
+        """The configured or default cap bounds both the wait and AIMD feedback."""
+        limiter = MagicMock(acquire=AsyncMock())
+        facade = MerakiApiFacade(settings=settings, rate_limiter=limiter)
+        method = MagicMock(__name__="get_organizations", side_effect=[_RateLimit429Error(4000), []])
+        with (
+            patch("asyncio.sleep", new_callable=AsyncMock) as sleep,
+            patch("random.uniform", return_value=0),
+        ):
+            assert await facade.call(method, expect=list) == []
+        sleep.assert_awaited_once_with(cap)
+        limiter.record_throttle_event.assert_called_once_with(None, cap)
 
     @pytest.mark.asyncio
     async def test_retry_after_wait_capped_by_settings(self) -> None:
@@ -624,15 +639,20 @@ class TestRetryAfterCap:
         instance = _FakeCollector(retry_after_max_seconds=7)
         call_count = 0
 
-        @with_error_handling(operation="Capped op", max_retries=2, base_delay=1.0)
-        async def method(self: _FakeCollector) -> str:
+        instance.settings.api.max_retries = 2
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise RetryableAPIError("Rate limit exceeded", retry_after=4000.0)
 
+        @with_error_handling(operation="Capped op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
+
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", mock_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0),
+            patch("asyncio.sleep", mock_sleep),
+            patch("random.uniform", return_value=0),
         ):
             result = await method(instance)
 
@@ -655,15 +675,20 @@ class TestRetryAfterCap:
         instance = _FakeCollector(retry_after_max_seconds=5)
         call_count = 0
 
-        @with_error_handling(operation="SDK 429 op", max_retries=3, base_delay=1.0)
-        async def method(self: _FakeCollector) -> str:
+        instance.settings.api.max_retries = 3
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise _RateLimitedError("429 Too Many Requests")
 
+        @with_error_handling(operation="SDK 429 op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
+
         with (
-            patch("meraki_dashboard_exporter.core.error_handling.asyncio.sleep", mock_sleep),
-            patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0),
+            patch("asyncio.sleep", mock_sleep),
+            patch("random.uniform", return_value=0),
         ):
             result = await method(instance)
 
@@ -818,11 +843,16 @@ class TestPerFetchDeadline:
         )
         call_count = 0
 
-        @with_error_handling(operation="Throttled fetch", continue_on_error=True)
-        async def method(self: _FakeCollector) -> str:
+        instance.settings.api.max_retries = 3
+
+        def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
             raise _RateLimitedError("429 Too Many Requests")
+
+        @with_error_handling(operation="Throttled fetch", continue_on_error=True)
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         start = asyncio.get_event_loop().time()
         result = await method(instance)
@@ -894,23 +924,24 @@ class TestAIMDThrottleFeedback:
         return None
 
     def _no_sleep(self) -> Any:
-        return patch(
-            "meraki_dashboard_exporter.core.error_handling.asyncio.sleep", self._instant_sleep
-        )
+        return patch("asyncio.sleep", self._instant_sleep)
 
     @staticmethod
     def _no_jitter() -> Any:
-        return patch("meraki_dashboard_exporter.core.error_handling.random.uniform", return_value=0)
+        return patch("random.uniform", return_value=0)
 
     @pytest.mark.asyncio
     async def test_http_429_storm_fires_once_per_retry(self) -> None:
         """A simulated 429 storm records once per retry with the capped Retry-After."""
-        instance = _FakeCollector(retry_after_max_seconds=30)
-        instance.rate_limiter = MagicMock()
+        instance = _FakeCollector(retry_after_max_seconds=30, max_retries=3)
+        instance.rate_limiter = MagicMock(acquire=AsyncMock())
 
-        @with_error_handling(operation="429 op", max_retries=3, base_delay=0.01)
-        async def method(self: _FakeCollector) -> str:
+        def get_organization() -> dict[str, Any]:
             raise _RateLimit429Error(retry_after=1.0)
+
+        @with_error_handling(operation="429 op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with self._no_sleep(), self._no_jitter():
             result = await method(instance)
@@ -923,12 +954,15 @@ class TestAIMDThrottleFeedback:
     @pytest.mark.asyncio
     async def test_http_429_retry_after_capped_before_recording(self) -> None:
         """A pathological Retry-After is capped before it reaches record_throttle_event."""
-        instance = _FakeCollector(retry_after_max_seconds=7)
-        instance.rate_limiter = MagicMock()
+        instance = _FakeCollector(retry_after_max_seconds=7, max_retries=1)
+        instance.rate_limiter = MagicMock(acquire=AsyncMock())
 
-        @with_error_handling(operation="429 op", max_retries=1, base_delay=0.01)
-        async def method(self: _FakeCollector) -> str:
+        def get_organization() -> dict[str, Any]:
             raise _RateLimit429Error(retry_after=4000.0)
+
+        @with_error_handling(operation="429 op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with self._no_sleep(), self._no_jitter():
             await method(instance)
@@ -938,12 +972,15 @@ class TestAIMDThrottleFeedback:
     @pytest.mark.asyncio
     async def test_retryable_api_error_branch_records_throttle(self) -> None:
         """The RetryableAPIError (HTTP-200 rate-limit) branch also feeds the controller."""
-        instance = _FakeCollector(retry_after_max_seconds=30)
-        instance.rate_limiter = MagicMock()
+        instance = _FakeCollector(retry_after_max_seconds=30, max_retries=2)
+        instance.rate_limiter = MagicMock(acquire=AsyncMock())
 
-        @with_error_handling(operation="200-rl op", max_retries=2, base_delay=0.01)
-        async def method(self: _FakeCollector) -> str:
+        def get_organization() -> dict[str, Any]:
             raise RetryableAPIError("Rate limit exceeded", retry_after=2.0)
+
+        @with_error_handling(operation="200-rl op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with self._no_sleep(), self._no_jitter():
             await method(instance)
@@ -955,12 +992,15 @@ class TestAIMDThrottleFeedback:
     @pytest.mark.asyncio
     async def test_no_retry_after_records_none(self) -> None:
         """With no server Retry-After the recorded value is None (backoff path)."""
-        instance = _FakeCollector(retry_after_max_seconds=30)
-        instance.rate_limiter = MagicMock()
+        instance = _FakeCollector(retry_after_max_seconds=30, max_retries=1)
+        instance.rate_limiter = MagicMock(acquire=AsyncMock())
 
-        @with_error_handling(operation="429 op", max_retries=1, base_delay=0.01)
-        async def method(self: _FakeCollector) -> str:
+        def get_organization() -> dict[str, Any]:
             raise _RateLimit429Error(retry_after=None)
+
+        @with_error_handling(operation="429 op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with self._no_sleep(), self._no_jitter():
             await method(instance)
@@ -970,12 +1010,15 @@ class TestAIMDThrottleFeedback:
     @pytest.mark.asyncio
     async def test_rate_limiter_resolved_via_parent(self) -> None:
         """When the fetch site lacks its own limiter, the coordinator parent's is used."""
-        instance = _FakeCollector(retry_after_max_seconds=30)
-        instance.parent = SimpleNamespace(rate_limiter=MagicMock())
+        instance = _FakeCollector(retry_after_max_seconds=30, max_retries=1)
+        instance.parent = SimpleNamespace(rate_limiter=MagicMock(acquire=AsyncMock()))
 
-        @with_error_handling(operation="429 op", max_retries=1, base_delay=0.01)
-        async def method(self: _FakeCollector) -> str:
+        def get_organization() -> dict[str, Any]:
             raise _RateLimit429Error(retry_after=1.0)
+
+        @with_error_handling(operation="429 op")
+        async def method(self: _FakeCollector) -> str:
+            return (await facade_for(self).call(get_organization, expect=dict))["name"]
 
         with self._no_sleep(), self._no_jitter():
             await method(instance)
@@ -983,15 +1026,18 @@ class TestAIMDThrottleFeedback:
         instance.parent.rate_limiter.record_throttle_event.assert_called_once_with(None, 1.0)
 
     @pytest.mark.asyncio
+    @pytest.mark.strict_facade_limiter
     async def test_no_rate_limiter_is_safe_noop(self) -> None:
-        """No limiter on the instance or parent -> the hook is a silent no-op."""
+        """Missing pacing fails closed, with no throttle feedback or retry."""
         instance = _FakeCollector(retry_after_max_seconds=30)
+        sdk = MagicMock(__name__="get_organizations", side_effect=_RateLimit429Error(1))
 
-        @with_error_handling(operation="429 op", max_retries=1, base_delay=0.01)
-        async def method(self: _FakeCollector) -> str:
-            raise _RateLimit429Error(retry_after=1.0)
+        @with_error_handling(operation="429 op")
+        async def method(self: _FakeCollector) -> list[Any]:
+            return await facade_for(self).call(sdk, expect=list)
 
         with self._no_sleep(), self._no_jitter():
             result = await method(instance)
 
         assert result is None  # completed without raising despite no limiter
+        sdk.assert_not_called()

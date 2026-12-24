@@ -90,7 +90,7 @@ class AsyncMerakiClient:
     - A dedicated, bounded thread pool for blocking SDK calls (#544), installed
       by app.py as the event loop's default executor so ``asyncio.to_thread``
       SDK call sites run on it, isolated from /metrics serving work
-    - SDK 429 retries disabled (#545) - ``core/error_handling.py`` is the
+    - SDK 429 retries disabled (#545) - ``MerakiApiFacade`` is the
       single rate-limit retry owner (bounded, event-loop, cancellable waits)
     - Comprehensive metrics (requests, errors, retries)
     - Thread-safe API client initialization
@@ -107,7 +107,7 @@ class AsyncMerakiClient:
     _metrics_lock = threading.Lock()
     # Class-level metrics (shared across all instances).
     # _api_requests_total is incremented by MerakiApiFacade for every routed
-    # SDK attempt; _api_retry_attempts remains the collector retry metric.
+    # SDK attempt; _api_retry_attempts counts retries by SDK operation.
     _api_requests_total: Counter | None = None
     _api_retry_attempts: Counter | None = None
     # Last observed authentication outcome: None = unknown (no auth-signalling
@@ -326,7 +326,7 @@ class AsyncMerakiClient:
 
     @classmethod
     def record_retry_attempt(cls, operation: str, reason: str) -> None:
-        """Record one retry scheduled by a facade-owned 429 handling loop."""
+        """Record one retry scheduled by the facade for a throttled request."""
         cls._ensure_metrics_initialized()
         counter = cls._api_retry_attempts
         assert counter is not None
