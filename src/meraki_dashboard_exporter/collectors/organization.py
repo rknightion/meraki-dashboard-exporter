@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Callable, Coroutine
 from typing import Any, ClassVar, cast
 
 from ..core.api_facade import facade_for
+from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
 from ..core.constants import DeviceMetricName, NetworkMetricName, OrgMetricName
 from ..core.constants.api_constants import MERAKI_MB_BYTES
@@ -638,17 +640,18 @@ class OrganizationCollector(MetricCollector):
     async def _run_org_sub_collections(
         self, org_id: str, org_name: str
     ) -> tuple[list[str], int, list[ErrorCategory]]:
-        """Run every step, keeping organisation health separate from group scheduling.
+        """Run every step with bounded concurrency, keeping health separate from scheduling.
 
         A normal completion includes a closed group gate or locally handled refusal.
         Only the step can mark its group as run. An unavailable endpoint reported
         to the coordinator counts as neither a completion nor a failure.
         """
-        failed: list[str] = []
-        categories: list[ErrorCategory] = []
-        succeeded = 0
-
-        for name, collect in (
+        local_only_steps = frozenset({
+            "device_availability_changes_metrics",
+            "webhook_logs_metrics",
+            "early_access_metrics",
+        })
+        steps: list[tuple[str, Callable[[str, str], Coroutine[Any, Any, Any]]]] = [
             ("api_metrics", self.api_usage_collector.collect),
             ("network_metrics", self._collect_network_metrics),
             ("device_metrics", self._collect_device_metrics),
@@ -669,23 +672,25 @@ class OrganizationCollector(MetricCollector):
             ("webhook_logs_metrics", self.webhook_logs_collector.collect),
             ("firmware_compliance_metrics", self.firmware_collector.collect_compliance),
             ("early_access_metrics", self.early_access_collector.collect),
-        ):
+        ]
+
+        async def run_step(
+            step: tuple[str, Callable[[str, str], Coroutine[Any, Any, Any]]],
+        ) -> StepResult:
+            name, collect = step
             try:
                 # These error decorators propagate exhausted fetches.
-                result = cast(StepResult, await collect(org_id, org_name))
+                return cast(StepResult, await collect(org_id, org_name))
             except CollectorError as exc:
                 # The error decorator already counted this error. Failures from
                 # these optional feeds must not trigger cross-domain backoff.
-                local_only = name in {
-                    "device_availability_changes_metrics",
-                    "webhook_logs_metrics",
-                    "early_access_metrics",
-                }
-                result = StepResult(ErrorCategory.UNKNOWN if local_only else exc.category)
+                return StepResult(
+                    ErrorCategory.UNKNOWN if name in local_only_steps else exc.category
+                )
             except Exception as exc:
                 category = categorize_error(exc)
                 if category is ErrorCategory.API_NOT_AVAILABLE:
-                    continue
+                    return StepResult(ErrorCategory.API_NOT_AVAILABLE)
                 logger.exception(
                     "Sub-collection failed for organization",
                     org_id=org_id,
@@ -693,13 +698,30 @@ class OrganizationCollector(MetricCollector):
                     sub_collection=name,
                 )
                 self._track_error(category)
-                result = StepResult(category)
+                return StepResult(category)
 
-            if result.category is None:
-                succeeded += 1
-            elif result.category is not ErrorCategory.API_NOT_AVAILABLE:
+        step_results = await process_in_batches_with_errors(
+            steps,
+            run_step,
+            batch_size=len(steps),
+            max_concurrency=self.settings.api.concurrency_limit,
+            item_description="organization sub-collection",
+        )
+
+        failed: list[str] = []
+        categories: list[ErrorCategory] = []
+        succeeded = 0
+
+        for (name, _), outcome in step_results:
+            if isinstance(outcome, Exception):
                 failed.append(name)
-                categories.append(result.category)
+                categories.append(categorize_error(outcome))
+                continue
+            if outcome.category is None:
+                succeeded += 1
+            elif outcome.category is not ErrorCategory.API_NOT_AVAILABLE:
+                failed.append(name)
+                categories.append(outcome.category)
 
         return failed, succeeded, categories
 

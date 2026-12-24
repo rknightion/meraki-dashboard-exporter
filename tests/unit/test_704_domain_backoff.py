@@ -5,9 +5,12 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from pydantic import SecretStr
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
 from meraki_dashboard_exporter.collectors.steps import StepResult
+from meraki_dashboard_exporter.core.config import Settings
+from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.error_handling import ErrorCategory
 from meraki_dashboard_exporter.core.org_health import (
     SOURCE_DEVICE,
@@ -80,6 +83,7 @@ class _HTTPError(Exception):
 async def test_api_usage_auth_error_reaches_the_organization_coordinator() -> None:
     """A delegated 401 retains its category instead of becoming a False/unknown result."""
     collector = object.__new__(OrganizationCollector)
+    collector.settings = Settings(meraki=MerakiSettings(api_key=SecretStr("a" * 40)))
     direct = [
         "_collect_network_metrics",
         "_collect_device_metrics",
