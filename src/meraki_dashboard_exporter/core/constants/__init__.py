@@ -5,7 +5,7 @@ and LLM understanding. Constants are grouped into logical modules:
 
 - device_constants: Device types, states, product types
 - metrics_constants: Metric name enums organized by device type
-- api_constants: API field names, response fields, time spans
+- api_constants: API usage units and license states
 - sensor_constants: Sensor-specific metric types and fields
 - config_constants: Configuration dataclasses and defaults
 """
@@ -13,16 +13,7 @@ and LLM understanding. Constants are grouped into logical modules:
 from __future__ import annotations
 
 # Export all constants from domain-specific modules
-from .api_constants import (
-    DEFAULT_DEVICE_MODEL_MR,
-    DEFAULT_DEVICE_MODEL_MT,
-    DEFAULT_DEVICE_STATUS,
-    APIField,
-    APITimespan,
-    LicenseState,
-    PortState,
-    RFBand,
-)
+from .api_constants import LicenseState
 from .config_constants import (
     MERAKI_API_BASE_URL,
     MERAKI_API_BASE_URL_CANADA,
@@ -77,14 +68,7 @@ __all__ = [
     "ClientMetricName",
     "InsightMetricName",
     # API constants
-    "APIField",
-    "APITimespan",
     "LicenseState",
-    "PortState",
-    "RFBand",
-    "DEFAULT_DEVICE_STATUS",
-    "DEFAULT_DEVICE_MODEL_MT",
-    "DEFAULT_DEVICE_MODEL_MR",
     # Sensor constants
     "SensorMetricType",
     "SensorDataField",

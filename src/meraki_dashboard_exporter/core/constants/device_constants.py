@@ -3,12 +3,6 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
-
-# Type aliases for better LLM understanding
-DeviceTypeStr = Literal["MS", "MR", "MV", "MT", "MX", "MG"]
-DeviceStatusStr = Literal["online", "offline", "alerting", "dormant"]
-ProductTypeStr = Literal["switch", "wireless", "camera", "sensor", "appliance", "cellularGateway"]
 
 
 class DeviceType(StrEnum):
