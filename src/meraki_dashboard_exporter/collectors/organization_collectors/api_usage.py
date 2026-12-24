@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import ErrorCategory, categorize_error, validate_response_format
+from ...core.error_handling import ErrorCategory, categorize_error
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -85,19 +85,11 @@ class APIUsageCollector(BaseOrganizationCollector):
             API request overview data with response code counts.
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationApiRequestsOverview",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationApiRequestsOverview,
             org_id,
+            expect=dict,
             timespan=3600,  # Last 1 hour
-        )
-        return cast(
-            dict[str, Any],
-            validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getOrganizationApiRequestsOverview",
-            ),
         )
 
     @log_api_call("getOrganizationApiRequests")
@@ -119,21 +111,13 @@ class APIUsageCollector(BaseOrganizationCollector):
             Raw API request rows.
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationApiRequests",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationApiRequests,
             org_id,
+            expect=list,
             timespan=3600,  # Last 1 hour, aligned with the overview call
             perPage=1000,
             total_pages="all",
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationApiRequests",
-            ),
         )
 
     def _aggregate_requests_by_operation(

@@ -28,7 +28,7 @@ the order of days/weeks, so it has a configuration endpoint group
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -36,7 +36,6 @@ from ...core.api_facade import facade_for
 from ...core.error_handling import (
     ErrorCategory,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ...core.label_helpers import create_org_labels
@@ -79,18 +78,8 @@ class EarlyAccessCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationEarlyAccessFeaturesOptIns")
     async def _fetch_opt_ins(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the organization's Early Access feature opt-ins."""
-        response = await facade_for(self).call(
-            "getOrganizationEarlyAccessFeaturesOptIns",
-            self.api.organizations.getOrganizationEarlyAccessFeaturesOptIns,
-            org_id,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationEarlyAccessFeaturesOptIns",
-            ),
+        return await facade_for(self).call(
+            self.api.organizations.getOrganizationEarlyAccessFeaturesOptIns, org_id, expect=list
         )
 
     @with_error_handling(

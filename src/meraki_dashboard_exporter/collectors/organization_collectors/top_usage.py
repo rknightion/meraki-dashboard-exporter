@@ -10,13 +10,12 @@ unfiltered, like ``_collect_application_usage_metrics`` on the coordinator.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
 from ...core.constants.api_constants import MERAKI_MB_BYTES
 from ...core.error_handling import (
     ErrorCategory,
-    validate_response_format,
     with_error_handling,
 )
 from ...core.label_helpers import create_org_labels
@@ -47,55 +46,31 @@ class TopUsageCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationSummaryTopClientsByUsage")
     async def _fetch_top_clients(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the top-N clients by usage."""
-        response = await facade_for(self).call(
-            "getOrganizationSummaryTopClientsByUsage",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationSummaryTopClientsByUsage,
             org_id,
+            expect=list,
             quantity=_TOP_N,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationSummaryTopClientsByUsage",
-            ),
         )
 
     @log_api_call("getOrganizationSummaryTopSsidsByUsage")
     async def _fetch_top_ssids(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the top-N SSIDs by usage."""
-        response = await facade_for(self).call(
-            "getOrganizationSummaryTopSsidsByUsage",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationSummaryTopSsidsByUsage,
             org_id,
+            expect=list,
             quantity=_TOP_N,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationSummaryTopSsidsByUsage",
-            ),
         )
 
     @log_api_call("getOrganizationSummaryTopClientsManufacturersByUsage")
     async def _fetch_top_manufacturers(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the top-N client-device manufacturers by usage."""
-        response = await facade_for(self).call(
-            "getOrganizationSummaryTopClientsManufacturersByUsage",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationSummaryTopClientsManufacturersByUsage,
             org_id,
+            expect=list,
             quantity=_TOP_N,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationSummaryTopClientsManufacturersByUsage",
-            ),
         )
 
     @staticmethod

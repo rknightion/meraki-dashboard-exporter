@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
 from ...core.constants.api_constants import MERAKI_MB_BYTES
-from ...core.error_handling import ErrorCategory, categorize_error, validate_response_format
+from ...core.error_handling import ErrorCategory, categorize_error
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -59,19 +59,11 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             Client overview data.
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationClientsOverview",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationClientsOverview,
             org_id,
+            expect=dict,
             timespan=3600,  # 1 hour - required for reliable data
-        )
-        return cast(
-            dict[str, Any],
-            validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getOrganizationClientsOverview",
-            ),
         )
 
     async def collect(self, org_id: str, org_name: str) -> StepResult:

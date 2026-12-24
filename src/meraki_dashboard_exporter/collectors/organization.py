@@ -897,16 +897,11 @@ class OrganizationCollector(MetricCollector):
 
         with LogContext(org_id=org_id, org_name=org_name):
             overview = await facade_for(self).call(
-                "getOrganizationDevicesOverviewByModel",
                 self.api.organizations.getOrganizationDevicesOverviewByModel,
                 org_id,
-                **scope,
-            )
-            overview = validate_response_format(
-                overview,
-                expected_type=dict,
-                operation="getOrganizationDevicesOverviewByModel",
+                expect=dict,
                 unwrap_items=False,
+                **scope,
             )
 
         # Fetch succeeded — record the group ran so gating stretches from here.
@@ -1056,18 +1051,13 @@ class OrganizationCollector(MetricCollector):
 
         with LogContext(org_id=org_id, org_name=org_name):
             response = await facade_for(self).call(
-                "getOrganizationDevicesPacketCaptureCaptures",
                 self.api.organizations.getOrganizationDevicesPacketCaptureCaptures,
                 org_id,
+                expect=dict,
+                unwrap_items=False,
                 # Minimise data transfer while still getting the meta counts.
                 perPage=3,
                 **scope,
-            )
-            response = validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getOrganizationDevicesPacketCaptureCaptures",
-                unwrap_items=False,
             )
 
         # Fetch succeeded — record the group ran so gating stretches from here.
@@ -1182,19 +1172,11 @@ class OrganizationCollector(MetricCollector):
             return StepResult()
 
         with LogContext(org_id=org_id, org_name=org_name):
-            raw_response = await facade_for(self).call(
-                "getOrganizationSummaryTopApplicationsCategoriesByUsage",
+            response = await facade_for(self).call(
                 self.api.organizations.getOrganizationSummaryTopApplicationsCategoriesByUsage,
                 org_id,
+                expect=list,
                 quantity=_APPLICATION_USAGE_MAX_QUANTITY,
-            )
-            response = cast(
-                list[dict[str, Any]],
-                validate_response_format(
-                    raw_response,
-                    expected_type=list,
-                    operation="getOrganizationSummaryTopApplicationsCategoriesByUsage",
-                ),
             )
 
         # Fetch succeeded — record the group ran so gating stretches from here.
@@ -1254,18 +1236,8 @@ class OrganizationCollector(MetricCollector):
             Configuration templates (empty list when none are defined).
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationConfigTemplates",
-            self.api.organizations.getOrganizationConfigTemplates,
-            org_id,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationConfigTemplates",
-            ),
+        return await facade_for(self).call(
+            self.api.organizations.getOrganizationConfigTemplates, org_id, expect=list
         )
 
     @with_error_handling(
@@ -1338,18 +1310,8 @@ class OrganizationCollector(MetricCollector):
             Adaptive-policy overview (``counts`` object).
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationAdaptivePolicyOverview",
-            self.api.organizations.getOrganizationAdaptivePolicyOverview,
-            org_id,
-        )
-        return cast(
-            dict[str, Any],
-            validate_response_format(
-                response,
-                expected_type=dict,
-                operation="getOrganizationAdaptivePolicyOverview",
-            ),
+        return await facade_for(self).call(
+            self.api.organizations.getOrganizationAdaptivePolicyOverview, org_id, expect=dict
         )
 
     @with_error_handling(
