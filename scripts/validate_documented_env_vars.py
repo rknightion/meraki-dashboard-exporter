@@ -67,8 +67,11 @@ def validate_documented_env_vars(paths: list[Path], valid_vars: set[str]) -> Non
     unknown: list[str] = []
     for path in paths:
         for variable in extract_leaf_candidates(path.read_text(encoding="utf-8")):
-            if variable not in valid_vars:
-                unknown.append(f"{path}: {variable}")
+            if variable in valid_vars:
+                continue
+            if variable.endswith("_FILE") and variable.removesuffix("_FILE") in valid_vars:
+                continue
+            unknown.append(f"{path}: {variable}")
     if unknown:
         raise RuntimeError(
             "Unknown documented environment variable(s): " + "; ".join(sorted(set(unknown)))

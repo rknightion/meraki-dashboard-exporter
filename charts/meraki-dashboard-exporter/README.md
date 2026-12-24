@@ -24,6 +24,44 @@ authenticating proxy: set `MERAKI_EXPORTER_API__REQUESTS_PROXY`
 (`http://<user>:<password>@<proxy>:<port>`) from a Secret this way, not through
 `config.apiRequestsProxy`.
 
+## Extra volumes and mounts
+
+The container runs with `readOnlyRootFilesystem: true` and mounts a `64Mi` `emptyDir` volume named
+`tmp` at `/tmp`. Use `extraVolumes` and `extraVolumeMounts` to mount custom CA bundles or mTLS
+credentials into the container, for example when setting `config.apiCertificatePath` or the OTLP
+TLS/mTLS paths (`config.otelCaCertPath`, `config.otelClientCertPath`, `config.otelClientKeyPath`).
+
+Render-time validation rejects an `extraVolumes` entry named `tmp` or an `extraVolumeMounts`
+entry targeting `/tmp` or `/tmp/`.
+
+Example mounting a custom CA bundle from a ConfigMap and OTLP mTLS credentials from a Secret:
+
+```yaml
+config:
+  apiCertificatePath: /etc/ssl/certs/custom-ca/ca.crt
+  otelEnabled: true
+  otelEndpoint: otel-collector:4317
+  otelInsecure: false
+  otelClientCertPath: /etc/otel/tls/tls.crt
+  otelClientKeyPath: /etc/otel/tls/tls.key
+
+extraVolumes:
+  - name: custom-ca
+    configMap:
+      name: custom-ca-bundle
+  - name: otel-mtls
+    secret:
+      secretName: otel-client-tls
+
+extraVolumeMounts:
+  - name: custom-ca
+    mountPath: /etc/ssl/certs/custom-ca
+    readOnly: true
+  - name: otel-mtls
+    mountPath: /etc/otel/tls
+    readOnly: true
+```
+
 ## Singleton / replicas
 
 The exporter is a **single-writer singleton — it has no leader election.** Every running pod
