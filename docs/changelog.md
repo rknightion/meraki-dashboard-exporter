@@ -5,6 +5,24 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.0.2](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.1...v5.0.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **device:** budget per-switch port cost when org endpoint is disabled ([#1493](https://github.com/rknightion/meraki-dashboard-exporter/issues/1493)) ([c7ea86b](https://github.com/rknightion/meraki-dashboard-exporter/commit/c7ea86b96c5047bd0291a59df1bd68c7e4990f8a))
+* **device:** propagate unexpected processing errors to fail the cycle ([#1488](https://github.com/rknightion/meraki-dashboard-exporter/issues/1488)) ([5fea1d0](https://github.com/rknightion/meraki-dashboard-exporter/commit/5fea1d0e8cc26f89641230e8bcc74013154543a9))
+* **harness:** match shutdown lifecycle order to SDK close callback sequence ([#1489](https://github.com/rknightion/meraki-dashboard-exporter/issues/1489)) ([479e20d](https://github.com/rknightion/meraki-dashboard-exporter/commit/479e20d88c9a1b7836fdab22c273c616c8900848))
+* **otel:** log snapshot failures without counting them as OTLP exports ([#1487](https://github.com/rknightion/meraki-dashboard-exporter/issues/1487)) ([abd2ca4](https://github.com/rknightion/meraki-dashboard-exporter/commit/abd2ca4c63f68f037144c53b996307a5e4ed6ef9))
+* **scheduler:** mark empty client network and config scopes as not applicable ([#1491](https://github.com/rknightion/meraki-dashboard-exporter/issues/1491)) ([610816b](https://github.com/rknightion/meraki-dashboard-exporter/commit/610816b5e40076d3de9030f2f163e7438475bc91))
+* **ui:** keep focused headers visible past sticky column ([#1393](https://github.com/rknightion/meraki-dashboard-exporter/issues/1393)) ([d2195d6](https://github.com/rknightion/meraki-dashboard-exporter/commit/d2195d64519147705ecd3a3197634f8dccff370d))
+
+
+### Documentation
+
+* refresh documentation for changes since v5.0.1 ([#1486](https://github.com/rknightion/meraki-dashboard-exporter/issues/1486)) ([3884e4e](https://github.com/rknightion/meraki-dashboard-exporter/commit/3884e4efbf39b00b6d551b0d5e4c4ccb6b92c330))
+* **telemetry:** clarify scheduler skip, AIMD backoff, stale alert, and per-switch port usage descriptions ([#1492](https://github.com/rknightion/meraki-dashboard-exporter/issues/1492)) ([f6efe95](https://github.com/rknightion/meraki-dashboard-exporter/commit/f6efe9596fd2f4f54f0b4664e46baccb385e5efb))
+
 ## [5.0.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.0...v5.0.1) (2026-12-24)
 
 
