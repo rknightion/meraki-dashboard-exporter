@@ -925,7 +925,7 @@ class EndpointScheduler:
         )
         cls._group_skips = Counter(
             CollectorMetricName.SCHEDULER_GROUP_SKIPS_TOTAL.value,
-            "Total endpoint-group executions deferred by over-budget shedding.",
+            "Total checks that found a shed group due, at most one per interval.",
             labelnames=[LabelName.GROUP.value],
         )
         cls._group_shed_gauge = Gauge(

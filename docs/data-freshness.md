@@ -182,7 +182,9 @@ your deployment.
 **Generic staleness rule:** `time() - io_m7kni_exporter_collector_last_success_timestamp_seconds{io_m7kni_exporter_collector_name="X"} > 3 * meraki_exporter_collector_cadence_seconds{io_m7kni_exporter_collector_name="X"}` — this is the same 3× multiplier the exporter's own liveness probe uses internally.
 
 The last-success series is absent until the collector first succeeds. This rule cannot detect a
-collector that has never succeeded.
+collector that has never succeeded. `MerakiExporterCollectorFailureStreak`
+(`meraki_exporter_collector_failure_streak`) covers collectors that have never succeeded since
+startup.
 
 | Signal | Approx. cadence | Recommended `for:` | Why |
 | --- | --- | --- | --- |

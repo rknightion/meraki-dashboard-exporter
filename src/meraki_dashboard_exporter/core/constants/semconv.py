@@ -1366,7 +1366,7 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_scheduler_group_skips_total",
         "counter",
         "{attempt}",
-        "Total endpoint-group executions deferred by over-budget shedding.",
+        "Total checks that found a shed group due, at most one per interval.",
         ("group",),
     ),
     PROM_MERAKI_EXPORTER_SCHEDULER_GROUP_SUCCESS_TIMESTAMP_SECONDS: Metric(
@@ -1401,7 +1401,7 @@ METRICS: dict[str, Metric] = {
         "meraki_exporter_scheduler_throttle_backoffs_total",
         "counter",
         "{backoff}",
-        "Total AIMD multiplicative-decrease backoff events (#617): each increment is one 429/Retry-After-driven halving of the effective client-side rate budget, at most one per 30s cooldown window. Computed feedback signal, not a Meraki API metric.",
+        "Total AIMD multiplicative-decrease backoff events (#617): a 429 or response-body rate-limit error applies the configured multiplicative decrease to the effective client-side rate budget (floored, at most once per 30s cooldown window, counted even at the floor). Computed feedback signal, not a Meraki API metric.",
         (),
     ),
     PROM_MERAKI_EXPORTER_TASK_EXPIRED_BEFORE_START_TOTAL: Metric(

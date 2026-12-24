@@ -263,7 +263,11 @@ class APISettings(BaseModel):
         600,
         ge=1,
         le=3600,
-        description="Minimum seconds between per-switch port usage/POE refreshes",
+        description=(
+            "Minimum seconds between port usage/POE refreshes; in per-switch mode "
+            "(ms_port_status_use_org_endpoint=false), a single switch-port pass refreshes both "
+            "status and usage at the shorter interval"
+        ),
     )
     ms_packet_stats_interval: int = Field(
         600,

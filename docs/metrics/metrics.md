@@ -525,7 +525,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_exporter_scheduler_group_attempts_total` | counter | `group` | Total endpoint-group attempts admitted by the scheduler. |  |
 | `meraki_exporter_scheduler_group_failures_total` | counter | `group` | Total endpoint-group failures attributed by owning collectors. |  |
 | `meraki_exporter_scheduler_group_shed` | gauge | `group` | Whether an endpoint group is currently deferred by the over-budget policy. |  |
-| `meraki_exporter_scheduler_group_skips_total` | counter | `group` | Total endpoint-group executions deferred by over-budget shedding. |  |
+| `meraki_exporter_scheduler_group_skips_total` | counter | `group` | Total checks that found a shed group due, at most one per interval. |  |
 | `meraki_exporter_scheduler_group_success_timestamp_seconds` | gauge | `group` | Unix timestamp of the last successful endpoint-group fetch. |  |
 | `meraki_exporter_scheduler_interval_seconds` | gauge | `group` | Solved collection interval per endpoint group in seconds (computed schedule output, refreshed on each solver resolve) |  |
 | `meraki_exporter_scheduler_over_budget` | gauge | — | Whether the selected scheduler profile exceeds its API budget after solving (1=yes). |  |
@@ -580,7 +580,7 @@ Some metrics are conditional (clients or webhooks); notes are shown where releva
 | `meraki_exporter_api_rate_limiter_throttled_total` | counter | `org_id`, `endpoint` | Total number of client-side rate limiter waits |  |
 | `meraki_exporter_api_rate_limiter_tokens` | gauge | `org_id` | Estimated remaining tokens in client-side rate limiter bucket |  |
 | `meraki_exporter_api_rate_limiter_wait_seconds` | histogram | `org_id`, `endpoint` | Seconds spent waiting for client-side rate limiter |  |
-| `meraki_exporter_scheduler_throttle_backoffs_total` | counter | — | Total AIMD multiplicative-decrease backoff events (#617): each increment is one 429/Retry-After-driven halving of the effective client-side rate budget, at most one per 30s cooldown window. Computed feedback signal, not a Meraki API metric. |  |
+| `meraki_exporter_scheduler_throttle_backoffs_total` | counter | — | Total AIMD multiplicative-decrease backoff events (#617): a 429 or response-body rate-limit error applies the configured multiplicative decrease to the effective client-side rate budget (floored, at most once per 30s cooldown window, counted even at the floor). Computed feedback signal, not a Meraki API metric. |  |
 
 ### OrganizationInventory
 
