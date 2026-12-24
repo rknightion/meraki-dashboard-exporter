@@ -68,6 +68,16 @@ prefix.
 See [Tracing](tracing.md) for details on spans, sampling behavior, and
 instrumented components.
 
+### Scrape negotiation and trace exemplars
+
+When tracing is active, counter and histogram updates record `trace_id` and
+`span_id` exemplars. `/metrics` defaults to Prometheus text exposition
+(`text/plain; version=1.0.0; charset=utf-8`), and negotiates OpenMetrics 1.0.0
+(`application/openmetrics-text`) with exemplars when a scraper sends an
+OpenMetrics `Accept` header. It compresses responses with gzip when
+`Accept-Encoding` allows it (send `gzip;q=0` or `identity` to opt out) and sets
+`Vary: Accept, Accept-Encoding`.
+
 ## TLS / mTLS for OTLP channels
 
 `ca_cert_path`, `client_cert_path`, and `client_key_path` on `OTelSettings` are shared,

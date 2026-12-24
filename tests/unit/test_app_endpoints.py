@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import threading
 import time
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
-from prometheus_client import REGISTRY
+from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Counter
 from pydantic import SecretStr
 
 from meraki_dashboard_exporter.app import ExporterApp
@@ -21,6 +22,7 @@ from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.domain_models import ClientData
 from meraki_dashboard_exporter.core.error_handling import StartupConfigurationError
+from meraki_dashboard_exporter.core.exemplars import ExemplarManager
 from meraki_dashboard_exporter.core.scheduler import EndpointGroup, EndpointGroupName
 from meraki_dashboard_exporter.services.client_store import ClientPageSnapshot, ClientStore
 
@@ -528,6 +530,109 @@ class TestMetricsEndpoint:
         response = app_client.get("/metrics")
         assert response.status_code == 200
         assert len(response.content) > 0
+
+    @pytest.mark.parametrize(
+        "accept_header",
+        [
+            None,
+            "text/plain",
+            "text/plain; version=0.0.4",
+            "text/plain; version=1.0.0",
+        ],
+    )
+    def test_metrics_default_and_text_plain_preserve_content_type_and_format(
+        self, exporter: ExporterApp, accept_header: str | None
+    ) -> None:
+        """Absent Accept or text/plain keeps CONTENT_TYPE_LATEST and Prometheus text."""
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+        client.headers.pop("accept", None)
+        client.headers.pop("accept-encoding", None)
+        headers = {"Accept": accept_header} if accept_header is not None else {}
+
+        response = client.get("/metrics", headers=headers)
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == CONTENT_TYPE_LATEST
+        assert response.headers["vary"] == "Accept, Accept-Encoding"
+        assert "content-encoding" not in response.headers
+        assert not response.text.endswith("# EOF\n")
+
+    def test_metrics_openmetrics_negotiation_emits_eof_and_exemplar(
+        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """OpenMetrics Accept returns OpenMetrics 1.0.0 with # EOF and trace_id exemplar."""
+        trace_id_int = 0x1234567890ABCDEF1234567890ABCDEF
+        trace_id_hex = format(trace_id_int, "032x")
+        span_id_int = 0x1234567890ABCDEF
+
+        class DummySpan:
+            def is_recording(self) -> bool:
+                return True
+
+            def get_span_context(self) -> object:
+                return type(
+                    "SpanContext",
+                    (),
+                    {"trace_id": trace_id_int, "span_id": span_id_int, "is_valid": True},
+                )()
+
+        monkeypatch.setattr(
+            "meraki_dashboard_exporter.core.exemplars.trace.get_current_span",
+            DummySpan,
+        )
+
+        counter = Counter(
+            "test_openmetrics_exemplar_requests_total",
+            "Test counter for OpenMetrics exemplar negotiation",
+            registry=REGISTRY,
+        )
+        try:
+            ExemplarManager().add_exemplar_to_metric(counter, value=1)
+            response = app_client.get(
+                "/metrics",
+                headers={
+                    "Accept": (
+                        "application/openmetrics-text;version=1.0.0,"
+                        "application/openmetrics-text;version=0.0.1;q=0.75,"
+                        "text/plain;version=0.0.4;q=0.5,*/*;q=0.1"
+                    ),
+                    "Accept-Encoding": "identity",
+                },
+            )
+        finally:
+            REGISTRY.unregister(counter)
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith(
+            "application/openmetrics-text; version=1.0.0"
+        )
+        assert response.headers["vary"] == "Accept, Accept-Encoding"
+        assert response.text.endswith("# EOF\n")
+        assert f'trace_id="{trace_id_hex}"' in response.text
+
+    def test_metrics_gzip_negotiation_and_opt_out(self, app_client: TestClient) -> None:
+        """Accept-Encoding: gzip compresses body; identity and gzip;q=0 do not."""
+        with app_client.stream("GET", "/metrics", headers={"Accept-Encoding": "gzip"}) as resp:
+            assert resp.status_code == 200
+            assert resp.headers["content-encoding"] == "gzip"
+            assert resp.headers["vary"] == "Accept, Accept-Encoding"
+            raw_gzip = b"".join(resp.iter_raw())
+
+        assert raw_gzip.startswith(b"\x1f\x8b")
+        decompressed = gzip.decompress(raw_gzip)
+        assert b"# HELP" in decompressed or b"# TYPE" in decompressed
+
+        for encoding in ("identity", "gzip;q=0"):
+            with app_client.stream(
+                "GET", "/metrics", headers={"Accept-Encoding": encoding}
+            ) as resp:
+                assert resp.status_code == 200
+                assert "content-encoding" not in resp.headers
+                assert resp.headers["vary"] == "Accept, Accept-Encoding"
+                raw_plain = b"".join(resp.iter_raw())
+
+            assert not raw_plain.startswith(b"\x1f\x8b")
+            assert b"# HELP" in raw_plain or b"# TYPE" in raw_plain
 
 
 # ---------------------------------------------------------------------------
