@@ -37,7 +37,7 @@ from ...services.inventory import filter_network_rows
 from .base import BaseNetworkHealthCollector
 
 if TYPE_CHECKING:
-    pass
+    from prometheus_client import Gauge
 
 logger = get_logger(__name__)
 
@@ -132,8 +132,10 @@ class RFHealthCollector(BaseNetworkHealthCollector):
         )
 
     @staticmethod
-    def _gauge_for_band(band: str, gauge_2_4: str, gauge_5: str, gauge_6: str) -> str | None:
-        """Return the gauge attr name for a band string, or None to drop it.
+    def _gauge_for_band(
+        band: str, gauge_2_4: Gauge, gauge_5: Gauge, gauge_6: Gauge
+    ) -> Gauge | None:
+        """Return the gauge for a band string, or None to drop it.
 
         2.4/5/6 GHz all map to a dedicated gauge (#630 added 6GHz); only
         genuinely unknown band strings are dropped.
@@ -150,9 +152,9 @@ class RFHealthCollector(BaseNetworkHealthCollector):
         self,
         by_band: list[dict[str, Any]] | None,
         labels_base: dict[str, str],
-        gauge_2_4: str,
-        gauge_5: str,
-        gauge_6: str,
+        gauge_2_4: Gauge,
+        gauge_5: Gauge,
+        gauge_6: Gauge,
         ttl_seconds: float | None,
     ) -> None:
         """Emit total/wifi/non_wifi utilization for each band in a ``byBand`` list."""
@@ -167,7 +169,7 @@ class RFHealthCollector(BaseNetworkHealthCollector):
                 if pct is None:
                     continue
                 labels = {**labels_base, "utilization_type": util_label}
-                self._set_metric_value(gauge, labels, pct, ttl_seconds=ttl_seconds)
+                self.parent._set_metric(gauge, labels, pct, ttl_seconds=ttl_seconds)
 
     async def collect_org(self, org_id: str, org_name: str, networks: list[dict[str, Any]]) -> bool:
         """Collect org-wide channel utilization and emit per-AP + per-network gauges.
@@ -229,9 +231,9 @@ class RFHealthCollector(BaseNetworkHealthCollector):
                 self._emit_bands(
                     row.get("byBand"),
                     base_labels,
-                    "_ap_utilization_2_4ghz",
-                    "_ap_utilization_5ghz",
-                    "_ap_utilization_6ghz",
+                    self.parent._ap_utilization_2_4ghz,
+                    self.parent._ap_utilization_5ghz,
+                    self.parent._ap_utilization_6ghz,
                     ttl_seconds,
                 )
 
@@ -242,9 +244,9 @@ class RFHealthCollector(BaseNetworkHealthCollector):
                 self._emit_bands(
                     row.get("byBand"),
                     base_labels,
-                    "_network_utilization_2_4ghz",
-                    "_network_utilization_5ghz",
-                    "_network_utilization_6ghz",
+                    self.parent._network_utilization_2_4ghz,
+                    self.parent._network_utilization_5ghz,
+                    self.parent._network_utilization_6ghz,
                     ttl_seconds,
                 )
 

@@ -119,8 +119,8 @@ class SSIDPerformanceCollector(BaseNetworkHealthCollector):
             ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.NH_FAILED_CONNECTIONS)
             seen_keys = self._seen_failure_keys.setdefault(network_id, set())
             for stale_ssid, stale_step in seen_keys - failure_counts.keys():
-                self._set_metric_value(
-                    "_ssid_failed_connections",
+                self.parent._set_metric(
+                    self.parent._ssid_failed_connections,
                     {
                         **base_labels,
                         LabelName.SSID: stale_ssid,
@@ -135,8 +135,8 @@ class SSIDPerformanceCollector(BaseNetworkHealthCollector):
                     LabelName.SSID: ssid,
                     LabelName.FAILURE_STEP: failure_step,
                 }
-                self._set_metric_value(
-                    "_ssid_failed_connections",
+                self.parent._set_metric(
+                    self.parent._ssid_failed_connections,
                     labels,
                     count,
                     ttl_seconds=ttl_seconds,

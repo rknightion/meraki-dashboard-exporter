@@ -249,7 +249,7 @@ class TestEndpointGroupPlumbing(BaseCollectorTest):
 
 
 class TestSetMetricTTLPassthrough(BaseCollectorTest):
-    """_set_metric / _set_metric_value forward ttl_seconds to the tracker (#617 §1f)."""
+    """_set_metric forwards ttl_seconds to the tracker (#617 §1f)."""
 
     collector_class = DummyCollectorImpl
 
@@ -288,18 +288,6 @@ class TestSetMetricTTLPassthrough(BaseCollectorTest):
 
         _, kwargs = collector.expiration_manager.track_metric_update.call_args
         assert kwargs["ttl_seconds"] is None
-
-    def test_set_metric_value_forwards_ttl_seconds(self, isolated_registry, settings) -> None:
-        """The legacy string-based helper threads ttl_seconds through to tracking."""
-        collector = self._make(isolated_registry, settings)
-        collector.expiration_manager = MagicMock()
-
-        collector._set_metric_value(
-            "_test_gauge", {"label1": "a", "label2": "b"}, 1.0, ttl_seconds=900.0
-        )
-
-        _, kwargs = collector.expiration_manager.track_metric_update.call_args
-        assert kwargs["ttl_seconds"] == 900.0
 
 
 class TestDisabledMetrics:

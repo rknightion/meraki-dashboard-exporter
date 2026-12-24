@@ -59,8 +59,8 @@ Device-specific metrics belong to the device sub-collector; common device metric
 to `OrganizationCollector`.
 
 In `network_health_collectors/` and `organization_collectors/` the gauge is created once in the
-parent coordinator's `_initialize_metrics()` and a sub-collector sets it by attribute-name string
-through `SubCollectorMixin._set_metric_value("_gauge_attr", labels, value)`. Device sub-collectors
+parent coordinator's `_initialize_metrics()` and a sub-collector sets it directly with
+`self.parent._set_metric(self.parent.<gauge_attr>, labels, value)`. Device sub-collectors
 differ, see `devices/AGENTS.md`.
 
 ## Deeper references

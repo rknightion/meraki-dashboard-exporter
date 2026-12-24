@@ -18,6 +18,8 @@ logger = get_logger(__name__)
 class BaseOrganizationCollector(SubCollectorMixin):
     """Base class for organization sub-collectors."""
 
+    parent: OrganizationCollector
+
     def __init__(self, parent: OrganizationCollector) -> None:
         """Initialize base organization collector.
 

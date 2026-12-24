@@ -164,15 +164,17 @@ class EarlyAccessCollector(BaseOrganizationCollector):
             # Info-style inventory series (value 1); mutable feature/id strings
             # live only on this carrier (#534).
             info_labels = create_org_labels(org_data, feature=short_name, opt_in_id=opt_in_id)
-            self._set_metric_value("_org_early_access_opt_in_info", info_labels, 1, ttl_seconds=ttl)
+            self.parent._set_metric(
+                self.parent._org_early_access_opt_in_info, info_labels, 1, ttl_seconds=ttl
+            )
             info_series.append(info_labels)
 
             # Scoped-network COUNT (0 = org-wide), by feature — never one series
             # per scoped network.
             scoped_count = len(opt_in.limit_scope_to_networks)
             count_labels = create_org_labels(org_data, feature=short_name)
-            self._set_metric_value(
-                "_org_early_access_opt_in_scoped_networks",
+            self.parent._set_metric(
+                self.parent._org_early_access_opt_in_scoped_networks,
                 count_labels,
                 scoped_count,
                 ttl_seconds=ttl,
@@ -192,8 +194,8 @@ class EarlyAccessCollector(BaseOrganizationCollector):
 
         # Emit for EVERY org (0 when absent) so absence is queryable, not missing.
         beta_labels = create_org_labels(org_data)
-        self._set_metric_value(
-            "_org_has_beta_api", beta_labels, 1 if has_beta_api else 0, ttl_seconds=ttl
+        self.parent._set_metric(
+            self.parent._org_has_beta_api, beta_labels, 1 if has_beta_api else 0, ttl_seconds=ttl
         )
 
         # Operational risk signal — once per org per cycle, not per opt-in.

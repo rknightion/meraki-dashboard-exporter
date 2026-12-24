@@ -177,7 +177,9 @@ class FirmwareCollector(BaseOrganizationCollector):
                 product_type=stale_product_type,
                 status=stale_status,
             )
-            self._set_metric_value("_org_firmware_upgrades_total", labels, 0, ttl_seconds=ttl)
+            self.parent._set_metric(
+                self.parent._org_firmware_upgrades_total, labels, 0, ttl_seconds=ttl
+            )
 
         for (product_type, status), count in upgrade_counts.items():
             labels = create_org_labels(
@@ -185,8 +187,8 @@ class FirmwareCollector(BaseOrganizationCollector):
                 product_type=product_type,
                 status=status,
             )
-            self._set_metric_value(
-                "_org_firmware_upgrades_total",
+            self.parent._set_metric(
+                self.parent._org_firmware_upgrades_total,
                 labels,
                 count,
                 ttl_seconds=ttl,
@@ -200,8 +202,8 @@ class FirmwareCollector(BaseOrganizationCollector):
                 org_data,
                 product_type=stale_product_type,
             )
-            self._set_metric_value(
-                "_org_firmware_upgrades_pending_total", labels, 0, ttl_seconds=ttl
+            self.parent._set_metric(
+                self.parent._org_firmware_upgrades_pending_total, labels, 0, ttl_seconds=ttl
             )
 
         for product_type, count in pending_counts.items():
@@ -209,8 +211,8 @@ class FirmwareCollector(BaseOrganizationCollector):
                 org_data,
                 product_type=product_type,
             )
-            self._set_metric_value(
-                "_org_firmware_upgrades_pending_total",
+            self.parent._set_metric(
+                self.parent._org_firmware_upgrades_pending_total,
                 labels,
                 count,
                 ttl_seconds=ttl,
@@ -331,7 +333,7 @@ class FirmwareCollector(BaseOrganizationCollector):
                 firmware=device.get("firmware", ""),
             )
             # value 1: this is a name/attribute join carrier, joined on serial.
-            self._set_metric_value("_device_firmware_info", labels, 1)
+            self.parent._set_metric(self.parent._device_firmware_info, labels, 1)
             current[serial] = labels
 
         for serial, previous in self._last_firmware_info.get(org_id, {}).items():
@@ -408,8 +410,8 @@ class FirmwareCollector(BaseOrganizationCollector):
         org_data = {"id": org_id, "name": org_name}
         for network_id, pending in net_pending.items():
             labels = create_org_labels(org_data, network_id=network_id)
-            self._set_metric_value(
-                "_network_firmware_up_to_date",
+            self.parent._set_metric(
+                self.parent._network_firmware_up_to_date,
                 labels,
                 0 if pending else 1,
                 ttl_seconds=ttl,

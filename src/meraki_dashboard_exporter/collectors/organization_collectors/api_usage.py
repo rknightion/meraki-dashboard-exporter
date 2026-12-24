@@ -187,7 +187,9 @@ class APIUsageCollector(BaseOrganizationCollector):
                 endpoint=operation,
                 status_code=status_code,
             )
-            self._set_metric_value("_api_requests_by_operation", labels, count, ttl_seconds=ttl)
+            self.parent._set_metric(
+                self.parent._api_requests_by_operation, labels, count, ttl_seconds=ttl
+            )
             series.append(labels)
 
         # The log is read to its last page, or the fetch raises and nothing is dropped.
@@ -263,8 +265,8 @@ class APIUsageCollector(BaseOrganizationCollector):
                         org_data,
                         status_code=status_code,
                     )
-                    self._set_metric_value(
-                        "_api_requests_by_status",
+                    self.parent._set_metric(
+                        self.parent._api_requests_by_status,
                         labels,
                         count,
                         ttl_seconds=ttl,
@@ -279,8 +281,8 @@ class APIUsageCollector(BaseOrganizationCollector):
                 org_labels = create_org_labels(org_data)
 
                 # Also set total requests metric
-                self._set_metric_value(
-                    "_api_requests_total",
+                self.parent._set_metric(
+                    self.parent._api_requests_total,
                     org_labels,
                     total_requests,
                     ttl_seconds=ttl,

@@ -101,8 +101,8 @@ class ConnectionStatsCollector(BaseNetworkHealthCollector):
                 value = getattr(network_stats.connectionStats, stat_type, 0)
                 # Add stat_type to labels
                 stat_labels = {**labels, "stat_type": stat_type}
-                self._set_metric_value(
-                    "_network_connection_stats",
+                self.parent._set_metric(
+                    self.parent._network_connection_stats,
                     stat_labels,
                     value,
                     ttl_seconds=ttl_seconds,

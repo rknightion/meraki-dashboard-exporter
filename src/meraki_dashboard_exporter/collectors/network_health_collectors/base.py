@@ -21,6 +21,8 @@ logger = get_logger(__name__)
 class BaseNetworkHealthCollector(SubCollectorMixin):
     """Base class for network health sub-collectors."""
 
+    parent: NetworkHealthCollector
+
     def __init__(self, parent: NetworkHealthCollector) -> None:
         """Initialize base network health collector.
 

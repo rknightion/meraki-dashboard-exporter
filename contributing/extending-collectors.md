@@ -115,7 +115,7 @@ If you need the metadata, use `expect=dict, unwrap_items=False` to validate and 
 - **Batching**: respect `*_BATCH_SIZE` and `BATCH_DELAY` when iterating large lists.
 - **Inventory caching**: fetch orgs/networks/devices through `self.inventory`. The inventory is the single enforcement point for `NetworkFilter`; pass `unfiltered=True` only for explicit audit/diagnostic flows.
 - **Per-collector timeout**: defaults to 240s (`CollectorSettings.collector_timeout`); plan work to fit, or split into smaller collectors.
-- **Metric lifecycle**: call `_set_metric()` (or `_set_metric_value()` in sub-collectors).
+- **Metric lifecycle**: call `_set_metric()` (or `self.parent._set_metric()` in sub-collectors).
 
 ## Testing
 Use the helpers under `tests/` to build unit tests. Run them with:
