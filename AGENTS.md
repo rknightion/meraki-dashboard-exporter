@@ -69,8 +69,8 @@ For metric names, attribute names and new configuration keys follow `.github/tel
   One site is sanctioned: `core/discovery.py::DiscoveryService` (startup audit, deliberately
   **unfiltered**). The inventory is a required argument of every collector, so a collector neither
   checks for it nor fetches the organisation, network or device lists itself.
-- **Wrap a new fetcher with `core.error_handling.validate_response_format`.** The SDK's
-  exhausted-retry error shape otherwise reaches the parser looking like a response.
+- **Pass `expect=list` or `expect=dict` to the facade.** It validates the response before
+  the SDK's exhausted-retry error shape can reach the parser.
 - Metric and label names come from the enums (`core/constants/metrics_constants.py`, `LabelName`
   in `core/metrics.py`), never a string literal. Emit through `parent._set_metric()` so expiry
   tracking for offline and removed devices works.

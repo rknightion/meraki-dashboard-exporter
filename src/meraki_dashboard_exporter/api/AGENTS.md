@@ -1,7 +1,7 @@
 # Meraki API client
 
-- **Every Dashboard SDK operation goes through `core.api_facade.facade_for(owner).call(operation,
-  fn, *args, org_id=..., **kwargs)`.** The facade is the only seam that may cross into the
+- **Every Dashboard SDK operation goes through `core.api_facade.facade_for(owner).call(
+  method, *args, expect=list, **kwargs)` or its `expect=dict` form.** The facade is the only seam that may cross into the
   synchronous SDK: it acquires the per-org limiter, runs the call on the loop default executor
   (`app.py` installs `AsyncMerakiClient.executor` as it), bounds the whole logical fetch - every
   `total_pages="all"` page included - by `APISettings.per_fetch_deadline_seconds`, meters attempts
@@ -46,13 +46,12 @@ Canonical fetcher shape:
 @with_error_handling(operation="Fetch devices", continue_on_error=True)
 @log_api_call("getOrganizationDevices")
 async def _fetch_devices(self, org_id: str) -> list[Device]:
-    raw = await facade_for(self).call(
-        "getOrganizationDevices",
+    data = await facade_for(self).call(
         self.api.organizations.getOrganizationDevices,
         org_id,
         org_id=org_id,
         total_pages="all",
+        expect=list,
     )
-    data = validate_response_format(raw, expected_type=list, operation="getOrganizationDevices")
     return [Device.model_validate(d) for d in data]
 ```
