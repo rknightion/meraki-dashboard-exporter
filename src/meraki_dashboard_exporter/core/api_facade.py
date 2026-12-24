@@ -220,9 +220,10 @@ class MerakiApiFacade:
             http_status = None
             try:
                 response = await asyncio.get_running_loop().run_in_executor(None, request)
+                # Both SDK calls and page requests return decoded bodies on HTTP success.
+                # Record that outcome even if the body reports an error.
+                http_status = "200"
                 if isinstance(response, _Page):
-                    # A decoded page is a known HTTP success even when its body is an error.
-                    http_status = "200"
                     raise_for_response_errors(response.body, operation)
                 else:
                     _validate_generic_response(response, operation)
@@ -257,12 +258,7 @@ class MerakiApiFacade:
                 attempt += 1
                 continue
 
-            # SDK endpoint methods return decoded payloads rather than the
-            # response object, and a page request only returns on a 2xx. A
-            # success is therefore the bounded HTTP-success status used by the
-            # established readiness consumer, while failures retain their
-            # concrete status.
-            self._record_attempt(operation, attempt_status="200", http_status="200")
+            self._record_attempt(operation, attempt_status=http_status, http_status=http_status)
             return response
 
     def _record_attempt(

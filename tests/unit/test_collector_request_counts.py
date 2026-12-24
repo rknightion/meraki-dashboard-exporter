@@ -477,11 +477,11 @@ class TestFirewallFetches(CollectorBehaviourTest):
         ],
     )
     @pytest.mark.parametrize(
-        "body,status,errors",
+        "body,errors",
         [
-            pytest.param({"rules": []}, "200", 0, id="valid"),
-            pytest.param([], "200", 1, id="malformed"),
-            pytest.param({"errors": ["Reached retry limit"]}, "exception", 1, id="error"),
+            pytest.param({"rules": []}, 0, id="valid"),
+            pytest.param([], 1, id="malformed"),
+            pytest.param({"errors": ["Reached retry limit"]}, 1, id="error"),
         ],
     )
     async def test_ssid_rule_fetch_outcome(
@@ -493,7 +493,6 @@ class TestFirewallFetches(CollectorBehaviourTest):
         operation,
         layer,
         body,
-        status,
         errors,
     ) -> None:
         """Count the request once, but publish a rule count only for a valid answer."""
@@ -506,16 +505,15 @@ class TestFirewallFetches(CollectorBehaviourTest):
         assert counted(published)[("DeviceCollector", operation)] == 1
         assert (
             published.value(
-                "meraki_exporter_api_request_attempts_total", operation=operation, status=status
-            )
-            == 1
-        )
-        assert published.value(
-            "meraki_exporter_api_requests_total",
-            endpoint=operation,
-            method="GET",
-            status_code="200",
-        ) == (1 if status == "200" else None)
+                "meraki_exporter_api_request_attempts_total", operation=operation, status="200"
+            ),
+            published.value(
+                "meraki_exporter_api_requests_total",
+                endpoint=operation,
+                method="GET",
+                status_code="200",
+            ),
+        ) == (1, 1)
         assert sum(published.series("io_m7kni_exporter_collector_errors_total").values()) == errors
         assert published.value("meraki_mr_ssid_firewall_rules", ssid="Lab", rule_type=layer) == (
             None if errors else 0
