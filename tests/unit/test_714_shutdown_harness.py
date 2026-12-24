@@ -8,7 +8,10 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from structlog.testing import capture_logs
 
+from meraki_dashboard_exporter.api.client import AsyncMerakiClient
+from meraki_dashboard_exporter.core.config import Settings
 from tests.harness.runner import (
     HarnessError,
     HarnessRunner,
@@ -48,14 +51,56 @@ def test_shutdown_lifecycle_requires_dependency_order() -> None:
         {"event": "Shutdown phase complete", "phase": "otel_logging_stopped"},
         {"event": "Shutdown phase complete", "phase": "data_log_stopped"},
         {"event": "Shutdown phase complete", "phase": "dns_executor_drained"},
-        {"event": "Shutdown phase complete", "phase": "sdk_executor_drained"},
         {"event": "Shutdown phase complete", "phase": "sdk_session_closed"},
+        {"event": "Shutdown phase complete", "phase": "sdk_executor_drained"},
         {"event": "Shutdown phase complete", "phase": "sdk_client_closed"},
         {"event": "Shutdown phase complete", "phase": "serving_executor_drained"},
         {"event": "Shutdown complete"},
     ]
 
     assert cast(list[str], _lifecycle_order(logs)["ordered_markers"])[-1] == "Shutdown complete"
+
+
+@pytest.mark.asyncio
+async def test_shutdown_lifecycle_accepts_client_close_marker_order(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    force_debug_log_capture: None,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MERAKI_EXPORTER_MERAKI__API_KEY", "a" * 40)
+    client = AsyncMerakiClient(Settings())
+    _ = client.api
+
+    with capture_logs() as captured:
+        assert await client.close() is True
+
+    client_events = [
+        dict(entry) for entry in captured if entry.get("event") == "Shutdown phase complete"
+    ]
+    assert [entry["phase"] for entry in client_events] == [
+        "sdk_session_closed",
+        "sdk_executor_drained",
+    ]
+
+    logs: list[dict[str, object]] = [
+        {"event": "Shutdown phase complete", "phase": "otel_metrics_stopped"},
+        {"event": "Shutdown phase complete", "phase": "dns_executor_drained"},
+        *client_events,
+        {"event": "Shutdown phase complete", "phase": "sdk_client_closed"},
+        {"event": "Shutdown phase complete", "phase": "serving_executor_drained"},
+        {"event": "Shutdown complete"},
+    ]
+
+    assert _lifecycle_order(logs)["ordered_markers"] == [
+        "otel_metrics_stopped",
+        "dns_executor_drained",
+        "sdk_session_closed",
+        "sdk_executor_drained",
+        "sdk_client_closed",
+        "serving_executor_drained",
+        "Shutdown complete",
+    ]
 
 
 def test_shutdown_lifecycle_rejects_missing_sdk_session_marker() -> None:

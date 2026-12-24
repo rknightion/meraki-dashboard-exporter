@@ -56,9 +56,9 @@ uses bounded `docker wait`, and requires exit code zero within the chart's 150-s
 `shutdown-observation.json` retains redacted raw journal and PID1 logs, parsed barrier evidence,
 timestamps, image and manifest provenance, exit timing, and lifecycle markers. It fails closed unless
 the journal proves `request:entered < TERM < barrier:released` and the structured lifecycle order is
-OTel metrics, DNS executor, SDK executor, SDK session/client close, serving executor, then `Shutdown
-complete` (tracing and data-log markers may appear between OTel and DNS in their
-documented order). A failure still retains the fullest redacted partial candidate. Separate bounded
+OTel metrics, DNS executor, SDK session close, SDK executor drain, SDK client close, serving
+executor, then `Shutdown complete` (tracing and data-log markers may appear between OTel and DNS in
+their documented order). A failure still retains the fullest redacted partial candidate. Separate bounded
 `teardown-shutdown-observation.json` evidence proves no resources with that exact project label remain.
 The journal records the origin container's monotonic clock while TERM timing is host-monotonic, so
 causal order uses the journal line boundary captured immediately before TERM; the artifact retains
