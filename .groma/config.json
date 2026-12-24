@@ -21,5 +21,6 @@
       ]
     }
   ],
-  "workSources": []
+  "workSources": [],
+  "automaticUpdates": false
 }
