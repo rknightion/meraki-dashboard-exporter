@@ -93,6 +93,10 @@ decision to normal collection rather than leaving an unbounded startup task.
 
 ## Per-collector group-clocked loops
 
+Due organisation sub-collections and wireless connection-stat requests across networks run
+concurrently, with each fan-out bounded by `api.concurrency_limit`. The rate limiter still paces
+request starts.
+
 Each collector owns a fixed set of endpoint groups and runs its own asyncio loop
 (`ExporterApp._collector_loop` in `app.py`):
 

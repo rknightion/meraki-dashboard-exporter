@@ -70,8 +70,8 @@ instrumented components.
 
 ### Scrape negotiation and trace exemplars
 
-When tracing is active, counter and histogram updates record `trace_id` and
-`span_id` exemplars. `/metrics` defaults to Prometheus text exposition
+Instrumented collector counter and duration histogram updates can record `trace_id` and
+`span_id` exemplars when a recording trace span is active. `/metrics` defaults to Prometheus text exposition
 (`text/plain; version=1.0.0; charset=utf-8`), and negotiates OpenMetrics 1.0.0
 (`application/openmetrics-text`) with exemplars when a scraper sends an
 OpenMetrics `Accept` header. It compresses responses with gzip when
