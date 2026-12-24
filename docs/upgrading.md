@@ -51,6 +51,12 @@ HTTP 429 and could miss errors on later pages. You may see fewer 429 retries and
 retries for the same traffic. The `endpoint` label identifies the SDK operation. For a paginated
 request, the exporter retries only the affected page.
 
+If Dashboard returns HTTP 200 with an error in the body, the exporter counts the response in
+`meraki_exporter_api_requests_total{status_code="200"}` even for a request without pagination.
+The corresponding `meraki_exporter_api_request_attempts_total` sample moves from
+`status="exception"` to `status="200"`. You may see more requests for the same traffic.
+HTTP 200 does not mean collection succeeded. Check the collector error counter for failures.
+
 ## Monitoring settings now take effect
 
 `monitoring.max_consecutive_failures` and `monitoring.license_expiration_warning_days` are now

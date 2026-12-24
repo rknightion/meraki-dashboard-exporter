@@ -269,14 +269,14 @@ async def test_preserving_an_envelope_does_not_bypass_throttle_detection(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("body", "authenticated", "status"),
+    ("body", "authenticated"),
     [
-        ({"unexpected": True}, True, "200"),
-        ({"errors": ["invalid filter"], "items": []}, False, "exception"),
+        ({"unexpected": True}, True),
+        ({"errors": ["invalid filter"], "items": []}, False),
     ],
 )
 async def test_inventory_auth_precedes_schema_but_follows_error_detection(
-    metric_facade: MerakiApiFacade, body: dict, authenticated: bool, status: str
+    metric_facade: MerakiApiFacade, body: dict, authenticated: bool
 ) -> None:
     """Inventory latches authenticated transport even for invalid payloads."""
     api = MockAPIBuilder().with_custom_response("getOrganizations", body).build()
@@ -297,7 +297,7 @@ async def test_inventory_auth_precedes_schema_but_follows_error_detection(
     assert AsyncMerakiClient.get_auth_ok() is authenticated
     attempts = MerakiApiFacade._attempts_total
     assert attempts is not None
-    assert attempts.labels(operation="getOrganizations", status=status)._value.get() == 2
+    assert attempts.labels(operation="getOrganizations", status="200")._value.get() == 2
 
 
 @pytest.mark.asyncio
