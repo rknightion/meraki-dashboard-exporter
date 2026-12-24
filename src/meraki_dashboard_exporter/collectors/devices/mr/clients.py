@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from ....core.api_facade import facade_for
+from ....core.async_utils import ManagedTaskGroup
 from ....core.constants import MRMetricName
 from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.label_helpers import create_device_labels
@@ -125,75 +127,106 @@ class MRClientsCollector(MRSubCollector):
             return
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.MR_CONNECTION_STATS)
 
-        # Track whether at least one per-network fetch succeeded so we only
-        # mark the group ran on real progress (#629). Total failure (every
-        # network errored) must leave the gate open for a next-cycle retry.
-        any_success = False
+        wireless_networks = [
+            network for network in networks if "wireless" in network.get("productTypes", [])
+        ]
 
-        for network in networks:
-            network_id = network.get("id", "")
-            network_name = network.get("name", network_id)
-
-            # Skip non-wireless networks
-            product_types = network.get("productTypes", [])
-            if "wireless" not in product_types:
-                continue
-
-            try:
-                with LogContext(org_id=org_id, network_id=network_id):
-                    # Get connection stats for all devices in this network
-                    connection_stats = await facade_for(self).call(
-                        self.api.wireless.getNetworkWirelessDevicesConnectionStats,
-                        network_id,
-                        timespan=1800,  # 30 minutes
-                        expect=list,
+        tasks: list[asyncio.Task[bool]] = []
+        async with ManagedTaskGroup(
+            name="mr_connection_stats_networks",
+            max_concurrency=self.settings.api.concurrency_limit,
+        ) as group:
+            for network in wireless_networks:
+                network_id = network.get("id", "")
+                network_name = network.get("name", network_id)
+                tasks.append(
+                    await group.create_task(
+                        self._collect_network_connection_stats(
+                            org_id,
+                            org_name,
+                            network_id,
+                            network_name,
+                            device_lookup,
+                            ttl,
+                        ),
+                        name=f"connection_stats_{network_id}",
                     )
-
-                # Fetch succeeded (incl. a successful-empty list) — count it (#629).
-                any_success = True
-
-                # Process each device's connection stats
-                for device_stats in connection_stats:
-                    serial = device_stats.get("serial", "")
-                    if not serial:
-                        continue
-
-                    # Look up device info from our cache
-                    device_info = device_lookup.get(serial, {"serial": serial})
-                    device_info["networkId"] = network_id
-                    device_info["networkName"] = network_name
-                    device_info["orgId"] = org_id
-                    device_info["orgName"] = org_name
-
-                    stats = device_stats.get("connectionStats") or {}
-
-                    # Set metrics for each connection stat type
-                    for stat_type in ("assoc", "auth", "dhcp", "dns", "success"):
-                        value = stats.get(stat_type)
-                        if value is None:
-                            continue
-                        labels = create_device_labels(
-                            device_info, org_id=org_id, org_name=org_name, stat_type=stat_type
-                        )
-                        self.parent._set_metric(
-                            self._ap_connection_stats,
-                            labels,
-                            value,
-                            ttl_seconds=ttl,
-                        )
-
-            except Exception as exc:
-                self.parent._track_logged_failure(exc)
-                logger.exception(
-                    "Failed to collect connection stats for network",
-                    org_id=org_id,
-                    network_id=network_id,
                 )
 
         # Mark ran only when >=1 network's fetch succeeded (#617/#629). A total
         # failure leaves the gate open so the next cycle retries the whole org.
-        if any_success:
+        if any(
+            not task.cancelled() and task.exception() is None and task.result() for task in tasks
+        ):
             self.parent._mark_group_ran(EndpointGroupName.MR_CONNECTION_STATS)
+
+    async def _collect_network_connection_stats(
+        self,
+        org_id: str,
+        org_name: str,
+        network_id: str,
+        network_name: str,
+        device_lookup: dict[str, dict[str, Any]],
+        ttl: float | None,
+    ) -> bool:
+        """Collect wireless connection statistics for a single wireless network.
+
+        Returns ``True`` if the fetch succeeded (including an empty list) and
+        ``False`` on error.
+        """
+        try:
+            with LogContext(org_id=org_id, network_id=network_id):
+                # Get connection stats for all devices in this network
+                connection_stats = await facade_for(self).call(
+                    self.api.wireless.getNetworkWirelessDevicesConnectionStats,
+                    network_id,
+                    timespan=1800,  # 30 minutes
+                    expect=list,
+                )
+
+            # Process each device's connection stats
+            for device_stats in connection_stats:
+                serial = device_stats.get("serial", "")
+                if not serial:
+                    continue
+
+                # Copy cached device info so concurrent tasks never mutate device_lookup
+                device_info = {
+                    **device_lookup.get(serial, {"serial": serial}),
+                    "networkId": network_id,
+                    "networkName": network_name,
+                    "orgId": org_id,
+                    "orgName": org_name,
+                }
+
+                stats = device_stats.get("connectionStats") or {}
+
+                # Set metrics for each connection stat type
+                for stat_type in ("assoc", "auth", "dhcp", "dns", "success"):
+                    value = stats.get(stat_type)
+                    if value is None:
+                        continue
+                    labels = create_device_labels(
+                        device_info, org_id=org_id, org_name=org_name, stat_type=stat_type
+                    )
+                    self.parent._set_metric(
+                        self._ap_connection_stats,
+                        labels,
+                        value,
+                        ttl_seconds=ttl,
+                    )
+
+            # Fetch succeeded (incl. a successful-empty list) — count it (#629).
+            return True
+
+        except Exception as exc:
+            self.parent._track_logged_failure(exc)
+            logger.exception(
+                "Failed to collect connection stats for network",
+                org_id=org_id,
+                network_id=network_id,
+            )
+            return False
 
     @log_api_call("getOrganizationWirelessClientsOverviewByDevice")
     @with_error_handling(
