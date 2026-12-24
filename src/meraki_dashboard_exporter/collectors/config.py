@@ -172,6 +172,7 @@ class ConfigCollector(MetricCollector):
 
         organizations_processed = await self._collect_organizations(self._collect_org_config)
         if not organizations_processed:
+            self._mark_group_not_applicable(EndpointGroupName.CONFIG_ORG)
             return
 
         log_metric_collection_summary(
