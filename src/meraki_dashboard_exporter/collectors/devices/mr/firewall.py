@@ -19,7 +19,6 @@ from ....core.domain_models import (
 from ....core.error_handling import (
     ErrorCategory,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ....core.fanout_cursor import (
@@ -362,12 +361,7 @@ class MRFirewallCollector(MRSubCollector):
             Fully-resolved per-series TTL for the MR_SSID_FIREWALL group.
 
         """
-        l3_raw = await self._fetch_l3_rules(network_id, ssid_number)
-        l3_data = validate_response_format(
-            l3_raw,
-            expected_type=dict,
-            operation="getNetworkWirelessSsidFirewallL3FirewallRules",
-        )
+        l3_data = await self._fetch_l3_rules(network_id, ssid_number)
         l3 = WirelessSsidFirewallL3Rules.model_validate(l3_data)
 
         # The trailing rule is always the built-in default rule; exclude it
@@ -397,12 +391,7 @@ class MRFirewallCollector(MRSubCollector):
         ttl: float | None,
     ) -> None:
         """Fetch and emit the L7 rule count for a single SSID."""
-        l7_raw = await self._fetch_l7_rules(network_id, ssid_number)
-        l7_data = validate_response_format(
-            l7_raw,
-            expected_type=dict,
-            operation="getNetworkWirelessSsidFirewallL7FirewallRules",
-        )
+        l7_data = await self._fetch_l7_rules(network_id, ssid_number)
         l7 = WirelessSsidFirewallL7Rules.model_validate(l7_data)
 
         self.parent._set_metric(
@@ -418,10 +407,10 @@ class MRFirewallCollector(MRSubCollector):
         return cast(
             dict[str, Any],
             await facade_for(self).call(
-                "getNetworkWirelessSsidFirewallL3FirewallRules",
                 self.api.wireless.getNetworkWirelessSsidFirewallL3FirewallRules,
                 network_id,
                 ssid_number,
+                expect=dict,
             ),
         )
 
@@ -431,9 +420,9 @@ class MRFirewallCollector(MRSubCollector):
         return cast(
             dict[str, Any],
             await facade_for(self).call(
-                "getNetworkWirelessSsidFirewallL7FirewallRules",
                 self.api.wireless.getNetworkWirelessSsidFirewallL7FirewallRules,
                 network_id,
                 ssid_number,
+                expect=dict,
             ),
         )
