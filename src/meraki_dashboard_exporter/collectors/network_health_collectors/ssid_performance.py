@@ -85,7 +85,13 @@ class SSIDPerformanceCollector(BaseNetworkHealthCollector):
         org_id = network.get("orgId", "")
         org_name = network.get("orgName", org_id)
 
-        try:
+        with self._handle_collection_errors(
+            logger,
+            network_id=network_id,
+            network_name=network_name,
+            unavailable_message="SSID failed connections API not available",
+            failure_message="Failed to collect SSID performance metrics",
+        ):
             with LogContext(network_id=network_id, network_name=network_name, org_id=org_id):
                 failed_connections = await self._fetch_failed_connections(network_id, org_id=org_id)
 
@@ -137,22 +143,3 @@ class SSIDPerformanceCollector(BaseNetworkHealthCollector):
                 )
             seen_keys.clear()
             seen_keys.update(failure_counts.keys())
-
-        except Exception as e:
-            # The HTTP status decides: str(APIError) carries the response body (#1282).
-            if getattr(e, "status", None) in {400, 404}:
-                logger.debug(
-                    "SSID failed connections API not available",
-                    network_id=network_id,
-                    network_name=network_name,
-                    error=str(e),
-                )
-                return
-            # A rate limit is expected under load, so it gets no traceback.
-            if "rate limit" not in str(e).lower():
-                logger.exception(
-                    "Failed to collect SSID performance metrics",
-                    network_id=network_id,
-                    network_name=network_name,
-                )
-            raise

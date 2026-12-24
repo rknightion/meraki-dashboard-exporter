@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 import pytest
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCollector
 from meraki_dashboard_exporter.core.config import Settings
@@ -941,15 +942,17 @@ class TestFailures(NetworkHealthBehaviour):
             for name in names:
                 assert bool(published.series(name)) == (name not in self.METRICS[operation]), name
 
-    @pytest.mark.parametrize("status", [402, 404])
     @pytest.mark.parametrize(
-        "operation",
-        list(METRICS),
+        ("operation", "status"),
+        [
+            *((operation, status) for operation in METRICS for status in (402, 404)),
+            *((operation, 400) for operation in (CONNECTIONS, DATA_RATES, BLUETOOTH, FAILED)),
+        ],
     )
     async def test_an_unavailable_endpoint_is_not_an_error(
         self, collector, dashboard, published, operation, status
     ) -> None:
-        """docs/upgrading.md: an endpoint that answers 402 or 404 adds nothing to the counter."""
+        """docs/upgrading.md: 402/404 (and 400 on the four nh sub-collectors) add no error."""
         self.answer_with_data(dashboard)
         dashboard.reply(operation, SDK_ERROR, status=status)
 
@@ -958,6 +961,42 @@ class TestFailures(NetworkHealthBehaviour):
         for name in self.METRICS[operation]:
             assert published.series(name) == {}, name
         assert published.series(ERRORS) == {}
+
+    @pytest.mark.parametrize("operation", [CONNECTIONS, DATA_RATES, BLUETOOTH, FAILED])
+    async def test_rate_limit_re_raises_without_traceback_log(
+        self, collector, dashboard, published, operation
+    ) -> None:
+        """AC4: rate-limit failures re-raise to the coordinator without logging a traceback."""
+        collector.settings.api.max_retries = 0
+        dashboard.reply(operation, {"errors": ["API rate limit exceeded"]}, status=429)
+
+        with capture_logs() as logs:
+            await collector.collect()
+
+        assert sum(published.series(ERRORS).values()) == 2
+        assert not any(event.get("exc_info") for event in logs)
+
+    @pytest.mark.parametrize(
+        ("operation", "status", "expected_errors"),
+        [
+            *(
+                (operation, status, expected)
+                for operation in (CONNECTIONS, DATA_RATES, BLUETOOTH, FAILED)
+                for status, expected in ((500, 2), (402, 0))
+            ),
+        ],
+    )
+    async def test_other_failure_re_raises_with_traceback_log(
+        self, collector, dashboard, published, operation, status, expected_errors
+    ) -> None:
+        """AC4: non-rate-limit failures (including 402) log a traceback and re-raise."""
+        dashboard.reply(operation, SDK_ERROR, status=status)
+
+        with capture_logs() as logs:
+            await collector.collect()
+
+        assert sum(published.series(ERRORS).values()) == expected_errors
+        assert len([event for event in logs if event.get("exc_info")]) == 2
 
     @pytest.mark.parametrize("operation", [UTILISATION, NETWORK_UTILISATION])
     async def test_an_unlicensed_organisation_is_not_an_error(
