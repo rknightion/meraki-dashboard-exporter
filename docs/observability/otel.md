@@ -222,6 +222,10 @@ re-emits metrics through it. Enabling the bridge adds delivery metrics to `/metr
 Use it when you want push delivery (no scraper reachable, or you want metrics riding the same
 OTLP collector pipeline as traces/data logs) rather than as a replacement for scraping.
 
+If collecting the registry snapshot fails, the exporter logs `OTLP metrics snapshot failed` and
+skips that push. It does not record an export operation or update the last-success heartbeat;
+check the logs when the heartbeat stops advancing.
+
 **This plane is experimental** and explicitly excluded from the
 [Metric Stability & Deprecation Policy](../stability.md), which covers the Prometheus `/metrics`
 surface only — the bridge's translation behaviour and its own self-observability metric names may

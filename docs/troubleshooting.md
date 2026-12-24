@@ -142,6 +142,10 @@ configuration, Insight and MT sensor collectors skip collection during global ba
 backoff can follow authentication failures or connectivity failures in multiple domains. Backoff
 grows exponentially and expires automatically; a successful collection clears its domain's backoff.
 
+An unexpected error while processing devices fails the collection cycle if no organisation
+completes. It does not put the device domain into backoff when the device fetch answered, so
+check collector errors and logs even if organisation backoff is clear.
+
 **Fix:** the underlying cause is almost always a real per-org API failure (auth, org-specific 403,
 persistent 5xx from Meraki) - fix that and the org recovers automatically on its next successful
 collection. A manual `POST /api/collectors/trigger` opens the scheduler gates but does not bypass
