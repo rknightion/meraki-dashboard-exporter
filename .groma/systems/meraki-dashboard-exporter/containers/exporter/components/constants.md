@@ -12,6 +12,7 @@ groma:
       file: src/meraki_dashboard_exporter/core/constants/metrics_constants.py
     - scanner: python
       file: src/meraki_dashboard_exporter/core/constants/api_constants.py
+      symbol: LicenseState
     - scanner: python
       file: src/meraki_dashboard_exporter/core/constants/config_constants.py
     - scanner: python

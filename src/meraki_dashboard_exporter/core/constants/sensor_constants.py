@@ -3,34 +3,6 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
-
-# Type alias for sensor metric types
-SensorMetricTypeStr = Literal[
-    "temperature",
-    "humidity",
-    "door",
-    "water",
-    "co2",
-    "tvoc",
-    "pm25",
-    "no2",
-    "o3",
-    "pm10",
-    "noise",
-    "battery",
-    "indoorAirQuality",
-    "voltage",
-    "current",
-    "realPower",
-    "apparentPower",
-    "powerFactor",
-    "frequency",
-    "downstreamPower",
-    "remoteLockout",
-    # Phase 4 (#303)
-    "button",
-]
 
 
 class SensorMetricType(StrEnum):
