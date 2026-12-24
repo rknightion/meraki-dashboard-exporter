@@ -139,8 +139,6 @@ group interval before all three requests are attempted again. MV Sense has a sep
 interval and a failed Sense request consumes that interval.
 
 The sensor alert overview group also records success when there are no sensor networks to query.
-If the configuration collector receives an empty organisation list after opening its group, that
-group is counted as a failure even though there was nothing to fetch.
 
 | How the last attempt ended | When the group is next due |
 | --- | --- |

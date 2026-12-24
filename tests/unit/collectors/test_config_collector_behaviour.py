@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from meraki.exceptions import APIError
+from prometheus_client import REGISTRY
 
 from meraki_dashboard_exporter.collectors.config import ConfigCollector
 from meraki_dashboard_exporter.core import metric_expiration
@@ -623,6 +624,19 @@ class TestInterval(ScheduledConfigTest):
         due = scheduler.seconds_until_due([group.name for group in collector.get_endpoint_groups()])
         early = 0 < due <= settings.scheduler.failure_retry_seconds
         assert early == (failed == len(FAMILIES))
+
+    async def test_empty_organisation_scope_is_not_a_failure(
+        self, collector, scheduler, settings, dashboard
+    ) -> None:
+        """An empty organisation list leaves nothing to fetch and records no failure."""
+        dashboard.reply("getOrganizations", [])
+
+        await collector.collect()
+
+        failures = "meraki_exporter_scheduler_group_failures_total"
+        assert PublishedMetrics(REGISTRY).value(failures, group="config_org") is None
+        due = scheduler.seconds_until_due([group.name for group in collector.get_endpoint_groups()])
+        assert due is not None and due > settings.scheduler.failure_retry_seconds
 
 
 class TestStandardProfile(ScheduledConfigTest):

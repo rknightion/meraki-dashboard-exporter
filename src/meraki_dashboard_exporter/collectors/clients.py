@@ -464,6 +464,7 @@ class ClientsCollector(MetricCollector):
         org_id = org["id"]
         networks = await self.inventory.get_networks(org_id)
         if not networks:
+            self._mark_group_not_applicable(EndpointGroupName.CLIENTS_LIST)
             return None
         if not await self._process_network_batch(org_id, org["name"], networks):
             return False
