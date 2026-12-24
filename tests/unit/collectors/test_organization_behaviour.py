@@ -7,17 +7,25 @@ docs/metrics/metrics.md.
 
 from __future__ import annotations
 
+import asyncio
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
 from prometheus_client import CollectorRegistry
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
+from meraki_dashboard_exporter.collectors.steps import StepResult
 from meraki_dashboard_exporter.core.config import Settings
-from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
+from meraki_dashboard_exporter.core.error_handling import (
+    CollectorError,
+    ErrorCategory,
+    NothingCollectedError,
+)
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter
 from meraki_dashboard_exporter.core.scheduler import EndpointGroupName, EndpointScheduler
@@ -1765,3 +1773,190 @@ class TestAvailabilityProfile(OrganizationBehaviour):
         await collector.collect()
 
         assert {name for name in FAMILIES if dashboard.sent(name)} == {AVAILABILITIES}
+
+
+class _HTTPError(Exception):
+    def __init__(self, status: int) -> None:
+        self.status = status
+        super().__init__(f"HTTP {status}")
+
+
+def _stub_sub_collection_steps(
+    monkeypatch: pytest.MonkeyPatch,
+    collector: OrganizationCollector,
+    handlers: dict[str, Callable[[str, str], Any]] | None = None,
+    default_factory: Callable[[str], Callable[[str, str], Any]] | None = None,
+) -> None:
+    """Replace all 17 organization sub-collection step targets on ``collector``."""
+    step_targets: list[tuple[str, object, str]] = [
+        ("api_metrics", collector, "api_usage_collector"),
+        ("network_metrics", collector, "_collect_network_metrics"),
+        ("device_metrics", collector, "_collect_device_metrics"),
+        ("device_counts_by_model", collector, "_collect_device_counts_by_model"),
+        ("device_availability_metrics", collector, "_collect_device_availability_metrics"),
+        ("device_availability_changes_metrics", collector, "device_availability_history_collector"),
+        ("firmware_metrics", collector, "firmware_collector"),
+        ("license_metrics", collector, "license_collector"),
+        ("client_overview", collector, "client_overview_collector"),
+        ("packet_capture_metrics", collector, "_collect_packet_capture_metrics"),
+        ("application_usage_metrics", collector, "_collect_application_usage_metrics"),
+        ("config_templates", collector, "_collect_config_templates"),
+        ("adaptive_policy", collector, "_collect_adaptive_policy"),
+        ("top_usage_metrics", collector, "top_usage_collector"),
+        ("webhook_logs_metrics", collector, "webhook_logs_collector"),
+        ("firmware_compliance_metrics", collector, "firmware_collector"),
+        ("early_access_metrics", collector, "early_access_collector"),
+    ]
+    replaced_objects: dict[str, MagicMock] = {}
+    for step_name, owner, attr in step_targets:
+        if handlers and step_name in handlers:
+            fn = handlers[step_name]
+        elif default_factory is not None:
+            fn = default_factory(step_name)
+        else:
+            fn = AsyncMock(return_value=StepResult())
+
+        if attr.startswith("_collect_"):
+            monkeypatch.setattr(owner, attr, fn)
+        elif step_name == "firmware_compliance_metrics":
+            fw_mock = replaced_objects.setdefault("firmware_collector", MagicMock())
+            fw_mock.collect_compliance = fn
+            monkeypatch.setattr(owner, "firmware_collector", fw_mock)
+        elif step_name == "firmware_metrics":
+            fw_mock = replaced_objects.setdefault("firmware_collector", MagicMock())
+            fw_mock.collect = fn
+            monkeypatch.setattr(owner, "firmware_collector", fw_mock)
+        else:
+            sub_mock = MagicMock()
+            sub_mock.collect = fn
+            monkeypatch.setattr(owner, attr, sub_mock)
+
+
+class TestLoad(OrganizationBehaviour):
+    """Bounded concurrency, ordering, and error isolation across org sub-collections (#1364)."""
+
+    @pytest.fixture
+    def settings(self, monkeypatch: pytest.MonkeyPatch) -> Settings:
+        """Allow three due sub-collections in flight at once."""
+        monkeypatch.setenv("MERAKI_EXPORTER_API__CONCURRENCY_LIMIT", "3")
+        return Settings()
+
+    async def test_due_sub_collections_run_concurrently_within_limit(
+        self, collector, dashboard, settings
+    ) -> None:
+        """AC1: At least two due steps run concurrently and never exceed api.concurrency_limit."""
+        dashboard.pause = 0.03
+
+        await collector.collect()
+
+        assert 2 <= dashboard.most_at_once <= settings.api.concurrency_limit
+
+    @pytest.mark.parametrize("limit", [2, 3])
+    async def test_sub_collection_step_concurrency_probe(
+        self, limit: int, collector, settings, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """AC1: Deterministic in-flight probe hits the concurrency limit without exceeding it."""
+        settings.api.concurrency_limit = limit
+        in_flight = 0
+        peak_in_flight = 0
+
+        def make_probe(_name: str) -> Callable[[str, str], Any]:
+            async def _probe(_org_id: str, _org_name: str) -> StepResult:
+                nonlocal in_flight, peak_in_flight
+                in_flight += 1
+                peak_in_flight = max(peak_in_flight, in_flight)
+                try:
+                    await asyncio.sleep(0)
+                    return StepResult()
+                finally:
+                    in_flight -= 1
+
+            return _probe
+
+        _stub_sub_collection_steps(monkeypatch, collector, default_factory=make_probe)
+
+        failed, succeeded, categories = await collector._run_org_sub_collections("1", "Org")
+
+        assert failed == []
+        assert succeeded == 17
+        assert categories == []
+        assert peak_in_flight == limit
+
+    async def test_mixed_outcomes_preserve_declaration_order_and_categories(
+        self, collector, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """AC2: Mixed success, 404, 401, and raised outcomes keep exact order and semantics."""
+        tracked: list[ErrorCategory] = []
+        monkeypatch.setattr(collector, "_track_error", tracked.append)
+
+        async def api_401(_org_id: str, _org_name: str) -> StepResult:
+            # Complete after later steps to catch completion-order bugs.
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            raise _HTTPError(401)
+
+        async def network_not_available(_org_id: str, _org_name: str) -> StepResult:
+            return StepResult(ErrorCategory.API_NOT_AVAILABLE)
+
+        async def history_local_only(_org_id: str, _org_name: str) -> StepResult:
+            await asyncio.sleep(0)
+            raise CollectorError("history error", ErrorCategory.API_AUTH_ERROR)
+
+        async def firmware_404(_org_id: str, _org_name: str) -> StepResult:
+            raise _HTTPError(404)
+
+        async def license_client_error(_org_id: str, _org_name: str) -> StepResult:
+            raise CollectorError("license error", ErrorCategory.API_CLIENT_ERROR)
+
+        async def webhooks_local_only(_org_id: str, _org_name: str) -> StepResult:
+            raise CollectorError("webhook error", ErrorCategory.API_SERVER_ERROR)
+
+        async def early_access_raised(_org_id: str, _org_name: str) -> StepResult:
+            raise RuntimeError("unexpected failure")
+
+        handlers: dict[str, Callable[[str, str], Any]] = {
+            "api_metrics": api_401,
+            "network_metrics": network_not_available,
+            "device_availability_changes_metrics": history_local_only,
+            "firmware_metrics": firmware_404,
+            "license_metrics": license_client_error,
+            "webhook_logs_metrics": webhooks_local_only,
+            "early_access_metrics": early_access_raised,
+        }
+        _stub_sub_collection_steps(monkeypatch, collector, handlers=handlers)
+
+        failed, succeeded, categories = await collector._run_org_sub_collections("1", "Org")
+
+        assert failed == [
+            "api_metrics",
+            "device_availability_changes_metrics",
+            "license_metrics",
+            "webhook_logs_metrics",
+            "early_access_metrics",
+        ]
+        assert succeeded == 10
+        assert categories == [
+            ErrorCategory.API_AUTH_ERROR,
+            ErrorCategory.UNKNOWN,
+            ErrorCategory.API_CLIENT_ERROR,
+            ErrorCategory.UNKNOWN,
+            ErrorCategory.UNKNOWN,
+        ]
+        assert len(tracked) == 2
+        assert set(tracked) == {ErrorCategory.API_AUTH_ERROR, ErrorCategory.UNKNOWN}
+
+    async def test_failing_steps_do_not_cancel_or_hide_other_metrics_under_concurrency(
+        self, collector, dashboard, published
+    ) -> None:
+        """AC3: One or more failing steps under concurrency never cancel or hide other metrics."""
+        dashboard.pause = 0.02
+        dashboard.reply(TEMPLATES, REFUSED, status=403)
+        dashboard.reply(CAPTURES, BROKEN, status=200)
+        dashboard.reply(POLICY, {"errors": ["Not found"]}, status=404)
+        dashboard.reply(WEBHOOKS, {"errors": ["Unauthorized"]}, status=401)
+
+        await collector.collect()
+
+        absent = {name for name, metric in FAMILIES.items() if not published.series(metric)}
+        assert absent == {TEMPLATES, CAPTURES, POLICY, WEBHOOKS}
+        assert published.value(COLLECTION, org_id="1") == 0
