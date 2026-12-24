@@ -556,6 +556,38 @@ class TestOrganisations(DeviceBehaviour):
         assert published.value(TOTAL, org_id="2", serial=AP) == 400 * 1024
         assert published.value(TOTAL, org_id="1") is None
 
+    async def test_ms_pacing_after_partial_discovery(
+        self, collector, dashboard, inventory, monkeypatch
+    ) -> None:
+        """A failed inventory is not a departure, but a complete empty one is."""
+        monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
+        packets = "getDeviceSwitchPortsStatusesPackets"
+        serve(dashboard, [device()])
+        dashboard.reply("getOrganizations", [{"id": "1"}, {"id": "2"}])
+        dashboard.reply(packets, [])
+        other = [device("other-switch", network="N_2")]
+        dashboard.reply(AVAILABILITIES, [row("other-switch", network="N_2")], organizationId="2")
+
+        async def cycle(second: list[dict[str, Any]], *, failed: bool = False) -> list[str]:
+            dashboard.reply(
+                "getOrganizationDevices",
+                EXHAUSTED if failed else [device()],
+                status=403 if failed else 200,
+                organizationId="1",
+            )
+            dashboard.reply("getOrganizationDevices", second, organizationId="2")
+            await inventory.invalidate()
+            start = len(dashboard.sent(packets))
+            await collector.collect()
+            return sorted(request.path["serial"] for request in dashboard.sent(packets)[start:])
+
+        assert await cycle(other) == sorted([SWITCH, "other-switch"])
+        assert await cycle(other, failed=True) == []
+        # The first switch recovers before its interval. The second leaves, so
+        # its presence in the partial cycle must not keep its timer alive.
+        assert await cycle([]) == []
+        assert await cycle(other) == ["other-switch"]
+
     async def test_departed_mx_mv_pacing(self, collector, dashboard, inventory) -> None:
         """Only a complete fleet inventory can retire shared pacing keys."""
         dashboard.reply("getOrganizations", [{"id": "1"}, {"id": "2"}])
