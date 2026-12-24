@@ -627,8 +627,8 @@ class DeviceCollector(MetricCollector):
         if not organizations_processed:
             return
 
-        # A backed-off org or a swallowed processing error can leave a successful
-        # cycle with only part of the fleet. Never prune shared timers from that.
+        # A backed-off, failed or incomplete org can leave a successful cycle
+        # with only part of the fleet. Never prune shared timers from that.
         if len(complete) == len(organizations):
             self.mx_collector.performance.prune(serials)
             self.mx_collector.dhcp_subnets.prune(serials)
@@ -669,12 +669,12 @@ class DeviceCollector(MetricCollector):
             Organization name.
 
         """
-        # #547: report this org's device-domain verdict into the shared tracker.
-        # The verdict mirrors the coordinator's raise/return accounting exactly --
-        # the worker "fails" (raises CollectorError) only when the device fetch
-        # fails; every normal or swallowed-error return is a device-domain success.
-        # Recorded in a finally so exactly one verdict is written per org per
-        # cycle, on every control-flow path, before the raise propagates.
+        # #547 / #1445: report this org's device-domain verdict into the shared
+        # tracker. Only a device-fetch failure (CollectorError) marks the org
+        # failed for backoff; an unexpected processing error still raises to
+        # fail the cycle, while leaving org health as success because the API
+        # answered. Recorded in a finally so exactly one verdict is written per
+        # org per cycle, on every control-flow path, before the raise propagates.
         device_failed = False
         failure_category: ErrorCategory | None = None
         try:
@@ -1026,15 +1026,6 @@ class DeviceCollector(MetricCollector):
             device_failed = True
             failure_category = exc.category
             raise
-        except Exception as e:
-            logger.exception(
-                "Failed to collect devices for organization",
-                org_id=org_id,
-                error_type=type(e).__name__,
-                error=str(e),
-            )
-            self._track_error(categorize_error(e))
-            return None
         finally:
             self._record_org_health_verdict(
                 org_id, org_name, success=not device_failed, category=failure_category
