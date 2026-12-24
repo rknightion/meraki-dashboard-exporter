@@ -691,6 +691,43 @@ class CardinalityMonitor:
 
         """
         analysis = self.analyze_cardinality()
+        pending_reason = analysis.get("error")
+
+        # Calculate health status
+        if pending_reason is not None:
+            health_status = "pending"
+        elif analysis["critical"]:
+            health_status = "critical"
+        elif analysis["warnings"]:
+            health_status = "warning"
+        else:
+            health_status = "healthy"
+
+        summary: dict[str, Any] = {
+            "total_series": analysis["total_series"],
+            "product_series": analysis["product_series"],
+            "exporter_series": analysis["exporter_series"],
+            "self_series": analysis["self_series"],
+            "total_metrics": len(analysis["metrics"]),
+            "warnings": len(analysis["warnings"]),
+            "critical": len(analysis["critical"]),
+            "health_status": health_status,
+            "analysis_timestamp": datetime.fromtimestamp(analysis["timestamp"]).strftime(
+                "%Y-%m-%d %H:%M:%S"
+            ),
+            "warning_threshold": self.warning_threshold,
+            "critical_threshold": self.critical_threshold,
+        }
+        if pending_reason is not None:
+            summary["pending_reason"] = str(pending_reason)
+            return {
+                "summary": summary,
+                "top_metrics": [],
+                "high_cardinality_labels": [],
+                "growth_rate": {},
+                "warnings": [],
+                "critical": [],
+            }
 
         # Add top metrics by cardinality
         sorted_metrics = sorted(
@@ -699,29 +736,8 @@ class CardinalityMonitor:
             reverse=True,
         )
 
-        # Calculate health status
-        health_status = "healthy"
-        if analysis["critical"]:
-            health_status = "critical"
-        elif analysis["warnings"]:
-            health_status = "warning"
-
         report = {
-            "summary": {
-                "total_series": analysis["total_series"],
-                "product_series": analysis["product_series"],
-                "exporter_series": analysis["exporter_series"],
-                "self_series": analysis["self_series"],
-                "total_metrics": len(analysis["metrics"]),
-                "warnings": len(analysis["warnings"]),
-                "critical": len(analysis["critical"]),
-                "health_status": health_status,
-                "analysis_timestamp": datetime.fromtimestamp(analysis["timestamp"]).strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                ),
-                "warning_threshold": self.warning_threshold,
-                "critical_threshold": self.critical_threshold,
-            },
+            "summary": summary,
             "top_metrics": [
                 {
                     "name": name,
@@ -1074,6 +1090,16 @@ class CardinalityMonitor:
 
         """
         report = self.get_cardinality_report()
+        if report["summary"]["health_status"] == "pending":
+            return {
+                "timestamp": report["summary"]["analysis_timestamp"],
+                "summary": report["summary"],
+                "all_metrics": [],
+                "all_labels": [],
+                "label_value_distribution": {},
+                "histogram_analysis": [],
+                "growth_rates": {},
+            }
         return {
             "timestamp": report["summary"]["analysis_timestamp"],
             "summary": report["summary"],
@@ -1112,6 +1138,15 @@ def setup_cardinality_endpoint(
 
     def build_report() -> tuple[dict[str, Any], dict[str, Any]]:
         return monitor.get_cardinality_report(), monitor.get_threshold_recommendations()
+
+    def build_drilldown(
+        reader: Callable[[], list[dict[str, Any]]],
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        with monitor._lock:
+            analysis = monitor.analyze_cardinality()
+            if "error" in analysis:
+                return [], str(analysis["error"])
+            return reader(), None
 
     @app.get("/api/metrics/cardinality")
     async def get_cardinality_api(
@@ -1162,8 +1197,10 @@ def setup_cardinality_endpoint(
     @app.get("/cardinality/all-metrics", response_class=HTMLResponse)
     async def get_all_metrics(request: Request) -> HTMLResponse:
         """Get all metrics with cardinality details."""
-        # Get all metrics data
-        all_metrics = await run_registry_work(monitor.get_all_metrics)
+        # Analyze (cached) and read in one worker call so a cold drilldown still populates
+        all_metrics, pending_reason = await run_registry_work(
+            build_drilldown, monitor.get_all_metrics
+        )
 
         # Get app state for template access
         templates = app.state.templates
@@ -1172,6 +1209,7 @@ def setup_cardinality_endpoint(
         context = {
             "metrics": all_metrics,
             "total_metrics": len(all_metrics),
+            "pending_reason": pending_reason,
         }
 
         return templates.TemplateResponse(request, "cardinality_all_metrics.html", context=context)  # type: ignore[no-any-return]
@@ -1179,8 +1217,10 @@ def setup_cardinality_endpoint(
     @app.get("/cardinality/all-labels", response_class=HTMLResponse)
     async def get_all_labels(request: Request) -> HTMLResponse:
         """Get all labels with usage statistics."""
-        # Get all labels data
-        all_labels = await run_registry_work(monitor.get_all_labels)
+        # Analyze (cached) and read in one worker call so a cold drilldown still populates
+        all_labels, pending_reason = await run_registry_work(
+            build_drilldown, monitor.get_all_labels
+        )
 
         # Get app state for template access
         templates = app.state.templates
@@ -1189,6 +1229,7 @@ def setup_cardinality_endpoint(
         context = {
             "labels": all_labels,
             "total_labels": len(all_labels),
+            "pending_reason": pending_reason,
         }
 
         return templates.TemplateResponse(request, "cardinality_all_labels.html", context=context)  # type: ignore[no-any-return]
