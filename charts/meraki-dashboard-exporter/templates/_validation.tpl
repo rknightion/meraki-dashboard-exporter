@@ -29,8 +29,29 @@ The config value is chart-managed so this relationship is render-time verifiable
 {{- if eq $envName "MERAKI_EXPORTER_API__PER_FETCH_DEADLINE_SECONDS" }}
 {{- fail "extraEnv may not set MERAKI_EXPORTER_API__PER_FETCH_DEADLINE_SECONDS; use config.apiPerFetchDeadlineSeconds so termination grace is validated." }}
 {{- end }}
+{{- if eq $envName "MERAKI_EXPORTER_API__PER_FETCH_DEADLINE_SECONDS_FILE" }}
+{{- fail "extraEnv may not set MERAKI_EXPORTER_API__PER_FETCH_DEADLINE_SECONDS_FILE; use config.apiPerFetchDeadlineSeconds so termination grace is validated." }}
+{{- end }}
 {{- if eq $envName "MERAKI_EXPORTER_SERVER__PORT" }}
 {{- fail "extraEnv may not set MERAKI_EXPORTER_SERVER__PORT; use service.port so the listener, Service, and probes stay aligned." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Reject extraVolumes/extraVolumeMounts entries that collide with the chart-managed
+tmp emptyDir volume mounted at /tmp for the read-only root filesystem.
+*/}}
+{{- define "meraki-dashboard-exporter.validateExtraVolumes" -}}
+{{- range .Values.extraVolumes }}
+{{- if eq (toString (.name | default "")) "tmp" }}
+{{- fail "extraVolumes may not define a volume named \"tmp\"; the chart reserves \"tmp\" for the /tmp emptyDir." }}
+{{- end }}
+{{- end }}
+{{- range .Values.extraVolumeMounts }}
+{{- $mountPath := regexReplaceAll "/+$" (toString (.mountPath | default "")) "" }}
+{{- if eq $mountPath "/tmp" }}
+{{- fail (printf "extraVolumeMounts may not mount at %q; the chart reserves /tmp for its emptyDir." .mountPath) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -490,6 +490,25 @@ affinity: {}
 #    value: "100"
 extraEnv: []
 
+# -- Extra volumes added to the exporter pod alongside the chart-managed tmp emptyDir.
+# A volume named "tmp" is rejected at render time to avoid colliding with /tmp.
+# Example mounting a custom CA bundle (for config.apiCertificatePath or config.otelCaCertPath):
+# extraVolumes:
+#   - name: ca-bundle
+#     configMap:
+#       name: custom-ca-bundle
+extraVolumes: []
+
+# -- Extra volume mounts added to the exporter container alongside the /tmp mount.
+# A mount at /tmp or /tmp/ is rejected at render time.
+# Example mounting a custom CA bundle read-only:
+# extraVolumeMounts:
+#   - name: ca-bundle
+#     mountPath: /etc/ssl/certs/custom-ca.crt
+#     subPath: ca.crt
+#     readOnly: true
+extraVolumeMounts: []
+
 # Prometheus Operator ServiceMonitor
 serviceMonitor:
   # -- Enable ServiceMonitor creation (requires Prometheus Operator)
