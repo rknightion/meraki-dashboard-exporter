@@ -693,6 +693,13 @@ async def test_inventory_error_body_retry_reason(
         retries.labels("getOrganizationDevices", "http_429_rate_limit")._value.get(),
     ) == (1, 0)
     metric_facade._rate_limiter.record_throttle_event.assert_called_once_with("org-id", None)
+    attempts = MerakiApiFacade._attempts_total
+    assert attempts is not None
+    assert (
+        attempts.labels("getOrganizationDevices", "200")._value.get(),
+        attempts.labels("getOrganizationDevices", "exception")._value.get(),
+        metric_facade.requests_total().labels("getOrganizationDevices", "GET", "200")._value.get(),
+    ) == (2, 0, 2)
 
 
 def _paged_facade(limiter: SimpleNamespace, *, deadline: float = 30) -> MerakiApiFacade:
