@@ -21,14 +21,13 @@ alert type, URL *host* only) for operators with a log backend. See
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from ...core.api_facade import facade_for
 from ...core.error_handling import (
     ErrorCategory,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ...core.label_helpers import create_org_labels
@@ -74,22 +73,14 @@ class WebhookLogsCollector(BaseOrganizationCollector):
     @log_api_call("getOrganizationWebhooksLogs")
     async def _fetch_webhook_logs(self, org_id: str) -> list[dict[str, Any]]:
         """Fetch the organization's webhook delivery logs for the last hour."""
-        response = await facade_for(self).call(
-            "getOrganizationWebhooksLogs",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationWebhooksLogs,
             org_id,
+            expect=list,
             timespan=_WEBHOOK_LOG_TIMESPAN,
             total_pages="all",
             # Endpoint max is 1000 (default 50) (#978).
             perPage=1000,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationWebhooksLogs",
-            ),
         )
 
     @with_error_handling(

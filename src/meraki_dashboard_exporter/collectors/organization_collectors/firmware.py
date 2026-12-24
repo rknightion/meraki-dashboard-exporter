@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
 from ...core.constants import DeviceMetricName
@@ -10,7 +10,6 @@ from ...core.constants.device_constants import DeviceType
 from ...core.error_handling import (
     ErrorCategory,
     categorize_error,
-    validate_response_format,
     with_error_handling,
 )
 from ...core.label_helpers import create_device_labels, create_org_labels
@@ -75,19 +74,11 @@ class FirmwareCollector(BaseOrganizationCollector):
             List of firmware upgrade events.
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationFirmwareUpgrades",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationFirmwareUpgrades,
             org_id,
+            expect=list,
             total_pages="all",
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationFirmwareUpgrades",
-            ),
         )
 
     @with_error_handling(
@@ -252,21 +243,13 @@ class FirmwareCollector(BaseOrganizationCollector):
             Per-device firmware upgrade status entries.
 
         """
-        response = await facade_for(self).call(
-            "getOrganizationFirmwareUpgradesByDevice",
+        return await facade_for(self).call(
             self.api.organizations.getOrganizationFirmwareUpgradesByDevice,
             org_id,
+            expect=list,
             total_pages="all",
             currentUpgradesOnly=True,
             perPage=1000,
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getOrganizationFirmwareUpgradesByDevice",
-            ),
         )
 
     @with_error_handling(

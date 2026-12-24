@@ -78,7 +78,9 @@ class TestApiUsageCompleteness(BaseCollectorTest):
 
     async def test_request_log_uses_exact_documented_page_size(self, collector) -> None:
         """The emitted SDK call requests the endpoint maximum of 1,000 rows."""
-        collector.api.organizations.getOrganizationApiRequests.return_value = []
+        collector.api.organizations.getOrganizationApiRequests = MagicMock(
+            __name__="getOrganizationApiRequests", return_value=[]
+        )
 
         await collector.api_usage_collector._fetch_api_requests("org-1")
 

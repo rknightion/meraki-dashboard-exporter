@@ -51,6 +51,14 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationSummaryTopClientsByUsage",
             "getOrganizationSummaryTopSsidsByUsage",
             "getOrganizationSummaryTopClientsManufacturersByUsage",
+            "getOrganizationDevicesOverviewByModel",
+            "getOrganizationDevicesPacketCaptureCaptures",
+            "getOrganizationDevicesAvailabilitiesChangeHistory",
+            "getOrganizationApiRequestsOverview",
+            "getOrganizationApiRequests",
+            "getOrganizationClientsOverview",
+            "getOrganizationSummaryTopApplicationsCategoriesByUsage",
+            "getOrganizationFirmwareUpgrades",
             "getOrganizationFirmwareUpgradesByDevice",
             "getOrganizationEarlyAccessFeaturesOptIns",
             "getOrganizationWebhooksLogs",
@@ -295,7 +303,25 @@ def serve(dashboard: FakeDashboard) -> None:
     dashboard.reply("getOrganizationDevicesCellularUplinksTowersByDevice", {"items": []})
     dashboard.reply("getOrganizationCellularGatewayEsimsInventory", {"items": []})
     dashboard.reply("getOrganizationUplinksStatuses", [])
+    dashboard.reply(
+        "getOrganizationDevicesOverviewByModel", {"counts": [{"model": "MR56", "total": 1}]}
+    )
+    dashboard.reply(
+        "getOrganizationDevicesPacketCaptureCaptures",
+        {"items": [], "meta": {"counts": {"items": {"total": 7, "remaining": 4}}}},
+    )
+    dashboard.reply("getOrganizationApiRequestsOverview", {"responseCodeCounts": {"200": 1}})
+    dashboard.reply("getOrganizationClientsOverview", {"counts": {"total": 3}})
+    dashboard.reply("getOrganizationAdaptivePolicyOverview", {"counts": {}, "limits": {}})
     for operation in (
+        "getOrganizationDevicesAvailabilitiesChangeHistory",
+        "getOrganizationApiRequests",
+        "getOrganizationFirmwareUpgrades",
+        "getOrganizationFirmwareUpgradesByDevice",
+        "getOrganizationEarlyAccessFeaturesOptIns",
+        "getOrganizationWebhooksLogs",
+        "getOrganizationConfigTemplates",
+        "getOrganizationSummaryTopApplicationsCategoriesByUsage",
         "getOrganizationSummaryTopClientsByUsage",
         "getOrganizationSummaryTopSsidsByUsage",
         "getOrganizationSummaryTopClientsManufacturersByUsage",
@@ -549,6 +575,10 @@ class TestRequestCounts(CollectorBehaviourTest):
 
         sent = Counter(request.operation for request in dashboard.requests)
         assert expected <= set(sent)
+        if isinstance(collector, OrganizationCollector):
+            assert sent["getOrganizationLicensesOverview"] == sent["getOrganizationLicenses"] == 1
+            assert published.value("meraki_org_packetcaptures", org_id="1") == 7
+            assert published.value("meraki_org_packetcaptures_remaining", org_id="1") == 4
         if isinstance(collector, DeviceCollector):
             # Without a scheduler, memory history is due even on the cached inventory run.
             assert sent["getOrganizationDevicesSystemMemoryUsageHistoryByInterval"] == 2

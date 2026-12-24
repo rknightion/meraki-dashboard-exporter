@@ -41,6 +41,19 @@ def mock_api_client():
     mock_api.organizations.getOrganizationDevicesAvailabilities = MagicMock(
         __name__="getOrganizationDevicesAvailabilities"
     )
+    mock_api.organizations.getOrganizationApiRequests = MagicMock(
+        __name__="getOrganizationApiRequests", return_value=[]
+    )
+    mock_api.organizations.getOrganizationDevicesOverviewByModel = MagicMock(
+        __name__="getOrganizationDevicesOverviewByModel", return_value={"counts": []}
+    )
+    mock_api.organizations.getOrganizationClientsOverview = MagicMock(
+        __name__="getOrganizationClientsOverview",
+        return_value={
+            "usage": {"overall": {"total": 0, "downstream": 0, "upstream": 0}},
+            "counts": {"total": 0},
+        },
+    )
     mock_api.organizations.getOrganizationAdmins = MagicMock(__name__="getOrganizationAdmins")
     mock_api.organizations.getOrganizationSaml = MagicMock(__name__="getOrganizationSaml")
     mock_api.networks = MagicMock()
@@ -99,12 +112,10 @@ class TestMetricsIntegration:
             ],
         )
 
-        mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(
-            return_value=[
-                {"method": "GET", "host": "api.meraki.com", "path": "/api/v1/organizations"},
-                {"method": "POST", "host": "api.meraki.com", "path": "/api/v1/networks"},
-            ]
-        )
+        mock_api_client.api.organizations.getOrganizationApiRequests.return_value = [
+            {"method": "GET", "host": "api.meraki.com", "path": "/api/v1/organizations"},
+            {"method": "POST", "host": "api.meraki.com", "path": "/api/v1/networks"},
+        ]
 
         # Set up mock responses for device collector
         mock_api_client.api.organizations.getOrganizationDevices = MagicMock(
@@ -233,17 +244,15 @@ class TestMetricsIntegration:
         )
 
         # Mock device overview by model
-        mock_api_client.api.organizations.getOrganizationDevicesOverviewByModel = MagicMock(
-            return_value={"counts": [{"model": "MR36", "total": 1}, {"model": "MS120", "total": 1}]}
-        )
+        mock_api_client.api.organizations.getOrganizationDevicesOverviewByModel.return_value = {
+            "counts": [{"model": "MR36", "total": 1}, {"model": "MS120", "total": 1}]
+        }
 
         # Mock client overview
-        mock_api_client.api.organizations.getOrganizationClientsOverview = MagicMock(
-            return_value={
-                "usage": {"overall": {"total": 1000, "downstream": 700, "upstream": 300}},
-                "counts": {"total": 50},
-            }
-        )
+        mock_api_client.api.organizations.getOrganizationClientsOverview.return_value = {
+            "usage": {"overall": {"total": 1000, "downstream": 700, "upstream": 300}},
+            "counts": {"total": 50},
+        }
 
         # Mock config APIs
         mock_api_client.api.organizations.getOrganizationLoginSecurity = MagicMock(
@@ -347,21 +356,11 @@ class TestMetricsIntegration:
         mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(
             __name__="getOrganizationNetworks", return_value=[]
         )
-        mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(return_value=[])
         mock_api_client.api.organizations.getOrganizationDevices = MagicMock(
             __name__="getOrganizationDevices", return_value=[]
         )
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
             __name__="getOrganizationAssuranceAlerts", return_value=[]
-        )
-        mock_api_client.api.organizations.getOrganizationDevicesOverviewByModel = MagicMock(
-            return_value={"counts": []}
-        )
-        mock_api_client.api.organizations.getOrganizationClientsOverview = MagicMock(
-            return_value={
-                "usage": {"overall": {"total": 0, "downstream": 0, "upstream": 0}},
-                "counts": {"total": 0},
-            }
         )
         mock_api_client.api.organizations.getOrganizationLoginSecurity = MagicMock(
             __name__="getOrganizationLoginSecurity",
@@ -420,18 +419,8 @@ class TestMetricsIntegration:
         mock_api_client.api.organizations.getOrganizationNetworks = MagicMock(
             __name__="getOrganizationNetworks", return_value=[]
         )
-        mock_api_client.api.organizations.getOrganizationApiRequests = MagicMock(return_value=[])
         mock_api_client.api.organizations.getOrganizationAssuranceAlerts = MagicMock(
             __name__="getOrganizationAssuranceAlerts", return_value=[]
-        )
-        mock_api_client.api.organizations.getOrganizationDevicesOverviewByModel = MagicMock(
-            return_value={"counts": []}
-        )
-        mock_api_client.api.organizations.getOrganizationClientsOverview = MagicMock(
-            return_value={
-                "usage": {"overall": {"total": 0, "downstream": 0, "upstream": 0}},
-                "counts": {"total": 0},
-            }
         )
         mock_api_client.api.organizations.getOrganizationLoginSecurity = MagicMock(
             __name__="getOrganizationLoginSecurity",
