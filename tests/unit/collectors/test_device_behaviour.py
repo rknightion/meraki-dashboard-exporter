@@ -674,6 +674,43 @@ class TestOrganisations(DeviceBehaviour):
                 await collector.collect()
             assert (raised.value.failed, raised.value.skipped_backoff) == (failed, skipped)
 
+    async def test_processing_error_fails_run_without_backoff(
+        self, collector, dashboard, published, inventory
+    ) -> None:
+        """#1445: an unexpected device-processing error fails the cycle without org backoff."""
+        serve(dashboard, [device()])
+        dashboard.reply(
+            "getOrganizationDevices",
+            [{"model": "MS120-8LP", "productType": "switch", "networkId": "N_1"}],
+        )
+
+        for _ in range(3):
+            await inventory.invalidate()
+            with pytest.raises(NothingCollectedError) as raised:
+                await collector.collect()
+            assert (raised.value.failed, raised.value.skipped_backoff) == (1, 0)
+
+        assert len(dashboard.sent("getOrganizationDevices")) == 3
+        labels = {"io_m7kni_exporter_collector_name": "DeviceCollector"}
+        assert (
+            published.value("io_m7kni_exporter_collector_last_success_timestamp_seconds", **labels)
+            is None
+        )
+        assert (
+            published.value(
+                "io_m7kni_exporter_collector_errors_total", error_type="unknown", **labels
+            )
+            == 3
+        )
+        assert (
+            published.value(
+                "io_m7kni_exporter_collector_errors_total",
+                error_type="NothingCollectedError",
+                **labels,
+            )
+            == 3
+        )
+
     async def test_organisation_list_failure_is_a_failed_run(self, collector, dashboard) -> None:
         """#509: without a list of organisations there is nothing to publish."""
         dashboard.reply("getOrganizations", EXHAUSTED)
