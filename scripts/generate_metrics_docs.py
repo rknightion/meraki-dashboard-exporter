@@ -254,8 +254,8 @@ def categorize_metric(owner: str, file_path: str) -> str:
     return "Collector" if "/collectors/" in file_path else "Internal"
 
 
-class CreateMetricVisitor(ast.NodeVisitor):
-    """Find metrics created via _create_* helpers."""
+class _MetricVisitor(ast.NodeVisitor):
+    """Track metric ownership and function-local label assignments."""
 
     def __init__(
         self,
@@ -264,7 +264,7 @@ class CreateMetricVisitor(ast.NodeVisitor):
         metric_name_map: dict[str, str],
         label_map: dict[str, str],
     ) -> None:
-        """Initialize visitor state for helper-based metric discovery."""
+        """Keep scan results and scopes local to each visitor."""
         self.filepath = filepath
         self.repo_root = repo_root
         self.metric_name_map = metric_name_map
@@ -287,24 +287,37 @@ class CreateMetricVisitor(ast.NodeVisitor):
         self.generic_visit(node)
         self.current_class = old_class
 
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         """Add a new label scope for function-local variables."""
         self._label_vars_stack.append({})
         self.generic_visit(node)
         self._label_vars_stack.pop()
 
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        """Add a new label scope for async function-local variables."""
-        self._label_vars_stack.append({})
-        self.generic_visit(node)
-        self._label_vars_stack.pop()
+    visit_AsyncFunctionDef = visit_FunctionDef
 
-    def visit_Assign(self, node: ast.Assign) -> None:
-        """Capture label variables and helper-based metric creation."""
+    def _capture_labels(self, node: ast.Assign) -> None:
         if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             labels = parse_label_list(node.value, self.label_map, self._label_vars())
             if labels:
                 self._label_vars()[node.targets[0].id] = labels
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        """Track annotated labels, but only traverse annotated calls."""
+        if node.value is None:
+            return
+        assign = ast.Assign(targets=[node.target], value=node.value)
+        if isinstance(node.value, ast.Call):
+            self.visit_Assign(assign)
+        else:
+            self._capture_labels(assign)
+
+
+class CreateMetricVisitor(_MetricVisitor):
+    """Find metrics created via _create_* helpers."""
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        """Capture helper-based metric creation without descending into calls."""
+        self._capture_labels(node)
 
         if not self.current_class:
             return
@@ -358,70 +371,13 @@ class CreateMetricVisitor(ast.NodeVisitor):
             )
         )
 
-    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
-        """Handle annotated assignments for label and metric tracking."""
-        if node.value is not None and isinstance(node.target, ast.Name):
-            labels = parse_label_list(node.value, self.label_map, self._label_vars())
-            if labels:
-                self._label_vars()[node.target.id] = labels
-        if not isinstance(node.value, ast.Call):
-            return
-        assign = ast.Assign(targets=[node.target], value=node.value)
-        self.visit_Assign(assign)
 
-
-class PrometheusMetricVisitor(ast.NodeVisitor):
+class PrometheusMetricVisitor(_MetricVisitor):
     """Find metrics created directly via Prometheus constructors."""
-
-    def __init__(
-        self,
-        filepath: Path,
-        repo_root: Path,
-        metric_name_map: dict[str, str],
-        label_map: dict[str, str],
-    ) -> None:
-        """Initialize visitor state for direct Prometheus metrics."""
-        self.filepath = filepath
-        self.repo_root = repo_root
-        self.metric_name_map = metric_name_map
-        self.label_map = label_map
-        self.current_class: str | None = None
-        self.metrics: list[MetricDefinition] = []
-        self._label_vars_stack: list[dict[str, list[str]]] = []
-
-    def _label_vars(self) -> dict[str, list[str]]:
-        if self._label_vars_stack:
-            return self._label_vars_stack[-1]
-        return {}
-
-    def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        """Track class context for metric ownership."""
-        if node.name in EXCLUDED_CLASS_NAMES:
-            return
-        old_class = self.current_class
-        self.current_class = node.name
-        self.generic_visit(node)
-        self.current_class = old_class
-
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        """Add a new label scope for function-local variables."""
-        self._label_vars_stack.append({})
-        self.generic_visit(node)
-        self._label_vars_stack.pop()
-
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        """Add a new label scope for async function-local variables."""
-        self._label_vars_stack.append({})
-        self.generic_visit(node)
-        self._label_vars_stack.pop()
 
     def visit_Assign(self, node: ast.Assign) -> None:
         """Capture label variables and walk all assignment-value calls."""
-        if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            labels = parse_label_list(node.value, self.label_map, self._label_vars())
-            if labels:
-                self._label_vars()[node.targets[0].id] = labels
-
+        self._capture_labels(node)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -470,17 +426,6 @@ class PrometheusMetricVisitor(ast.NodeVisitor):
                 notes=notes,
             )
         )
-
-    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
-        """Handle annotated assignments for label and metric tracking."""
-        if node.value is not None and isinstance(node.target, ast.Name):
-            labels = parse_label_list(node.value, self.label_map, self._label_vars())
-            if labels:
-                self._label_vars()[node.target.id] = labels
-        if not isinstance(node.value, ast.Call):
-            return
-        assign = ast.Assign(targets=[node.target], value=node.value)
-        self.visit_Assign(assign)
 
 
 def scan_for_metrics(

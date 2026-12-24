@@ -11,8 +11,6 @@ Run via ``just gen``.
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
 import json
 import sys
 import textwrap
@@ -32,6 +30,7 @@ except Exception:  # pragma: no cover
 # sibling generator so the two stay consistent.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_config_docs as gcd  # noqa: E402
+from generate_config_docs import load_settings_model  # noqa: E402
 
 ENV_PREFIX = "MERAKI_EXPORTER_"
 
@@ -52,39 +51,6 @@ SECTION_TITLES: dict[str, str] = {
     "network_filter": "NETWORK FILTER (restrict scraping to a subset of networks)",
     "scheduler": "ADAPTIVE SCHEDULER",
 }
-
-
-def load_settings_model(repo_root: Path) -> type[BaseModel]:
-    """Load the top-level ``Settings`` model without importing the package init."""
-    existing = sys.modules.get("meraki_dashboard_exporter.core.config")
-    if existing is not None:
-        return existing.Settings  # type: ignore[no-any-return]
-
-    # Register lightweight stub parent packages (same technique as
-    # generate_config_docs.load_config_models) so config.py's relative imports
-    # resolve without executing the heavy package __init__.
-    src_root = repo_root / "src"
-    for name, path in (
-        ("meraki_dashboard_exporter", src_root / "meraki_dashboard_exporter"),
-        ("meraki_dashboard_exporter.core", src_root / "meraki_dashboard_exporter" / "core"),
-    ):
-        if name not in sys.modules:
-            stub = importlib.util.module_from_spec(
-                importlib.machinery.ModuleSpec(name, None, is_package=True)
-            )
-            stub.__path__ = [str(path)]  # type: ignore[attr-defined]
-            sys.modules[name] = stub
-
-    module_path = src_root / "meraki_dashboard_exporter" / "core" / "config.py"
-    spec = importlib.util.spec_from_file_location(
-        "meraki_dashboard_exporter.core.config", module_path
-    )
-    if not spec or not spec.loader:
-        raise ImportError(f"Cannot load {module_path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module.Settings  # type: ignore[no-any-return]
 
 
 def is_model(annotation: object) -> TypeIs[type[BaseModel]]:

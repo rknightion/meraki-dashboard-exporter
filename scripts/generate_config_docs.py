@@ -13,6 +13,7 @@ import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import Annotated, Any, TypeIs, cast, get_args, get_origin
 
 from pydantic import BaseModel
@@ -32,24 +33,22 @@ def find_repo_root(start_path: Path) -> Path:
     raise FileNotFoundError("Could not locate repository root (pyproject.toml + src)")
 
 
-def load_config_models(repo_root: Path) -> Any:
-    """Load config_models without importing the package __init__."""
-    existing = sys.modules.get("meraki_dashboard_exporter.core.config_models")
+def _load_config_module(repo_root: Path, module_name: str) -> ModuleType:
+    """Load a core module without executing the exporter package init."""
+    qualified_name = f"meraki_dashboard_exporter.core.{module_name}"
+    existing = sys.modules.get(qualified_name)
     if existing is not None:
         return existing
 
-    module_path = repo_root / "src" / "meraki_dashboard_exporter" / "core" / "config_models.py"
+    package = repo_root / "src" / "meraki_dashboard_exporter"
+    module_path = package / "core" / f"{module_name}.py"
     if not module_path.exists():
         raise FileNotFoundError(f"Config models not found at {module_path}")
 
-    # config_models.py has module-level relative imports (`.constants.config_constants`,
-    # `.logging`). Register lightweight stub parent packages (with a real __path__ so
-    # submodule lookups find the actual source files) so those relative imports resolve
-    # WITHOUT executing the heavy top-level package __init__ (which imports __main__/uvicorn).
-    src_root = repo_root / "src"
+    # Stub only missing parents so relative imports resolve against the source tree.
     for name, path in (
-        ("meraki_dashboard_exporter", src_root / "meraki_dashboard_exporter"),
-        ("meraki_dashboard_exporter.core", src_root / "meraki_dashboard_exporter" / "core"),
+        ("meraki_dashboard_exporter", package),
+        ("meraki_dashboard_exporter.core", package / "core"),
     ):
         if name not in sys.modules:
             stub = importlib.util.module_from_spec(
@@ -58,11 +57,9 @@ def load_config_models(repo_root: Path) -> Any:
             stub.__path__ = [str(path)]  # type: ignore[attr-defined]
             sys.modules[name] = stub
 
-    spec = importlib.util.spec_from_file_location(
-        "meraki_dashboard_exporter.core.config_models", module_path
-    )
+    spec = importlib.util.spec_from_file_location(qualified_name, module_path)
     if not spec or not spec.loader:
-        raise ImportError("Unable to load config_models module spec")
+        raise ImportError(f"Unable to load {module_name} module spec")
 
     module = importlib.util.module_from_spec(spec)
     # Register in sys.modules *before* exec_module: pydantic resolves each
@@ -76,6 +73,16 @@ def load_config_models(repo_root: Path) -> Any:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def load_config_models(repo_root: Path) -> ModuleType:
+    """Load the nested configuration models for the section catalogue."""
+    return _load_config_module(repo_root, "config_models")
+
+
+def load_settings_model(repo_root: Path) -> type[BaseModel]:
+    """Load the top-level Settings model shared by the generators."""
+    return _load_config_module(repo_root, "config").Settings  # type: ignore[no-any-return]
 
 
 def _format_type(annotation: Any) -> str:
@@ -352,8 +359,6 @@ def generate_configuration_docs() -> str:
     config_models = load_config_models(repo_root)
 
     nested_models = get_nested_models(config_models)
-    from generate_env_example import load_settings_model
-
     validate_nested_models(nested_models, load_settings_model(repo_root))
 
     section_notes = {
