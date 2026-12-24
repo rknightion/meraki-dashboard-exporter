@@ -1444,8 +1444,8 @@ def _lifecycle_order(logs: list[dict[str, object]]) -> dict[str, object]:
     required = [
         "otel_metrics_stopped",
         "dns_executor_drained",
-        "sdk_executor_drained",
         "sdk_session_closed",
+        "sdk_executor_drained",
         "sdk_client_closed",
         "serving_executor_drained",
         "Shutdown complete",
