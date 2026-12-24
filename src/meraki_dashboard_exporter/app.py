@@ -344,6 +344,7 @@ class ExporterApp:
             "version": __version__,
             "uptime": self._format_uptime(),
             "commit": get_commit(),
+            "clients_enabled": self.settings.clients.enabled,
         }
 
     async def _shutdown(self) -> None:

@@ -19,7 +19,7 @@
     </a>
     <nav class="nav" aria-label="Primary navigation">
       <a href="/" {% if page == 'index' %}aria-current="page"{% endif %}>{% include "_icons/gauge.svg" %}Overview</a>
-      <a href="/clients" {% if page == 'clients' %}aria-current="page"{% endif %}>{% include "_icons/users-three.svg" %}Clients</a>
+      {% if clients_enabled %}<a href="/clients" {% if page == 'clients' %}aria-current="page"{% endif %}>{% include "_icons/users-three.svg" %}Clients</a>{% endif %}
       <a href="/status" {% if page == 'status' %}aria-current="page"{% endif %}>{% include "_icons/pulse.svg" %}Status</a>
       <a href="/cardinality" {% if page.startswith('cardinality') %}aria-current="page"{% endif %}>{% include "_icons/tag.svg" %}Cardinality</a>
     </nav>
