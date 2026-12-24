@@ -10,7 +10,6 @@ from ...core.constants.metrics_constants import NetworkHealthMetricName
 from ...core.error_handling import (
     CollectorError,
     ErrorCategory,
-    validate_response_format,
     with_error_handling,
 )
 from ...core.label_helpers import create_network_labels
@@ -105,19 +104,13 @@ class LatencyStatsCollector(BaseNetworkHealthCollector):
             List of entries, or an error category when the fetch fails.
 
         """
-        response = await facade_for(self).call(
-            "getNetworkWirelessDevicesLatencyStats",
+        return await facade_for(self).call(
             self.api.wireless.getNetworkWirelessDevicesLatencyStats,
             network_id,
             timespan=3600,
             fields="avg",
+            expect=list,
         )
-        result: list[dict[str, Any]] = validate_response_format(
-            response,
-            expected_type=list,
-            operation="getNetworkWirelessDevicesLatencyStats",
-        )
-        return result
 
     @log_api_call("getNetworkWirelessClientsLatencyStats")
     @with_error_handling(
@@ -142,19 +135,13 @@ class LatencyStatsCollector(BaseNetworkHealthCollector):
             List of entries, or an error category when the fetch fails.
 
         """
-        response = await facade_for(self).call(
-            "getNetworkWirelessClientsLatencyStats",
+        return await facade_for(self).call(
             self.api.wireless.getNetworkWirelessClientsLatencyStats,
             network_id,
             timespan=3600,
             fields="avg",
+            expect=list,
         )
-        result: list[dict[str, Any]] = validate_response_format(
-            response,
-            expected_type=list,
-            operation="getNetworkWirelessClientsLatencyStats",
-        )
-        return result
 
     async def collect(self, network: dict[str, Any]) -> None:
         """Collect wireless latency stats for a network.

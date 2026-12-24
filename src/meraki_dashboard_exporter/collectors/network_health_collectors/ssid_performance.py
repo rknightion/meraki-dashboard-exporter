@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import validate_response_format
 from ...core.label_helpers import create_network_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -65,19 +64,11 @@ class SSIDPerformanceCollector(BaseNetworkHealthCollector):
 
         """
         _ = org_id  # Consumed by the @log_api_call decorator for rate-limit keying.
-        response = await facade_for(self).call(
-            "getNetworkWirelessFailedConnections",
+        return await facade_for(self).call(
             self.api.wireless.getNetworkWirelessFailedConnections,
             network_id,
             timespan=3600,  # 1 hour
-        )
-        return cast(
-            list[dict[str, Any]],
-            validate_response_format(
-                response,
-                expected_type=list,
-                operation="getNetworkWirelessFailedConnections",
-            ),
+            expect=list,
         )
 
     async def collect(self, network: dict[str, Any]) -> None:

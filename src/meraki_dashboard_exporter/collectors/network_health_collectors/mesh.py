@@ -32,7 +32,6 @@ from typing import TYPE_CHECKING, Any
 
 from ...core.api_facade import facade_for
 from ...core.constants.metrics_constants import NetworkHealthMetricName
-from ...core.error_handling import validate_response_format
 from ...core.label_helpers import create_network_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
@@ -112,20 +111,14 @@ class MeshCollector(BaseNetworkHealthCollector):
             no repeaters).
 
         """
-        response = await facade_for(self).call(
-            "getNetworkWirelessMeshStatuses",
+        return await facade_for(self).call(
             self.api.wireless.getNetworkWirelessMeshStatuses,
             network_id,
             total_pages="all",
             # Endpoint max is 500 (default 50) (#978).
             perPage=500,
+            expect=list,
         )
-        result: list[dict[str, Any]] = validate_response_format(
-            response,
-            expected_type=list,
-            operation="getNetworkWirelessMeshStatuses",
-        )
-        return result
 
     async def collect(self, network: dict[str, Any]) -> None:
         """Collect wireless mesh link health for a network's repeater APs.
