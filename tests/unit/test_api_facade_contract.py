@@ -195,7 +195,9 @@ async def test_method_schema_preserves_or_unwraps_the_same_envelope(
     api = MockAPIBuilder().with_custom_response("getOrganizations", envelope).build()
     method = api.organizations.getOrganizations
     with pytest.raises(TypeError, match="expect"):
-        await metric_facade.call(method)
+        await metric_facade.call(method)  # ty: ignore[missing-argument]
+    with pytest.raises(TypeError, match="expect"):
+        await metric_facade.call(method, expect=None)
     assert await metric_facade.call(method, expect=list) == envelope["items"]
     assert await metric_facade.call(method, expect=dict, unwrap_items=False) == envelope
     with pytest.raises(DataValidationError, match="getOrganizations: Expected dict, got list"):
@@ -263,7 +265,7 @@ async def test_preserving_an_envelope_does_not_bypass_throttle_detection(
 async def test_inventory_auth_precedes_schema_but_follows_error_detection(
     metric_facade: MerakiApiFacade, body: dict, authenticated: bool, status: str
 ) -> None:
-    """The new method form must preserve inventory's latch even for invalid payloads."""
+    """Inventory latches authenticated transport even for invalid payloads."""
     api = MockAPIBuilder().with_custom_response("getOrganizations", body).build()
     inventory = OrganizationInventory(api, SimpleNamespace(meraki=SimpleNamespace(org_id=None)))
     AsyncMerakiClient.record_auth_outcome(False)
@@ -335,13 +337,13 @@ async def test_facade_paces_explicit_org_without_forwarding_it_to_sdk(
     metric_facade: MerakiApiFacade,
 ) -> None:
     """The pacing key is explicit facade metadata, not an SDK keyword argument."""
-    sdk_call = MagicMock(return_value=[])
+    sdk_call = MagicMock(__name__="getNetworkSwitchLinkAggregations", return_value=[])
 
     assert (
         await metric_facade.call(
-            "getNetworkSwitchLinkAggregations",
             sdk_call,
             "network-id",
+            expect=list,
             org_id="org-id",
         )
         == []
@@ -365,10 +367,10 @@ async def test_network_identifier_is_never_inferred_as_an_organization(
     metric_facade: MerakiApiFacade,
 ) -> None:
     """Network-shaped strings must not select an organization limiter bucket."""
-    sdk_call = MagicMock(return_value=[])
+    sdk_call = MagicMock(__name__="getNetworkSwitchStp", return_value={})
     network_id = "N_1234567890123456"
 
-    await metric_facade.call("getNetworkSwitchStp", sdk_call, network_id)
+    await metric_facade.call(sdk_call, network_id, expect=dict)
 
     limiter = metric_facade._rate_limiter
     limiter.acquire.assert_awaited_once_with(None, "getNetworkSwitchStp")
@@ -378,11 +380,11 @@ async def test_network_identifier_is_never_inferred_as_an_organization(
 @pytest.mark.strict_facade_limiter
 async def test_unresolved_limiter_fails_before_an_unpaced_sdk_call() -> None:
     """A broken owner tree must fail closed instead of silently bypassing pacing."""
-    sdk_call = MagicMock(return_value=[])
+    sdk_call = MagicMock(__name__="getOrganizations", return_value=[])
     facade = MerakiApiFacade(settings=SimpleNamespace(api=SimpleNamespace()), rate_limiter=None)
 
     with pytest.raises(FacadeRateLimiterUnavailableError):
-        await facade.call("getOrganizations", sdk_call)
+        await facade.call(sdk_call, expect=list)
 
     sdk_call.assert_not_called()
 
@@ -394,9 +396,9 @@ async def test_facade_for_resolves_parent_tree_limiter() -> None:
         acquire=AsyncMock(return_value=0.0), record_throttle_event=MagicMock()
     )
     owner = SimpleNamespace(parent=SimpleNamespace(parent=SimpleNamespace(rate_limiter=limiter)))
-    sdk_call = MagicMock(return_value=[])
+    sdk_call = MagicMock(__name__="getOrganizationDevices", return_value=[])
 
-    await facade_for(owner).call("getOrganizationDevices", sdk_call, "org-id")
+    await facade_for(owner).call(sdk_call, "org-id", expect=list)
 
     limiter.acquire.assert_awaited_once_with("org-id", "getOrganizationDevices")
 
@@ -424,11 +426,11 @@ async def test_every_production_facade_owner_resolves_a_limiter_before_call(
     limiter = SimpleNamespace(
         acquire=AsyncMock(return_value=0.0), record_throttle_event=MagicMock()
     )
-    sdk_call = MagicMock(return_value=[])
+    sdk_call = MagicMock(__name__="getOrganizations", return_value=[])
     facade = facade_for(_construct_owner_with_limiter(owner, limiter))
 
     assert facade._rate_limiter is limiter
-    assert await facade.call("getOrganizations", sdk_call) == []
+    assert await facade.call(sdk_call, expect=list) == []
     limiter.acquire.assert_awaited_once_with(None, "getOrganizations")
     sdk_call.assert_called_once_with()
 
@@ -443,14 +445,14 @@ async def test_facade_retry_records_one_compatibility_retry_and_honors_capped_re
         status = 429
         retry_after = 99
 
-    sdk_call = MagicMock(side_effect=[RateLimitedError(), []])
+    sdk_call = MagicMock(__name__="getOrganizationDevices", side_effect=[RateLimitedError(), []])
     sleep = AsyncMock()
     monkeypatch.setattr("meraki_dashboard_exporter.core.api_facade.asyncio.sleep", sleep)
     monkeypatch.setattr(
         "meraki_dashboard_exporter.core.api_facade._apply_jitter", lambda delay, _: delay
     )
 
-    assert await metric_facade.call("getOrganizationDevices", sdk_call, "org-id") == []
+    assert await metric_facade.call(sdk_call, "org-id", expect=list) == []
 
     retries = AsyncMerakiClient._api_retry_attempts
     assert retries is not None
@@ -474,14 +476,14 @@ async def test_facade_retry_uses_the_documented_ten_second_jittered_base(
     class RateLimitedError(Exception):
         status = 429
 
-    sdk_call = MagicMock(side_effect=[RateLimitedError(), []])
+    sdk_call = MagicMock(__name__="getOrganizationDevices", side_effect=[RateLimitedError(), []])
     sleep = AsyncMock()
     monkeypatch.setattr("meraki_dashboard_exporter.core.api_facade.asyncio.sleep", sleep)
     monkeypatch.setattr(
         "meraki_dashboard_exporter.core.api_facade._apply_jitter", lambda delay, _: delay
     )
 
-    assert await metric_facade.call("getOrganizationDevices", sdk_call, "org-id") == []
+    assert await metric_facade.call(sdk_call, "org-id", expect=list) == []
 
     sleep.assert_awaited_once_with(10.0)
 
@@ -491,10 +493,12 @@ async def test_non_http_exception_is_an_attempt_outcome_not_an_http_status(
     metric_facade: MerakiApiFacade,
 ) -> None:
     """The compatibility HTTP counter never contains exception-class label values."""
-    sdk_call = MagicMock(side_effect=RuntimeError("socket closed"))
+    sdk_call = MagicMock(
+        __name__="getOrganizationDevices", side_effect=RuntimeError("socket closed")
+    )
 
     with pytest.raises(RuntimeError, match="socket closed"):
-        await metric_facade.call("getOrganizationDevices", sdk_call, "org-id")
+        await metric_facade.call(sdk_call, "org-id", expect=list)
 
     attempts = MerakiApiFacade._attempts_total
     requests = MerakiApiFacade._requests_total
@@ -674,9 +678,9 @@ def _counting_limiter() -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("schema", [False, True])
+@pytest.mark.parametrize("items_shape", [False, True])
 async def test_paginated_fetch_paces_and_retries_per_page(
-    monkeypatch: pytest.MonkeyPatch, metric_facade: MerakiApiFacade, schema: bool
+    monkeypatch: pytest.MonkeyPatch, metric_facade: MerakiApiFacade, items_shape: bool
 ) -> None:
     """Five pages with one 429 on page 3: six page requests, six tokens, six attempts.
 
@@ -685,17 +689,15 @@ async def test_paginated_fetch_paces_and_retries_per_page(
     """
     sleep = AsyncMock()
     monkeypatch.setattr("meraki_dashboard_exporter.core.api_facade.asyncio.sleep", sleep)
-    session = _FakePagedSession(5, throttle_once=frozenset({3}))
+    session = _FakePagedSession(5, throttle_once=frozenset({3}), items_shape=items_shape)
     sdk = Organizations(session)
 
     calls: list[str] = []
     metric_facade._count_call = calls.append
-    prefix = () if schema else ("getOrganizationDevices",)
     result = await metric_facade.call(
-        *prefix,
         sdk.getOrganizationDevices,
         "org-id",
-        expect=list if schema else None,
+        expect=list,
         org_id="org-id",
         total_pages="all",
         perPage=1000,
@@ -748,9 +750,10 @@ async def test_paginated_fetch_returns_the_sdk_page_loop_shape(
     limiter = _counting_limiter()
 
     result = await _paged_facade(limiter).call(
-        "getOrganizationDevices",
         Organizations(session).getOrganizationDevices,
         "org-id",
+        expect=dict if items_shape else list,
+        unwrap_items=False,
         total_pages=total_pages,
         perPage=3,
     )
@@ -768,9 +771,9 @@ async def test_single_page_sdk_call_takes_one_token_and_one_attempt(
     session = _FakePagedSession(5)
 
     result = await metric_facade.call(
-        "getOrganizationDevices",
         Organizations(session).getOrganizationDevices,
         "org-id",
+        expect=list,
         total_pages=1,
     )
 
@@ -801,9 +804,9 @@ async def test_paginated_fetch_exhausts_retries_on_the_throttled_page_only(
 
     with pytest.raises(FacadeRateLimitExhaustedError):
         await metric_facade.call(
-            "getOrganizationDevices",
             Organizations(session).getOrganizationDevices,
             "org-id",
+            expect=list,
             total_pages="all",
         )
 
@@ -813,20 +816,18 @@ async def test_paginated_fetch_exhausts_retries_on_the_throttled_page_only(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("schema", [False, True])
-async def test_paginated_fetch_deadline_leaves_no_worker_thread_paging(schema: bool) -> None:
+@pytest.mark.parametrize("items_shape", [False, True])
+async def test_paginated_fetch_deadline_leaves_no_worker_thread_paging(items_shape: bool) -> None:
     """After the deadline no further page is requested by an abandoned worker thread."""
-    session = _FakePagedSession(5, page_delay={2: 0.3})
+    session = _FakePagedSession(5, page_delay={2: 0.3}, items_shape=items_shape)
     facade = _paged_facade(_counting_limiter(), deadline=0.1)
 
-    prefix = () if schema else ("getOrganizationDevices",)
     with pytest.raises(TimeoutError):
         await facade.call(
-            *prefix,
             Organizations(session).getOrganizationDevices,
             "org-id",
             total_pages="all",
-            expect=list if schema else None,
+            expect=list,
         )
 
     # Give an abandoned SDK page loop ample time to reach the later pages.

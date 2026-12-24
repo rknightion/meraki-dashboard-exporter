@@ -45,14 +45,17 @@ def _sdk_call_violations(source_paths: tuple[Path, ...] | None = None) -> list[s
 
 
 def _is_sdk_method(node: ast.expr) -> bool:
-    """Whether an attribute is a ``self.api.<controller>.<method>`` reference."""
+    """Match both an owner's SDK and the API passed to the startup resolver."""
+    if not isinstance(node, ast.Attribute) or not isinstance(node.value, ast.Attribute):
+        return False
+    root = node.value.value
+    if isinstance(root, ast.Name):
+        return root.id == "api"
     return (
-        isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Attribute)
-        and isinstance(node.value.value, ast.Attribute)
-        and node.value.value.attr == "api"
-        and isinstance(node.value.value.value, ast.Name)
-        and node.value.value.value.id == "self"
+        isinstance(root, ast.Attribute)
+        and root.attr == "api"
+        and isinstance(root.value, ast.Name)
+        and root.value.id == "self"
     )
 
 
@@ -81,21 +84,9 @@ def _is_approved_sdk_argument(
     call = parents.get(node)
     if not isinstance(call, ast.Call) or not call.args:
         return False
-    first = call.args[0]
-    if first is node:
-        if not any(
-            kw.arg == "expect"
-            and isinstance(kw.value, ast.Name)
-            and kw.value.id in {"list", "dict"}
-            for kw in call.keywords
-        ):
-            return False
-    elif not (
-        len(call.args) > 1
-        and call.args[1] is node
-        and isinstance(first, ast.Constant)
-        and isinstance(node, ast.Attribute)
-        and first.value == node.attr
+    if call.args[0] is not node or not any(
+        kw.arg == "expect" and isinstance(kw.value, ast.Name) and kw.value.id in {"list", "dict"}
+        for kw in call.keywords
     ):
         return False
     func = call.func
@@ -106,9 +97,10 @@ def _is_approved_sdk_argument(
         func.attr == "call"
         and isinstance(receiver, ast.Call)
         and isinstance(receiver.func, ast.Name)
-        and receiver.func.id == "facade_for"
     ):
-        return True
+        return receiver.func.id == "facade_for" or (
+            path == _SOURCE_ROOT / "core" / "discovery.py" and receiver.func.id == "MerakiApiFacade"
+        )
 
     exemption = _EXEMPTIONS.get(path)
     if exemption is None:
@@ -140,7 +132,7 @@ def test_698_no_raw_sdk_thread_calls_outside_facade() -> None:
     assert _sdk_call_violations() == []
 
 
-def test_698_only_accepts_named_or_schema_checked_method_slots(tmp_path: Path) -> None:
+def test_698_only_accepts_schema_checked_method_slots(tmp_path: Path) -> None:
     """A method cannot hide in SDK arguments or an unrelated object's call."""
     source = tmp_path / "slots.py"
     method = "self.api.organizations.getOrganizationDevices"
@@ -152,8 +144,11 @@ def test_698_only_accepts_named_or_schema_checked_method_slots(tmp_path: Path) -
         f"    await other.call({method}, 'org', expect=dict)\n"
         f"    await facade_for(self).call('wrong', {method})\n"
         f"    await facade_for(self).call('getOrganizationDevices', other, {method})\n"
+        f"    await facade_for(self).call({method}, 'org', expect=None)\n"
+        f"    await facade_for(self).call('getOrganizationDevices', {method}, expect=list)\n"
+        "    await MerakiApiFacade().call('getOrganizations', api.organizations.getOrganizations)\n"
     )
-    assert _sdk_call_violations((source,)) == [f"slots.py:{n}" for n in range(4, 8)]
+    assert _sdk_call_violations((source,)) == [f"slots.py:{n}" for n in range(3, 11)]
 
 
 def test_698_rejects_run_in_executor_sdk_bypass(tmp_path: Path) -> None:
@@ -190,4 +185,7 @@ def test_698_rejects_local_api_root_alias_bypass(tmp_path: Path) -> None:
         "    return await asyncio.to_thread(api.organizations.getOrganizationDevices, 'org-id')\n"
     )
 
-    assert _sdk_call_violations((source,)) == ["api_root_alias_bypass.py:2"]
+    assert _sdk_call_violations((source,)) == [
+        "api_root_alias_bypass.py:2",
+        "api_root_alias_bypass.py:3",
+    ]

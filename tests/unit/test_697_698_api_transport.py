@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -19,9 +19,8 @@ async def test_698_facade_acquires_one_limiter_token_before_the_sdk_attempt() ->
     limiter = SimpleNamespace(acquire=AsyncMock(return_value=0.0))
     facade = MerakiApiFacade(rate_limiter=limiter)
 
-    assert await facade.call("getOrganization", lambda org_id: {"id": org_id}, "123") == {
-        "id": "123"
-    }
+    method = MagicMock(__name__="getOrganization", side_effect=lambda org_id: {"id": org_id})
+    assert await facade.call(method, "123", expect=dict) == {"id": "123"}
     limiter.acquire.assert_awaited_once_with("123", "getOrganization")
 
 
@@ -34,11 +33,9 @@ async def test_698_facade_does_not_re_expose_an_exhausted_429_to_outer_retry_lay
     class RateLimitedError(Exception):
         status = 429
 
-    def request() -> None:
-        raise RateLimitedError
-
+    method = MagicMock(__name__="getOrganization", side_effect=RateLimitedError)
     with pytest.raises(FacadeRateLimitExhaustedError):
-        await facade.call("getOrganization", request)
+        await facade.call(method, expect=dict)
 
 
 @pytest.mark.asyncio

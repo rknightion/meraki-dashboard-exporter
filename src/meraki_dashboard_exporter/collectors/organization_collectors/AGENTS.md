@@ -57,7 +57,7 @@ instead of writing zeros. The replay is bounded: after `_MAX_CONSECUTIVE_ZERO_RE
 consecutive zero cycles, or once the cache is older than `_MAX_CACHE_AGE_SECONDS` (900), a genuinely
 zero org emits real zeros. Metrics that look "stuck" here are the guard working.
 
-`client_overview.py` also wraps its raw dict with `validate_response_format` so an SDK
+`client_overview.py` passes `expect=dict` to the facade so an SDK
 exhausted-retry error shape raises instead of poisoning that cache with zeros.
 
 ## Rows that leave an answer

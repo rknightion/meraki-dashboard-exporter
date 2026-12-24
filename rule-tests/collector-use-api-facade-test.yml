@@ -1,6 +1,6 @@
 id: collector-use-api-facade
 valid:
-  - await facade_for(self).call('getOrganizationDevices', self.api.organizations.getOrganizationDevices, org_id)
+  - await facade_for(self).call(self.api.organizations.getOrganizationDevices, org_id, expect=list)
   - await asyncio.to_thread(cache.clear)
 invalid:
   - self.api.organizations.getOrganizationDevices(org_id)

@@ -1,26 +1,26 @@
 id: collector-use-filtered-networks
 snapshots:
-  "await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)":
+  "await facade_for(self).call(self.api.organizations.getOrganizationNetworks, org_id, expect=list)":
     labels:
     - source: self.api.organizations.getOrganizationNetworks
       style: primary
-      start: 55
-      end: 101
-  "class AlertsCollector:\n    async def _fetch_networks_direct(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
+      start: 28
+      end: 74
+  "class AlertsCollector:\n    async def _fetch_networks_direct(self, org_id):\n        return await facade_for(self).call(self.api.organizations.getOrganizationNetworks, org_id, expect=list)\n":
     labels:
     - source: self.api.organizations.getOrganizationNetworks
       style: primary
-      start: 145
-      end: 191
-  "class AlertsCollector:\n    async def collect(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
+      start: 118
+      end: 164
+  "class AlertsCollector:\n    async def collect(self, org_id):\n        return await facade_for(self).call(self.api.organizations.getOrganizationNetworks, org_id, expect=list)\n":
     labels:
     - source: self.api.organizations.getOrganizationNetworks
       style: primary
-      start: 130
-      end: 176
-  "class OtherCollector:\n    async def _fetch_networks_direct(self, org_id):\n        return await facade_for(self).call('getOrganizationNetworks', self.api.organizations.getOrganizationNetworks, org_id)\n":
+      start: 103
+      end: 149
+  "class OtherCollector:\n    async def _fetch_networks_direct(self, org_id):\n        return await facade_for(self).call(self.api.organizations.getOrganizationNetworks, org_id, expect=list)\n":
     labels:
     - source: self.api.organizations.getOrganizationNetworks
       style: primary
-      start: 144
-      end: 190
+      start: 117
+      end: 163

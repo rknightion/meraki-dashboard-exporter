@@ -32,7 +32,7 @@ avoid a cost that this measurement does not show for model subtypes.
 1. Create a new module under `collectors/` and add it to the import list in `collectors/manager.py`.
 2. Define a class inheriting from `MetricCollector` (or the relevant base) and decorate it with `@register_collector`. Declare its endpoint group(s) (name, priority, `floor_seconds`, `cost_fn`) as the `endpoint_groups` class attribute, and add the group's name to `EndpointGroupName` in `core/scheduler.py` so the scheduler knows how to pace it.
 3. Define metrics in `_initialize_metrics()` using `_create_gauge/_create_counter/_create_histogram/_create_info` and MetricName/LabelName enums.
-4. Implement `_collect_impl()` with proper error handling (`with_error_handling`) and response validation (`validate_response_format` or Pydantic models). `validate_response_format` also normalises the Meraki SDK 3.x exhausted-retry error envelope, so prefer it for any new fetcher. The SDK is synchronous: call it only through `facade_for(self).call(...)`.
+4. Implement `_collect_impl()` with `with_error_handling` and Pydantic domain models. Pass the bound synchronous SDK method to `facade_for(self).call(...)` with `expect=list` or `expect=dict`. The facade takes the operation name from the method and checks for SDK error envelopes before validating the response.
 5. Use shared services:
    - `self.inventory` for org/network/device lookups. **Network fetches must go through `inventory.get_networks(org_id)`** (or `self.parent.inventory.get_networks(org_id)` from sub-collectors). Calling `getOrganizationNetworks` directly bypasses the configured `NetworkFilter` (`core/network_filter.py`).
    - `ManagedTaskGroup` with `settings.api.concurrency_limit` for bounded parallelism.
@@ -72,14 +72,13 @@ class MyCollector(MetricCollector):
 
     @with_error_handling(operation="Collect example data", continue_on_error=True)
     async def _process_org(self, org_id: str) -> None:
-        raw = await facade_for(self).call(
-            "getOrganizationExample",
+        rows = await facade_for(self).call(
             self.api.organizations.getOrganizationExample,
             org_id,
             org_id=org_id,
+            expect=list,
             total_pages="all",
         )
-        rows = validate_response_format(raw, expected_type=list, operation="getOrganizationExample")
         for row in rows:
             labels = {LabelName.ORG_ID.value: org_id, LabelName.NETWORK_ID.value: row["networkId"]}
             self._set_metric(self._example_metric, labels, float(row["value"]))
@@ -108,18 +107,8 @@ and `continue_on_error=False` for critical prerequisites (org discovery, auth).
 
 ## API response formats
 Meraki endpoints may return a list directly or wrap items in a dict (often under `items`)
-when pagination metadata is included. Prefer the shared validator:
-
-```python
-validated = validate_response_format(
-    response,
-    expected_type=list,
-    operation="getOrganizationDevices",
-)
-```
-
-If you must unpack manually, handle both `list` and `{"items": [...]}` formats and
-log unexpected shapes.
+when pagination metadata is included. Use `expect=list` for the rows in either form.
+If you need the metadata, use `expect=dict, unwrap_items=False` to validate and keep the envelope.
 
 ## Collection patterns
 - **Bounded concurrency**: use `ManagedTaskGroup` with `settings.api.concurrency_limit`.
