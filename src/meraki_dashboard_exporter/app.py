@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import hmac
 import json
 import time
@@ -20,6 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Gauge, generate_latest
+from prometheus_client.exposition import choose_encoder, gzip_accepted
 from pydantic import BaseModel
 from starlette.requests import Request
 
@@ -121,6 +123,32 @@ def _bearer_token_matches(auth_header: str, expected: str) -> bool:
     except UnicodeEncodeError:
         return False
     return hmac.compare_digest(provided_bytes, expected_bytes)
+
+
+def _render_metrics_payload(
+    accept_header: str,
+    accept_encoding_header: str,
+) -> tuple[bytes, str, dict[str, str]]:
+    """Serialize the Prometheus registry with OpenMetrics and gzip negotiation.
+
+    ``prometheus_client.exposition.choose_encoder`` falls back to text/plain
+    ``version=0.0.4`` for empty or plain-text ``Accept`` headers, whereas
+    ``/metrics`` preserves ``CONTENT_TYPE_LATEST`` (``version=1.0.0``) unless
+    OpenMetrics is selected. Both encoding and optional gzip compression run in
+    this single helper on the serving executor.
+    """
+    encoder, content_type = choose_encoder(accept_header)
+    if not content_type.startswith("application/openmetrics-text"):
+        encoder = generate_latest
+        content_type = CONTENT_TYPE_LATEST
+
+    data = encoder(REGISTRY)
+    headers = {"Vary": "Accept, Accept-Encoding"}
+    if gzip_accepted(accept_encoding_header):
+        data = gzip.compress(data)
+        headers["Content-Encoding"] = "gzip"
+
+    return data, content_type, headers
 
 
 def ui_guard_decision(
@@ -1274,18 +1302,21 @@ class ExporterApp:
             return JSONResponse(status_code=503, content=status)
 
         @app.get("/metrics", response_class=Response)
-        async def metrics() -> Response:
+        async def metrics(request: Request) -> Response:
             """Prometheus metrics endpoint."""
-            # Offload the synchronous registry serialization to the dedicated
-            # serving pool so a large registry does not block the event loop
-            # (F-026) and scrapes never queue behind blocked SDK threads (#544:
-            # the default executor is the bounded meraki-sdk pool).
-            # prometheus_client's registry is thread-safe.
+            # Offload the synchronous registry serialization and optional gzip
+            # compression to the dedicated serving pool so a large registry
+            # does not block the event loop (F-026) and scrapes never queue
+            # behind blocked SDK threads (#544: the default executor is the
+            # bounded meraki-sdk pool). prometheus_client's registry is thread-safe.
             exporter = app.state.exporter
+            accept_header = ",".join(request.headers.getlist("accept"))
+            accept_encoding_header = ",".join(request.headers.getlist("accept-encoding"))
             try:
-                data = await exporter._run_registry_work(
-                    generate_latest,
-                    REGISTRY,
+                data, media_type, headers = await exporter._run_registry_work(
+                    _render_metrics_payload,
+                    accept_header,
+                    accept_encoding_header,
                     wait_for_slot=False,
                 )
             except RegistryWorkSaturatedError:
@@ -1298,7 +1329,8 @@ class ExporterApp:
 
             return Response(
                 content=data,
-                media_type=CONTENT_TYPE_LATEST,
+                media_type=media_type,
+                headers=headers,
             )
 
         # Setup cardinality monitoring endpoint

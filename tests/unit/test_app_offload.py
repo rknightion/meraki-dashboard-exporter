@@ -12,6 +12,7 @@ thread-safe.
 from __future__ import annotations
 
 import asyncio
+import gzip
 import threading
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -63,7 +64,7 @@ class TestMetricsEndpointOffload:
     """GET /metrics serializes the registry off the event loop, on the serving pool."""
 
     def test_metrics_offloads_generate_latest(self, exporter: ExporterApp) -> None:
-        """generate_latest runs on the serving executor and payload is intact."""
+        """_render_metrics_payload runs on the serving executor and payload is intact."""
         app = exporter.create_app()
         client = TestClient(app, raise_server_exceptions=True)
 
@@ -72,10 +73,44 @@ class TestMetricsEndpointOffload:
             response = client.get("/metrics")
 
         assert response.status_code == 200
-        assert "generate_latest" in names
+        assert "_render_metrics_payload" in names
         # Payload is still valid Prometheus text exposition.
         assert len(response.content) > 0
         assert b"# HELP" in response.content or b"# TYPE" in response.content
+
+    def test_metrics_offloads_openmetrics_and_gzip_on_serving_pool(
+        self, exporter: ExporterApp
+    ) -> None:
+        """OpenMetrics encoding and gzip compression both execute on the serving pool."""
+        app = exporter.create_app()
+        client = TestClient(app, raise_server_exceptions=True)
+
+        names: list[str] = []
+        compress_threads: list[str] = []
+        real_compress = gzip.compress
+
+        def tracking_compress(data: bytes, *args: Any, **kwargs: Any) -> bytes:
+            compress_threads.append(threading.current_thread().name)
+            return real_compress(data, *args, **kwargs)
+
+        with (
+            _track_serving_submits(exporter, names),
+            patch("meraki_dashboard_exporter.app.gzip.compress", side_effect=tracking_compress),
+        ):
+            response = client.get(
+                "/metrics",
+                headers={
+                    "Accept": "application/openmetrics-text; version=1.0.0",
+                    "Accept-Encoding": "gzip",
+                },
+            )
+
+        assert response.status_code == 200
+        assert names == ["_render_metrics_payload"]
+        assert len(compress_threads) == 1
+        assert compress_threads[0].startswith("registry-serve")
+        assert response.headers["content-encoding"] == "gzip"
+        assert response.text.endswith("# EOF\n")
 
     async def test_metrics_rejects_excess_scrape_without_queueing(
         self, exporter: ExporterApp
