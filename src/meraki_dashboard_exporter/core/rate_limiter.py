@@ -24,7 +24,7 @@ class OrgRateLimiter:
 
     #: AIMD floor: the effective client-side budget never drops below this (rps).
     _AIMD_FLOOR_RPS = 0.5
-    #: AIMD multiplicative-decrease cooldown: at most one halving per this window.
+    #: AIMD multiplicative-decrease cooldown: at most one decrease per this window.
     _AIMD_COOLDOWN_SECONDS = 30.0
 
     _metrics_initialized = False
@@ -240,7 +240,7 @@ class OrgRateLimiter:
 
         Applies a multiplicative decrease (``effective ×= aimd_backoff_multiplier``),
         floored at ``0.5 rps`` (or the configured budget when that is lower), at
-        most once per 30s cooldown window (so one 429 burst halves the budget
+        most once per 30s cooldown window (so one 429 burst decreases the budget
         once, not once per retry). No-op in fixed mode or
         when AIMD is disabled. Increments ``SCHEDULER_THROTTLE_BACKOFFS_TOTAL`` only
         when a decrease is actually applied.
@@ -263,7 +263,7 @@ class OrgRateLimiter:
             and (now - self._last_throttle_ts) < self._AIMD_COOLDOWN_SECONDS
         ):
             # Within the cooldown window: this event belongs to a burst already
-            # accounted for by the previous halving. No decrease, no counter inc.
+            # accounted for by the previous decrease. No decrease, no counter inc.
             return
 
         # Settle any pending recovery up to now, then multiplicatively decrease.
