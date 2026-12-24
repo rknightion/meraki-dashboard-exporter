@@ -10,7 +10,7 @@ import pytest
 
 from meraki_dashboard_exporter.api import client as client_module
 from meraki_dashboard_exporter.core.api_facade import FacadeRateLimitExhaustedError, MerakiApiFacade
-from meraki_dashboard_exporter.core.error_handling import with_error_handling
+from meraki_dashboard_exporter.core.error_handling import ErrorCategory, with_error_handling
 
 
 @pytest.mark.asyncio
@@ -42,16 +42,36 @@ async def test_698_facade_does_not_re_expose_an_exhausted_429_to_outer_retry_lay
 async def test_698_error_decorator_does_not_retry_facade_exhaustion(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The legacy decorator treats the facade terminal error as a final 429."""
+    """The error decorator treats the facade terminal error as a final 429."""
     sleep = AsyncMock()
     monkeypatch.setattr("asyncio.sleep", sleep)
 
     class Owner:
-        @with_error_handling(operation="fetch", max_retries=3)
+        @with_error_handling(operation="fetch")
         async def fetch(self) -> None:
             raise FacadeRateLimitExhaustedError("getOrganization exhausted facade attempts")
 
     assert await Owner().fetch() is None
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_error_policy_never_replays_work_after_a_successful_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Throttle text outside the SDK call is not a reason to rerun that call."""
+    sleep = AsyncMock()
+    monkeypatch.setattr("asyncio.sleep", sleep)
+    sdk = MagicMock(__name__="getOrganizations", return_value=[])
+    facade = MerakiApiFacade()
+
+    @with_error_handling(operation="process organisations", return_error_category=True)
+    async def process() -> ErrorCategory:
+        await facade.call(sdk, expect=list)
+        raise RuntimeError("processing throttled")
+
+    assert await process() is ErrorCategory.API_RATE_LIMIT
+    sdk.assert_called_once_with()
     sleep.assert_not_awaited()
 
 

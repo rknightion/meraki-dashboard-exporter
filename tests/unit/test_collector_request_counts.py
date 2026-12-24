@@ -15,6 +15,7 @@ from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PL
 from prometheus_client import Counter as PrometheusCounter
 from structlog.testing import capture_logs
 
+from meraki_dashboard_exporter.api.client import AsyncMerakiClient
 from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
 from meraki_dashboard_exporter.collectors.config import ConfigCollector
@@ -26,6 +27,7 @@ from meraki_dashboard_exporter.collectors.network_health import NetworkHealthCol
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.discovery import DiscoveryService, resolve_org_id
+from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
 from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
@@ -405,6 +407,61 @@ def isolated_attempts(monkeypatch, isolated_registry) -> None:
         "meraki_dashboard_exporter.core.api_facade.Counter",
         partial(PrometheusCounter, registry=isolated_registry),
     )
+
+
+class TestAlertThrottles(CollectorBehaviourTest):
+    """A decorated collector must not restart a throttled SDK request."""
+
+    collector_class = AlertsCollector
+
+    @pytest.mark.parametrize(
+        "status,reason", [(429, "http_429_rate_limit"), (200, "http_200_rate_limit")]
+    )
+    async def test_exhausted_alert_fetch(
+        self, collector, dashboard, published, isolated_registry, monkeypatch, status, reason
+    ) -> None:
+        """A single retry consumes two attempts but only one logical call."""
+        operation = "getOrganizationAssuranceAlerts"
+        serve(dashboard)
+        dashboard.reply(operation, {"errors": ["throttled"]}, status=status)
+        collector.settings.api.max_retries = 1
+        monkeypatch.setattr(AsyncMerakiClient, "_metrics_initialized", True)
+        monkeypatch.setattr(
+            AsyncMerakiClient,
+            "_api_retry_attempts",
+            PrometheusCounter(
+                "meraki_exporter_api_retry_total",
+                "Retries",
+                ["endpoint", "retry_reason"],
+                registry=isolated_registry,
+            ),
+        )
+        with capture_logs() as events, pytest.raises(NothingCollectedError) as failure:
+            await collector.collect()
+        assert (failure.value.attempted, failure.value.failed) == (1, 1)
+        assert len(dashboard.sent(operation)) == 2
+        assert counted(published)[("AlertsCollector", operation)] == 1
+        assert (
+            published.value(
+                "meraki_exporter_api_request_attempts_total",
+                operation=operation,
+                status=str(status),
+            )
+            == 2
+        )
+        assert published.series("meraki_exporter_api_retry_total") == {
+            frozenset({("endpoint", operation), ("retry_reason", reason)}): 1
+        }
+        assert [
+            event["collector"]
+            for event in events
+            if event["event"] == "Collect organization alerts rate limited after facade retries"
+        ] == ["AlertsCollector"]
+        assert [
+            (event["org_id"], event["error_type"])
+            for event in events
+            if event["event"] == f"API call failed: {operation}"
+        ] == [("1", "CollectorError")]
 
 
 class TestFirewallFetches(CollectorBehaviourTest):

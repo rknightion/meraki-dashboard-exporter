@@ -109,7 +109,7 @@ class TopUsageCollector(BaseOrganizationCollector):
         except Exception as e:
             if getattr(e, "status", None) == 400:
                 return ErrorCategory.API_NOT_AVAILABLE
-            raise  # The decorator retries rate limits, counts the failure and names its kind
+            raise  # The decorator counts the failure and names its kind
 
     async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect org-wide top-N usage metrics.

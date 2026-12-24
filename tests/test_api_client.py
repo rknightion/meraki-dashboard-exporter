@@ -145,7 +145,7 @@ class TestAsyncMerakiClientInitialization:
             maximum_retries=3,
             action_batch_retry_wait_time=10,
             nginx_429_retry_wait_time=5,
-            # #545: the exporter's with_error_handling is the single 429 retry
+            # #545: the exporter's MerakiApiFacade is the single 429 retry
             # owner; the SDK's unbounded in-thread Retry-After sleep is disabled.
             wait_on_rate_limit=False,
             retry_4xx_error=False,
@@ -360,6 +360,7 @@ class Test429StormThreadIsolation:
     @pytest.mark.asyncio
     async def test_backoff_does_not_hold_executor_thread(self) -> None:
         """During a simulated 429 storm the sole executor thread stays free."""
+        from meraki_dashboard_exporter.core.api_facade import facade_for
         from meraki_dashboard_exporter.core.error_handling import with_error_handling
 
         class _RateLimitedError(Exception):
@@ -372,7 +373,7 @@ class Test429StormThreadIsolation:
 
         attempts = 0
 
-        def fake_sdk_call() -> str:
+        def fake_sdk_call() -> list[str]:
             # Mimics the SDK with wait_on_rate_limit=False: raises the 429
             # immediately instead of sleeping Retry-After in the worker thread.
             nonlocal attempts
@@ -381,13 +382,15 @@ class Test429StormThreadIsolation:
 
         instance = SimpleNamespace(
             settings=SimpleNamespace(
-                api=SimpleNamespace(retry_after_max_seconds=60, per_fetch_deadline_seconds=120)
+                api=SimpleNamespace(
+                    max_retries=1, retry_after_max_seconds=60, per_fetch_deadline_seconds=120
+                )
             )
         )
 
-        @with_error_handling(operation="Storm fetch", continue_on_error=True, max_retries=1)
-        async def fetch(self: SimpleNamespace) -> str:
-            return await asyncio.to_thread(fake_sdk_call)
+        @with_error_handling(operation="Storm fetch", continue_on_error=True)
+        async def fetch(self: SimpleNamespace) -> list[str]:
+            return await facade_for(self).call(fake_sdk_call, expect=list)
 
         async def probe_executor_free() -> float:
             """Measure how long a trivial job queues behind the fetch's thread."""
@@ -399,6 +402,7 @@ class Test429StormThreadIsolation:
         # Let the first attempt raise and the ~0.3s event-loop backoff begin.
         await asyncio.sleep(0.1)
 
+        assert not fetch_task.done()
         probe_wait = await probe_executor_free()
 
         result = await fetch_task

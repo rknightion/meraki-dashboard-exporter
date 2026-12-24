@@ -671,10 +671,10 @@ class OrganizationCollector(MetricCollector):
             ("early_access_metrics", self.early_access_collector.collect),
         ):
             try:
-                # All retry decorators here raise on exhaustion.
+                # These error decorators propagate exhausted fetches.
                 result = cast(StepResult, await collect(org_id, org_name))
             except CollectorError as exc:
-                # The retry decorator already counted this error. Failures from
+                # The error decorator already counted this error. Failures from
                 # these optional feeds must not trigger cross-domain backoff.
                 local_only = name in {
                     "device_availability_changes_metrics",

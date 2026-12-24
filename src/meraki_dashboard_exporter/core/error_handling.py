@@ -1,7 +1,7 @@
 """Standardized error handling utilities for collectors.
 
 This module provides decorators and utilities for consistent error handling,
-retry logic, and error tracking across all collectors.
+response validation, and error tracking across all collectors.
 """
 
 from __future__ import annotations
@@ -21,9 +21,6 @@ if TYPE_CHECKING:
 
     class _ErrorTracker(Protocol):
         def _track_error(self, category: ErrorCategory, /) -> None: ...
-
-    class _RetryTracker(Protocol):
-        def _track_retry(self, operation: str, reason: str, /) -> None: ...
 
 
 logger = get_logger(__name__)
@@ -168,9 +165,6 @@ def with_error_handling(
     operation: str,
     continue_on_error: bool = True,
     error_category: ErrorCategory | None = None,
-    max_retries: int = 3,
-    base_delay: float = 10.0,
-    max_delay: float = 60.0,
     return_error_category: bool = False,
     apply_deadline: bool = True,
 ) -> Callable[[Callable[P, Coroutine[Any, Any, T]]], Callable[P, Coroutine[Any, Any, T | None]]]:
@@ -184,12 +178,6 @@ def with_error_handling(
         Whether to continue execution on error (return None) or re-raise.
     error_category : ErrorCategory | None
         Category to use for errors, if known.
-    max_retries : int
-        Maximum number of retries for retryable errors (default: 3).
-    base_delay : float
-        Base delay in seconds for exponential backoff (default: 10.0).
-    max_delay : float
-        Maximum delay in seconds (default: 60.0).
     return_error_category : bool
         Return the classified :class:`ErrorCategory` after a tolerated final
         failure. Intended for coordinator-owned sub-collections that must keep
@@ -202,20 +190,13 @@ def with_error_handling(
     Returns
     -------
     Callable
-        Decorated function with error handling and retry logic.
+        Decorated function with operation-level error handling.
 
     Notes
     -----
-    **Single 429 retry owner (#545).** This decorator owns rate-limit (429)
-    retries for the whole exporter: the Meraki SDK is created with
-    ``wait_on_rate_limit=False`` (see ``api/client.py``), so a 429 raises
-    immediately in the worker thread instead of sleeping ``Retry-After``
-    in-thread. The backoff waits happen here via ``await asyncio.sleep`` on
-    the event loop - cancellable, and never holding an executor thread. A
-    server-sent ``Retry-After`` is honoured but capped at
-    ``settings.api.retry_after_max_seconds`` (read from the decorated
-    instance at call time; falls back to ``max_delay``). Total HTTP attempts
-    per logical fetch are therefore bounded by ``1 + max_retries``.
+    ``MerakiApiFacade`` retries throttled requests one page at a time.
+    Never replay the decorated operation: it may have already published data
+    or completed other requests.
 
     **Per-fetch deadline & timeout semantics (#546).** When the decorated
     instance carries ``settings.api``, the entire logical fetch (all attempts
@@ -254,266 +235,128 @@ def with_error_handling(
                 if collector_instance and hasattr(collector_instance, "_track_error"):
                     cast("_ErrorTracker", collector_instance)._track_error(category)
 
-            def track_retry(reason: str) -> None:
-                if collector_instance and hasattr(collector_instance, "_track_retry"):
-                    cast("_RetryTracker", collector_instance)._track_retry(operation, reason)
+            async def _run_operation() -> T | None:
+                try:
+                    result = await func(*args, **kwargs)
 
-            async def _run_attempts() -> T | None:
-                """Run all fetch attempts (and their backoff waits) for one logical fetch."""
-                retry_count = 0
+                    # Log successful operation at debug level
+                    duration = time.time() - start_time
+                    log_context = dict(context)
+                    log_context["duration_seconds"] = round(duration, 2)
 
-                while True:
-                    try:
-                        result = await func(*args, **kwargs)
+                    logger.debug(
+                        f"{operation} completed successfully",
+                        **log_context,
+                    )
 
-                        # Log successful operation at debug level
-                        duration = time.time() - start_time
-                        log_context = dict(context)
-                        log_context["duration_seconds"] = round(duration, 2)
-                        if retry_count > 0:
-                            log_context["retry_count"] = retry_count
+                    return result
 
+                except RetryableAPIError as e:
+                    error_context = dict(context)
+                    error_context.update({
+                        "duration_seconds": round(time.time() - start_time, 2),
+                        "error": str(e),
+                    })
+                    logger.warning(
+                        f"{operation} rate limited after facade retries",
+                        **error_context,
+                    )
+                    track_error(ErrorCategory.API_RATE_LIMIT)
+                    if continue_on_error:
+                        return _continued(ErrorCategory.API_RATE_LIMIT)
+                    raise CollectorError(
+                        f"{operation} failed after facade retries: {e}",
+                        ErrorCategory.API_RATE_LIMIT,
+                        error_context,
+                    ) from e
+
+                except TimeoutError as e:
+                    # Create a new context dict with the duration
+                    error_context = dict(context)
+                    error_context["duration_seconds"] = round(time.time() - start_time, 2)
+                    logger.error(
+                        f"{operation} timed out",
+                        error_type="TimeoutError",
+                        **error_context,
+                    )
+
+                    track_error(ErrorCategory.TIMEOUT)
+
+                    if continue_on_error:
+                        return _continued(ErrorCategory.TIMEOUT)
+                    raise CollectorError(
+                        f"{operation} timed out",
+                        ErrorCategory.TIMEOUT,
+                        error_context,
+                    ) from e
+
+                except Exception as e:
+                    duration = time.time() - start_time
+                    error_type = type(e).__name__
+                    error_msg = str(e)
+
+                    # Determine error category
+                    # A nested decorated fetch can already have made a
+                    # precise classification.  Never erase it with the
+                    # outer operation's broad default category (#705).
+                    category = categorize_error(e)
+                    if category is ErrorCategory.UNKNOWN and error_category is not None:
+                        category = error_category
+
+                    # Create new context with mixed types
+                    exc_context: dict[str, Any] = dict(context)
+                    exc_context.update({
+                        "duration_seconds": round(duration, 2),
+                        "error_type": error_type,
+                        "error": error_msg,
+                    })
+
+                    # Special handling for 402/404 errors. Prefer the structured
+                    # HTTP status code (e.g. meraki.APIError.status) over a bare
+                    # substring check: str(APIError) concatenates server-controlled
+                    # body text, so a genuine 500 whose message merely contains
+                    # "404" must not be silently downgraded. Only fall back to the
+                    # substring heuristic for non-APIError exceptions with no status.
+                    status_code = getattr(e, "status", None)
+                    is_not_available = (
+                        status_code in {402, 404}
+                        if status_code is not None
+                        else re.search(r"\b(?:402|404)\b", error_msg) is not None
+                    )
+                    if _is_rate_limit_error(e):
+                        category = ErrorCategory.API_RATE_LIMIT
+                        logger.warning(
+                            f"{operation} rate limited, retries exhausted",
+                            **exc_context,
+                        )
+                    elif is_not_available:
                         logger.debug(
-                            f"{operation} completed successfully",
-                            **log_context,
+                            f"{operation} - API endpoint not available",
+                            **exc_context,
+                        )
+                        category = ErrorCategory.API_NOT_AVAILABLE
+                    else:
+                        logger.exception(
+                            f"{operation} failed",
+                            **exc_context,
                         )
 
-                        return result
+                    track_error(category)
 
-                    except RetryableAPIError as e:
-                        # A facade-marked exhaustion remains a RetryableAPIError
-                        # for compatibility with callers that classify rate
-                        # limits by exception type, but the facade has already
-                        # spent the one retry budget.  Never retry it here.
-                        if getattr(e, "facade_retry_exhausted", False):
-                            error_context = dict(context)
-                            error_context.update({
-                                "duration_seconds": round(time.time() - start_time, 2),
-                                "error": str(e),
-                            })
-                            logger.warning(
-                                f"{operation} rate limited after facade retries",
-                                **error_context,
-                            )
-                            track_error(ErrorCategory.API_RATE_LIMIT)
-                            if continue_on_error:
-                                return _continued(ErrorCategory.API_RATE_LIMIT)
-                            raise CollectorError(
-                                f"{operation} failed after facade retries: {e}",
-                                ErrorCategory.API_RATE_LIMIT,
-                                error_context,
-                            ) from e
+                    if continue_on_error:
+                        return _continued(category)
 
-                        # Handle retryable errors with exponential backoff
-                        if retry_count < max_retries:
-                            retry_count += 1
-                            # #545: honour a server-sent Retry-After but cap it
-                            # (settings.api.retry_after_max_seconds) so one
-                            # pathological header cannot stall the whole fetch;
-                            # exponential backoff keeps the max_delay cap.
-                            if e.retry_after is not None:
-                                capped_retry_after = min(
-                                    e.retry_after,
-                                    _resolve_retry_after_cap(collector_instance, max_delay),
-                                )
-                                delay = capped_retry_after
-                            else:
-                                capped_retry_after = None
-                                delay = min(base_delay * (2 ** (retry_count - 1)), max_delay)
-                            delay = _apply_jitter(delay)
+                    # Re-raise as CollectorError with context
+                    raise CollectorError(
+                        f"{operation} failed: {error_msg}",
+                        category,
+                        context,
+                    ) from e
 
-                            logger.warning(
-                                f"{operation} rate limited, retrying",
-                                retry_count=retry_count,
-                                max_retries=max_retries,
-                                wait_seconds=round(delay, 2),
-                                retry_after_seconds=e.retry_after,
-                                error=str(e),
-                                **context,
-                            )
-
-                            track_retry("http_200_rate_limit")
-
-                            # #617: feed the (capped) Retry-After into the AIMD
-                            # budget controller so the effective client-side rate
-                            # backs off; no-op in fixed mode / without a limiter.
-                            _record_throttle_event(collector_instance, capped_retry_after)
-
-                            await asyncio.sleep(delay)
-                            continue
-
-                        # Max retries exceeded
-                        error_context = dict(context)
-                        error_context["duration_seconds"] = round(time.time() - start_time, 2)
-                        error_context["retry_count"] = retry_count
-
-                        logger.error(
-                            f"{operation} failed after {max_retries} retries",
-                            error=str(e),
-                            error_type="RetryableAPIError",
-                            **error_context,
-                        )
-
-                        track_error(ErrorCategory.API_RATE_LIMIT)
-
-                        if continue_on_error:
-                            return _continued(ErrorCategory.API_RATE_LIMIT)
-                        raise CollectorError(
-                            f"{operation} failed after {max_retries} retries: {e}",
-                            ErrorCategory.API_RATE_LIMIT,
-                            error_context,
-                        ) from e
-
-                    except TimeoutError as e:
-                        # Create a new context dict with the duration
-                        error_context = dict(context)
-                        error_context["duration_seconds"] = round(time.time() - start_time, 2)
-                        logger.error(
-                            f"{operation} timed out",
-                            error_type="TimeoutError",
-                            **error_context,
-                        )
-
-                        track_error(ErrorCategory.TIMEOUT)
-
-                        if continue_on_error:
-                            return _continued(ErrorCategory.TIMEOUT)
-                        raise CollectorError(
-                            f"{operation} timed out",
-                            ErrorCategory.TIMEOUT,
-                            error_context,
-                        ) from e
-
-                    except Exception as e:
-                        duration = time.time() - start_time
-                        error_type = type(e).__name__
-                        error_msg = str(e)
-
-                        if _is_rate_limit_error(e):
-                            retry_after = _get_retry_after_seconds(e)
-                            if retry_count < max_retries:
-                                retry_count += 1
-                                # #545: same bounded Retry-After handling as above.
-                                if retry_after is not None:
-                                    capped_retry_after = min(
-                                        retry_after,
-                                        _resolve_retry_after_cap(collector_instance, max_delay),
-                                    )
-                                    delay = capped_retry_after
-                                else:
-                                    capped_retry_after = None
-                                    delay = min(base_delay * (2 ** (retry_count - 1)), max_delay)
-                                delay = _apply_jitter(delay)
-
-                                logger.warning(
-                                    f"{operation} rate limited, retrying",
-                                    retry_count=retry_count,
-                                    max_retries=max_retries,
-                                    wait_seconds=round(delay, 2),
-                                    retry_after_seconds=retry_after,
-                                    error_type=error_type,
-                                    error=error_msg,
-                                    **context,
-                                )
-
-                                track_retry("http_429_rate_limit")
-
-                                # #617: feed the (capped) Retry-After into the AIMD
-                                # budget controller (see the RetryableAPIError branch).
-                                _record_throttle_event(collector_instance, capped_retry_after)
-
-                                await asyncio.sleep(delay)
-                                continue
-
-                            # Max retries exceeded for rate limit
-                            rate_context = dict(context)
-                            rate_context.update({
-                                "duration_seconds": round(duration, 2),
-                                "retry_count": retry_count,
-                                "error_type": error_type,
-                                "error": error_msg,
-                            })
-
-                            logger.warning(
-                                f"{operation} rate limited, retries exhausted",
-                                **rate_context,
-                            )
-
-                            track_error(ErrorCategory.API_RATE_LIMIT)
-
-                            if continue_on_error:
-                                return _continued(ErrorCategory.API_RATE_LIMIT)
-
-                            raise CollectorError(
-                                f"{operation} failed after {max_retries} retries: {error_msg}",
-                                ErrorCategory.API_RATE_LIMIT,
-                                rate_context,
-                            ) from e
-
-                        # Determine error category
-                        # A nested decorated fetch can already have made a
-                        # precise classification.  Never erase it with the
-                        # outer operation's broad default category (#705).
-                        category = categorize_error(e)
-                        if category is ErrorCategory.UNKNOWN and error_category is not None:
-                            category = error_category
-
-                        # Create new context with mixed types
-                        exc_context: dict[str, Any] = dict(context)
-                        exc_context.update({
-                            "duration_seconds": round(duration, 2),
-                            "error_type": error_type,
-                            "error": error_msg,
-                        })
-
-                        # Special handling for 402/404 errors. Prefer the structured
-                        # HTTP status code (e.g. meraki.APIError.status) over a bare
-                        # substring check: str(APIError) concatenates server-controlled
-                        # body text, so a genuine 500 whose message merely contains
-                        # "404" must not be silently downgraded. Only fall back to the
-                        # substring heuristic for non-APIError exceptions with no status.
-                        status_code = getattr(e, "status", None)
-                        is_not_available = (
-                            status_code in {402, 404}
-                            if status_code is not None
-                            else re.search(r"\b(?:402|404)\b", error_msg) is not None
-                        )
-                        if is_not_available:
-                            logger.debug(
-                                f"{operation} - API endpoint not available",
-                                **exc_context,
-                            )
-                            category = ErrorCategory.API_NOT_AVAILABLE
-                        else:
-                            logger.exception(
-                                f"{operation} failed",
-                                **exc_context,
-                            )
-
-                        track_error(category)
-
-                        if continue_on_error:
-                            return _continued(category)
-
-                        # Re-raise as CollectorError with context
-                        raise CollectorError(
-                            f"{operation} failed: {error_msg}",
-                            category,
-                            context,
-                        ) from e
-
-            # #546: per-fetch wall-clock deadline. One logical fetch (all HTTP
-            # attempts plus all backoff waits) must finish within
-            # ``settings.api.per_fetch_deadline_seconds``. On expiry the fetch
-            # coroutine is cancelled (``asyncio.timeout``), the failure is
-            # tracked as a TIMEOUT, and ``None`` is returned - so no partial
-            # result is handed back for metric emission and the collector's
-            # remaining budget is preserved. Instances without settings (plain
-            # decorated functions) keep the historic no-deadline behavior.
             deadline = _resolve_per_fetch_deadline(collector_instance) if apply_deadline else None
             try:
                 async with asyncio.timeout(deadline):
-                    return await _run_attempts()
+                    return await _run_operation()
             except TimeoutError as timeout_exc:
                 error_context = dict(context)
                 error_context["duration_seconds"] = round(time.time() - start_time, 2)
@@ -550,55 +393,6 @@ def _resolve_api_settings(instance: Any) -> Any:
     """Return ``instance.settings.api`` if the decorated instance carries it."""
     settings = getattr(instance, "settings", None)
     return getattr(settings, "api", None)
-
-
-def _resolve_retry_after_cap(instance: Any, fallback: float) -> float:
-    """Upper bound honoured for a server-sent Retry-After wait (#545).
-
-    Reads ``settings.api.retry_after_max_seconds`` from the decorated instance
-    at call time (the decorator itself has no settings access); falls back to
-    the decorator's ``max_delay`` when the instance has no settings, the field
-    is absent, or the value is unusable.
-    """
-    cap = getattr(_resolve_api_settings(instance), "retry_after_max_seconds", None)
-    # Strict isinstance (not float() coercion): mocks and other proxies can
-    # implement __float__ and would otherwise smuggle in a bogus cap.
-    if isinstance(cap, bool) or not isinstance(cap, (int, float)):
-        return fallback
-    return float(cap)
-
-
-def _resolve_rate_limiter(instance: Any) -> Any:
-    """Resolve the ``OrgRateLimiter`` from a decorated collector instance (#617).
-
-    Mirrors ``_resolve_retry_after_cap``'s lookup pattern: the limiter hangs off
-    the collector directly (``instance.rate_limiter``) or off its coordinator
-    parent (``instance.parent.rate_limiter``). Returns ``None`` when neither
-    carries one (plain decorated functions, standalone tests).
-    """
-    rate_limiter = getattr(instance, "rate_limiter", None)
-    if rate_limiter is not None:
-        return rate_limiter
-    parent = getattr(instance, "parent", None)
-    if parent is not None:
-        return getattr(parent, "rate_limiter", None)
-    return None
-
-
-def _record_throttle_event(instance: Any, retry_after: float | None) -> None:
-    """Feed a 429/Retry-After event into the AIMD budget controller (#617).
-
-    Resolves the rate limiter off the decorated instance and calls
-    ``record_throttle_event(None, retry_after)`` with the already-extracted,
-    capped Retry-After. No-op when the instance carries no limiter;
-    ``OrgRateLimiter.record_throttle_event`` is itself a no-op in fixed mode or
-    when AIMD is disabled.
-    """
-    rate_limiter = _resolve_rate_limiter(instance)
-    recorder = getattr(rate_limiter, "record_throttle_event", None)
-    if recorder is None:
-        return
-    recorder(None, retry_after)
 
 
 def _resolve_per_fetch_deadline(instance: Any) -> float | None:

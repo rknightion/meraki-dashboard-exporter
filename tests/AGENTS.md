@@ -24,16 +24,12 @@
   `message=` kwarg form. Extra kwargs scope the error to a matching call, as with
   `with_custom_response`.
 
-**Do not give a mocked error a rate-limit-shaped message.** `with_error_handling`
-(`core/error_handling.py`) matches the message against `RATE_LIMIT_PATTERNS` - "rate limit
-exceeded", "too many requests", "throttled", "rate limited" - and then really retries. Its
-`max_retries=3` and `base_delay=10.0` are decorator defaults, not settings, so the autouse
-`fast_test_settings` fixture (which sets `MERAKI_EXPORTER_API__MAX_RETRIES=1`, disables
-smoothing and normally removes the facade backoff) does not disable them: roughly 10s + 20s + 40s
-of real `asyncio.sleep` against
-pytest-timeout's `timeout = 30`, so the test dies with an opaque timeout instead of an assertion.
-Use a message like `"Connection error"` for generic error paths, or `with_error(method, 429)` with
-`asyncio.sleep` patched when the retry path is the point.
+**Use a generic message such as `"Connection error"` unless testing throttles.** The facade
+retries SDK errors matching `RATE_LIMIT_PATTERNS`. The outer `with_error_handling` decorator
+classifies errors without replaying the operation. For retry tests use `with_error(method, 429)`
+and patch `asyncio.sleep` to check actual waits. The autouse `fast_test_settings` fixture sets
+`MERAKI_EXPORTER_API__MAX_RETRIES=1`, disables smoothing and normally removes facade backoff.
+Use `real_facade_backoff` when the delay itself is under test.
 
 ## Autouse fixtures worth knowing about
 

@@ -40,8 +40,6 @@ run_call_counter: ContextVar[Callable[[str], None] | None] = ContextVar(
 class FacadeRateLimitExhaustedError(RetryableAPIError):
     """Terminal throttle outcome already retried by :class:`MerakiApiFacade`."""
 
-    facade_retry_exhausted = True
-
 
 class FacadeRateLimiterUnavailableError(RuntimeError):
     """A facade owner has no configured limiter and cannot make a paced call."""
