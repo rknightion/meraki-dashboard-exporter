@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.core.scheduler import (
     EndpointGroup,
     EndpointGroupName,
@@ -983,3 +984,72 @@ class TestEnabledFnGating:
         entry = next(x for x in sched.diagnostics()["groups"] if x["name"] == "nh_data_rates")
         assert entry["enabled"] is True
         assert sched.should_run(EndpointGroupName.NH_DATA_RATES) is True
+
+
+class TestPerSwitchPortCost:
+    """#1408: per-switch MS port collection budgets one request per switch."""
+
+    @staticmethod
+    def _device_collector(use_org_endpoint: bool) -> DeviceCollector:
+        collector = object.__new__(DeviceCollector)
+        collector.settings = _make_settings(  # type: ignore[assignment]
+            ms_port_status_use_org_endpoint=use_org_endpoint,
+        )
+        return collector
+
+    @staticmethod
+    def _switch_only_shape(switches: int = 500) -> OrgShape:
+        return _make_shape(
+            networks=10,
+            wireless=0,
+            switch=10,
+            appliance=0,
+            sensor=0,
+            devices=switches,
+            aps=0,
+            switches=switches,
+            appliances=0,
+            physical_mx=0,
+            sensors=0,
+            cameras=0,
+        )
+
+    def test_per_switch_port_mode_costs_each_switch_and_stretches(self) -> None:
+        """With org endpoint off, both MS port groups budget switch_count calls."""
+        shape = self._switch_only_shape(500)
+        per_switch = self._device_collector(use_org_endpoint=False)
+        settings = _make_settings(rps=2.0, fraction=1.0, ms_port_status_use_org_endpoint=False)
+        scheduler = _make_scheduler(
+            settings=settings,
+            groups=list(per_switch.get_endpoint_groups()),
+        )
+        scheduler.resolve(shape)
+
+        by_name = {group["name"]: group for group in scheduler.diagnostics()["groups"]}
+        status = by_name["ms_port_status"]
+        usage = by_name["ms_port_usage"]
+        assert status["cost_per_cycle"] == 500.0
+        assert usage["cost_per_cycle"] == 500.0
+        assert status["interval_seconds"] > 300.0
+        assert usage["interval_seconds"] > 600.0
+        assert status["demand_rps"] == pytest.approx(500.0 / status["interval_seconds"])
+        assert usage["demand_rps"] == pytest.approx(500.0 / usage["interval_seconds"])
+
+    def test_org_endpoint_port_mode_keeps_paginated_cost(self) -> None:
+        """With org endpoint on, MS port groups keep org-wide page counts."""
+        shape = self._switch_only_shape(500)
+        org_mode = self._device_collector(use_org_endpoint=True)
+        settings = _make_settings(rps=2.0, fraction=1.0, ms_port_status_use_org_endpoint=True)
+        scheduler = _make_scheduler(
+            settings=settings,
+            groups=list(org_mode.get_endpoint_groups()),
+        )
+        scheduler.resolve(shape)
+
+        by_name = {group["name"]: group for group in scheduler.diagnostics()["groups"]}
+        status = by_name["ms_port_status"]
+        usage = by_name["ms_port_usage"]
+        assert status["cost_per_cycle"] == 25.0
+        assert usage["cost_per_cycle"] == 35.0
+        assert status["interval_seconds"] == 300.0
+        assert usage["interval_seconds"] == 600.0
