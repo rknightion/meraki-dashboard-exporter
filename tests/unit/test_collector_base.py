@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import Counter, Gauge
 
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from tests.helpers.base import BaseCollectorTest
@@ -28,18 +28,12 @@ class DummyCollectorImpl(MetricCollector):
             "Test counter metric",
             labelnames=["label1"],
         )
-        self._test_histogram = self._create_histogram(
-            "test_histogram",
-            "Test histogram metric",
-            labelnames=["label1"],
-        )
 
     async def _collect_impl(self) -> None:
         """Test collection implementation."""
         self._track_api_call("test_api_call")
         self._test_gauge.labels(label1="value1", label2="value2").set(42.0)
         self._test_counter.labels(label1="value1").inc()
-        self._test_histogram.labels(label1="value1").observe(1.5)
 
 
 class ErrorCollectorImpl(MetricCollector):
@@ -82,7 +76,6 @@ class TestMetricCollector(BaseCollectorTest):
         # Check that metrics were created
         assert hasattr(collector, "_test_gauge")
         assert hasattr(collector, "_test_counter")
-        assert hasattr(collector, "_test_histogram")
 
         # Check internal metrics
         assert hasattr(collector, "_collector_duration")
@@ -120,15 +113,6 @@ class TestMetricCollector(BaseCollectorTest):
             labelnames=["test"],
         )
         assert isinstance(counter, Counter)
-
-    def test_create_histogram(self, collector):
-        """Test histogram creation."""
-        histogram = collector._create_histogram(
-            "another_histogram",
-            "Another test histogram",
-            labelnames=["test"],
-        )
-        assert isinstance(histogram, Histogram)
 
     async def test_collect_success(self, collector, mock_api_builder, metrics):
         """Test successful metric collection."""
@@ -378,7 +362,6 @@ class TestDisabledMetrics:
         names = self._registered_names(isolated_registry)
         assert "test_gauge" in names
         assert "test_counter" in names
-        assert "test_histogram" in names
 
     def test_disabled_metric_skips_expiration_tracking(self, isolated_registry) -> None:
         """_set_metric on a disabled family does not track for expiration."""

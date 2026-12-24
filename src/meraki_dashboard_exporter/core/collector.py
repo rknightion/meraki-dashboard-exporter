@@ -479,42 +479,6 @@ class MetricCollector(ABC):
         self._metrics[name] = counter
         return counter
 
-    def _create_histogram(
-        self,
-        name: str,
-        documentation: str,
-        labelnames: list[str] | None = None,
-        buckets: list[float] | None = None,
-    ) -> Histogram:
-        """Create and register a Histogram metric.
-
-        Parameters
-        ----------
-        name : str
-            Metric name.
-        documentation : str
-            Metric description.
-        labelnames : list[str] | None
-            Label names for the metric.
-        buckets : list[float] | None
-            Bucket boundaries for the histogram.
-
-        Returns
-        -------
-        Histogram
-            The created histogram metric.
-
-        """
-        histogram = Histogram(
-            name,
-            documentation,
-            labelnames=labelnames or [],
-            buckets=buckets or Histogram.DEFAULT_BUCKETS,
-            registry=self._registry_for(name),
-        )
-        self._metrics[name] = histogram
-        return histogram
-
     def _create_info(
         self,
         name: str,

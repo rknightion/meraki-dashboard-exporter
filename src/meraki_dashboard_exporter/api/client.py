@@ -15,7 +15,6 @@ from prometheus_client import Counter
 
 from ..core.api_facade import MerakiApiFacade
 from ..core.async_utils import shutdown_executor
-from ..core.config_logger import redact_url_setting
 from ..core.constants.metrics_constants import CollectorMetricName
 from ..core.logging import get_logger
 from ..core.metrics import LabelName
@@ -198,31 +197,6 @@ class AsyncMerakiClient:
 
             cls._metrics_initialized = True
             logger.debug("Initialized AsyncMerakiClient metrics")
-
-    async def _get_api_client(self) -> meraki.DashboardAPI:
-        """Get or create the API client instance with thread-safe initialization.
-
-        Returns
-        -------
-        meraki.DashboardAPI
-            The Meraki Dashboard API client.
-
-        """
-        if self._api is None:
-            async with self._api_lock:
-                # Double-check after acquiring lock
-                if self._api is None:
-                    logger.debug(
-                        "Creating new Meraki Dashboard API client",
-                        base_url=redact_url_setting(self.settings.meraki.api_base_url),
-                        timeout=self.settings.api.timeout,
-                        max_retries=self.settings.api.max_retries,
-                    )
-                    # Create API client in thread to avoid blocking
-                    self._api = await asyncio.to_thread(
-                        self._create_api_client,
-                    )
-        return self._api
 
     def _create_api_client(self) -> meraki.DashboardAPI:
         """Create the Meraki API client (synchronous operation).
