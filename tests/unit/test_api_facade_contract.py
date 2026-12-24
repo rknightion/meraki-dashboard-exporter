@@ -16,7 +16,7 @@ import pytest
 from meraki.api.organizations import Organizations
 from meraki.exceptions import APIError
 from meraki.session.sync import RestSession
-from prometheus_client import Counter
+from prometheus_client import CollectorRegistry, Counter
 
 from meraki_dashboard_exporter.api.client import AsyncMerakiClient
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
@@ -163,13 +163,26 @@ def _construct_owner_with_limiter(owner: FacadeOwner, limiter: object) -> object
 
 
 @pytest.fixture
-def metric_facade(monkeypatch: pytest.MonkeyPatch) -> MerakiApiFacade:
+def metric_facade(
+    monkeypatch: pytest.MonkeyPatch, isolated_registry: CollectorRegistry
+) -> MerakiApiFacade:
     """Provide isolated facade counters for each metric-contract test."""
-    attempts = Counter("test_facade_attempts", "test", ["operation", "status"])
-    requests = Counter("test_facade_requests", "test", ["endpoint", "method", "status_code"])
-    retries = Counter("test_facade_retries", "test", ["endpoint", "retry_reason"])
+    attempts = Counter(
+        "test_facade_attempts", "test", ["operation", "status"], registry=isolated_registry
+    )
+    requests = Counter(
+        "test_facade_requests",
+        "test",
+        ["endpoint", "method", "status_code"],
+        registry=isolated_registry,
+    )
+    retries = Counter(
+        "test_facade_retries", "test", ["endpoint", "retry_reason"], registry=isolated_registry
+    )
     monkeypatch.setattr(MerakiApiFacade, "_attempts_total", attempts)
     monkeypatch.setattr(MerakiApiFacade, "_requests_total", requests)
+    monkeypatch.setattr(AsyncMerakiClient, "_metrics_initialized", True)
+    monkeypatch.setattr(AsyncMerakiClient, "_api_requests_total", requests)
     monkeypatch.setattr(AsyncMerakiClient, "_api_retry_attempts", retries)
     return MerakiApiFacade(
         settings=SimpleNamespace(
