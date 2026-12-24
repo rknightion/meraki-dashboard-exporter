@@ -20,7 +20,7 @@ from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.error_handling import NothingCollectedError
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.org_health import OrgHealthTracker
-from meraki_dashboard_exporter.core.scheduler import EndpointScheduler
+from meraki_dashboard_exporter.core.scheduler import EndpointGroupName, EndpointScheduler
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
 STATUS = "meraki_client_status"
@@ -1048,6 +1048,25 @@ class TestSchedule(SignalOn):
         exporter = PublishedMetrics(REGISTRY)
         failures = "meraki_exporter_scheduler_group_failures_total"
         assert exporter.value(failures, group="clients_list") is None
+
+    async def test_empty_network_scope_is_not_a_failure(
+        self, collector, dashboard, inventory, settings
+    ) -> None:
+        """An organisation with no selected networks is not applicable, not a failure."""
+        serve(dashboard, networks=())
+        assert collector.scheduler is not None
+        collector.scheduler.resolve(await inventory.get_org_shape("1"))
+
+        await collector.collect()
+
+        assert dashboard.sent(CLIENTS_OP) == []
+        exporter = PublishedMetrics(REGISTRY)
+        failures = "meraki_exporter_scheduler_group_failures_total"
+        succeeded = "meraki_exporter_scheduler_group_success_timestamp_seconds"
+        assert exporter.value(failures, group="clients_list") is None
+        assert exporter.value(succeeded, group="clients_list") is None
+        due = collector.scheduler.seconds_until_due([EndpointGroupName.CLIENTS_LIST])
+        assert due is not None and due > settings.scheduler.failure_retry_seconds
 
     async def test_series_live_for_their_group_interval(
         self,
