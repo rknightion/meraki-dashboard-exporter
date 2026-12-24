@@ -124,6 +124,10 @@ collector closes it with `mark_ran` when that group's completion rule is met, or
 `mark_not_applicable` when there was nothing to fetch. When the run ends, `finish_run` counts any
 attempt still open as one failure. This includes a run that hit `collectors.collector_timeout`.
 
+An empty selected network list leaves `clients_list` with nothing to fetch. An empty organisation
+list does the same for `config_org`. Neither case records a group failure or a group success;
+the next attempt follows the normal interval.
+
 Completion rules depend on the group. For client lists, one successful network request or a 402 or
 404 answer is enough. Client application usage and signal quality use the same answer rule for each
 network's local interval. For MG cellular configuration, both the band and serving-cell requests
