@@ -40,7 +40,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ....core.api_facade import MerakiApiFacade, facade_for
 from ....core.async_utils import ManagedTaskGroup
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.fanout_cursor import PacedKeys
 from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
@@ -256,18 +256,13 @@ class MRClientLogsCollector(MRSubCollector):
 
         """
         with LogContext(org_id=org_id):
-            raw = await self.api_facade.call(
-                "getOrganizationWirelessDevicesPacketLossByClient",
+            rows = await self.api_facade.call(
                 self.api.wireless.getOrganizationWirelessDevicesPacketLossByClient,
                 org_id,
                 total_pages="all",
                 timespan=PACKET_LOSS_WINDOW_SECONDS,
+                expect=list,
             )
-        rows = validate_response_format(
-            raw,
-            expected_type=list,
-            operation="getOrganizationWirelessDevicesPacketLossByClient",
-        )
         return cast("list[dict[str, Any]]", rows)
 
     def _emit_packet_loss(
@@ -496,20 +491,15 @@ class MRClientLogsCollector(MRSubCollector):
 
         """
         with LogContext(network_id=network_id):
-            raw = await self.api_facade.call(
-                "getNetworkClients",
+            clients = await self.api_facade.call(
                 self.api.networks.getNetworkClients,
                 network_id,
                 total_pages="all",
                 # Endpoint max is 5000 (default 10) (#978).
                 perPage=5000,
                 timespan=ACTIVE_CLIENTS_WINDOW_SECONDS,
+                expect=list,
             )
-        clients = validate_response_format(
-            raw,
-            expected_type=list,
-            operation="getNetworkClients",
-        )
         return cast("list[dict[str, Any]]", clients)
 
     @log_api_call("getNetworkWirelessSignalQualityHistory")
@@ -546,20 +536,15 @@ class MRClientLogsCollector(MRSubCollector):
 
         """
         with LogContext(org_id=org_id, network_id=network_id):
-            raw_history = await self.api_facade.call(
-                "getNetworkWirelessSignalQualityHistory",
+            history = await self.api_facade.call(
                 self.api.wireless.getNetworkWirelessSignalQualityHistory,
                 network_id,
                 clientId=client_id,
                 timespan=SIGNAL_QUALITY_TIMESPAN_SECONDS,
                 resolution=SIGNAL_QUALITY_RESOLUTION_SECONDS,
                 autoResolution=False,
+                expect=list,
             )
-        history = validate_response_format(
-            raw_history,
-            expected_type=list,
-            operation="getNetworkWirelessSignalQualityHistory",
-        )
 
         rows = [_SignalQualityRow.model_validate(r) for r in history]
         candidates = [r for r in rows if r.snr is not None and r.rssi is not None]

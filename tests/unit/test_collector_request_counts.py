@@ -12,7 +12,9 @@ from functools import partial
 from typing import Any
 
 import pytest
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
 from prometheus_client import Counter as PrometheusCounter
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.alerts import AlertsCollector
 from meraki_dashboard_exporter.collectors.clients import ClientsCollector
@@ -26,6 +28,7 @@ from meraki_dashboard_exporter.collectors.organization import OrganizationCollec
 from meraki_dashboard_exporter.core.collector import MetricCollector
 from meraki_dashboard_exporter.core.discovery import DiscoveryService, resolve_org_id
 from meraki_dashboard_exporter.core.error_handling import CollectorError
+from meraki_dashboard_exporter.core.otel_data_logs import DataLogEmitter
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
 CALLS = "meraki_exporter_collector_api_calls_total"
@@ -65,6 +68,23 @@ TABLE: list[tuple[type[MetricCollector], set[str]]] = [
             "getOrganizationDevices",
             "getOrganizationDevicesAvailabilities",
             "getOrganizationDevicesSystemMemoryUsageHistoryByInterval",
+            "getOrganizationWirelessClientsOverviewByDevice",
+            "getNetworkWirelessDevicesConnectionStats",
+            "getOrganizationWirelessDevicesEthernetStatuses",
+            "getOrganizationWirelessDevicesPacketLossByDevice",
+            "getOrganizationWirelessDevicesPacketLossByNetwork",
+            "getOrganizationWirelessDevicesPacketLossByClient",
+            "getOrganizationWirelessDevicesSystemCpuLoadHistory",
+            "getOrganizationWirelessDevicesPowerModeHistory",
+            "getOrganizationWirelessSsidsStatusesByDevice",
+            "getOrganizationSummaryTopSsidsByUsage",
+            "getOrganizationWirelessRfProfilesAssignmentsByDevice",
+            "getOrganizationWirelessDevicesWirelessControllersByDevice",
+            "getNetworkWirelessSsids",
+            "getNetworkWirelessSsidFirewallL3FirewallRules",
+            "getNetworkWirelessSsidFirewallL7FirewallRules",
+            "getNetworkClients",
+            "getNetworkWirelessSignalQualityHistory",
             "getOrganizationSwitchPortsStatusesBySwitch",
             "getOrganizationSwitchPortsUsageHistoryByDeviceByInterval",
             "getOrganizationSwitchPortsClientsOverviewByDevice",
@@ -192,6 +212,20 @@ def serve(dashboard: FakeDashboard) -> None:
             for item in devices
         ],
     )
+    dashboard.reply("getOrganizationWirelessClientsOverviewByDevice", {"items": []})
+    dashboard.reply("getNetworkWirelessDevicesConnectionStats", [])
+    dashboard.reply("getOrganizationWirelessDevicesEthernetStatuses", [])
+    dashboard.reply("getOrganizationWirelessDevicesPacketLossByDevice", [])
+    dashboard.reply("getOrganizationWirelessDevicesPacketLossByNetwork", [])
+    dashboard.reply("getOrganizationWirelessDevicesPacketLossByClient", [])
+    dashboard.reply("getOrganizationWirelessDevicesSystemCpuLoadHistory", {"items": []})
+    dashboard.reply("getOrganizationWirelessDevicesPowerModeHistory", {"items": []})
+    dashboard.reply("getOrganizationWirelessSsidsStatusesByDevice", {"items": []})
+    dashboard.reply("getOrganizationWirelessRfProfilesAssignmentsByDevice", {"items": []})
+    dashboard.reply("getOrganizationWirelessDevicesWirelessControllersByDevice", {"items": []})
+    dashboard.reply("getNetworkWirelessSsids", [{"number": 0, "name": "Lab", "enabled": True}])
+    dashboard.reply("getNetworkWirelessSsidFirewallL3FirewallRules", {"rules": []})
+    dashboard.reply("getNetworkWirelessSsidFirewallL7FirewallRules", {"rules": []})
     dashboard.reply("getOrganizationSwitchPortsStatusesBySwitch", {"items": []})
     dashboard.reply("getOrganizationSwitchPortsUsageHistoryByDeviceByInterval", {"items": []})
     dashboard.reply("getOrganizationSwitchPortsClientsOverviewByDevice", {"items": []})
@@ -293,6 +327,78 @@ def isolated_attempts(monkeypatch, isolated_registry) -> None:
     )
 
 
+class TestFirewallFetches(CollectorBehaviourTest):
+    """The SSID rule fetch can fail validation after a successful transport attempt."""
+
+    collector_class = DeviceCollector
+
+    @pytest.mark.parametrize(
+        "operation,layer",
+        [
+            ("getNetworkWirelessSsidFirewallL3FirewallRules", "L3"),
+            ("getNetworkWirelessSsidFirewallL7FirewallRules", "L7"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "body,status,errors",
+        [
+            pytest.param({"rules": []}, "200", 0, id="valid"),
+            pytest.param([], "200", 1, id="malformed"),
+            pytest.param({"errors": ["Reached retry limit"]}, "exception", 1, id="error"),
+        ],
+    )
+    async def test_ssid_rule_fetch_outcome(
+        self,
+        collector,
+        dashboard,
+        published,
+        force_debug_log_capture,
+        operation,
+        layer,
+        body,
+        status,
+        errors,
+    ) -> None:
+        """Count the request once, but publish a rule count only for a valid answer."""
+        serve(dashboard)
+        dashboard.reply(operation, body)
+        with capture_logs() as events:
+            await collector.collect()
+
+        assert len(dashboard.sent(operation)) == 1
+        assert counted(published)[("DeviceCollector", operation)] == 1
+        assert (
+            published.value(
+                "meraki_exporter_api_request_attempts_total", operation=operation, status=status
+            )
+            == 1
+        )
+        assert published.value(
+            "meraki_exporter_api_requests_total",
+            endpoint=operation,
+            method="GET",
+            status_code="200",
+        ) == (1 if status == "200" else None)
+        assert sum(published.series("io_m7kni_exporter_collector_errors_total").values()) == errors
+        assert published.value("meraki_mr_ssid_firewall_rules", ssid="Lab", rule_type=layer) == (
+            None if errors else 0
+        )
+        assert (
+            len([e for e in events if e["event"] == "Failed to collect SSID firewall rules"])
+            == errors
+        )
+        outcome = (
+            ("error", f"API call failed: {operation}")
+            if errors
+            else ("debug", f"API call completed: {operation}")
+        )
+        assert [
+            (e["log_level"], e["event"])
+            for e in events
+            if e.get("operation") == operation and e["event"].startswith("API call")
+        ] == [("debug", f"API call: {operation}"), outcome]
+
+
 class TestInventoryRequests(CollectorBehaviourTest):
     """Inventory reads outside a collection run have no collector attribution."""
 
@@ -378,6 +484,9 @@ class TestRequestCounts(CollectorBehaviourTest):
     @pytest.fixture(autouse=True)
     def options(self, monkeypatch: pytest.MonkeyPatch, expected: set[str]) -> None:
         """Turn on the collectors and fetches that are off by default."""
+        if "getOrganizationWirelessDevicesPacketLossByClient" in expected:
+            monkeypatch.setenv("MERAKI_EXPORTER_OTEL__LOGS__ENABLED", "true")
+            monkeypatch.setenv("MERAKI_EXPORTER_OTEL__LOGS__ENDPOINT", "http://192.0.2.1:4317")
         if "getDeviceSwitchPortsStatuses" in expected:
             monkeypatch.setenv("MERAKI_EXPORTER_API__MS_PORT_STATUS_USE_ORG_ENDPOINT", "false")
         monkeypatch.setenv("MERAKI_EXPORTER_CLIENTS__ENABLED", "true")
@@ -396,6 +505,11 @@ class TestRequestCounts(CollectorBehaviourTest):
             registry=isolated_registry,
             inventory=inventory,
             rate_limiter=rate_limiter,
+            data_log_emitter=DataLogEmitter(
+                settings, registry=isolated_registry, exporter=InMemoryLogRecordExporter()
+            )
+            if settings.otel.logs.enabled
+            else None,
         )
 
     async def test_each_request_is_counted_once(
@@ -419,6 +533,11 @@ class TestRequestCounts(CollectorBehaviourTest):
             assert sent["getNetworkApplianceVlans"] == 1
             assert sent["getNetworkApplianceStaticRoutes"] == 1
             assert sent["getDeviceAppliancePerformance"] == 1
+            if "getOrganizationWirelessDevicesPacketLossByClient" in expected:
+                # The AP and client log producers share one operation label.
+                signal = dashboard.sent("getNetworkWirelessSignalQualityHistory")
+                assert sum("deviceSerial" in item.query for item in signal) == 1
+                assert sum("clientId" in item.query for item in signal) == 2
         if isinstance(collector, MTSensorCollector):
             # Both sensor reads stay due when only the inventory is cached.
             assert sent["getOrganizationSensorReadingsLatest"] == 2

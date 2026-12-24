@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.label_helpers import create_device_labels
 from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
@@ -143,15 +143,10 @@ class MRClientsCollector(MRSubCollector):
                 with LogContext(org_id=org_id, network_id=network_id):
                     # Get connection stats for all devices in this network
                     connection_stats = await facade_for(self).call(
-                        "getNetworkWirelessDevicesConnectionStats",
                         self.api.wireless.getNetworkWirelessDevicesConnectionStats,
                         network_id,
                         timespan=1800,  # 30 minutes
-                    )
-                    connection_stats = validate_response_format(
-                        connection_stats,
-                        expected_type=list,
-                        operation="getNetworkWirelessDevicesConnectionStats",
+                        expect=list,
                     )
 
                 # Fetch succeeded (incl. a successful-empty list) — count it (#629).
@@ -228,16 +223,11 @@ class MRClientsCollector(MRSubCollector):
 
         try:
             with LogContext(org_id=org_id):
-                client_overview = await facade_for(self).call(
-                    "getOrganizationWirelessClientsOverviewByDevice",
+                client_data = await facade_for(self).call(
                     self.api.wireless.getOrganizationWirelessClientsOverviewByDevice,
                     org_id,
                     total_pages="all",
-                )
-                client_data = validate_response_format(
-                    client_overview,
-                    expected_type=list,
-                    operation="getOrganizationWirelessClientsOverviewByDevice",
+                    expect=list,
                 )
 
             # Fetch succeeded — record the run so the gate can stretch (#617).

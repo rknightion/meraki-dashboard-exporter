@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
 from ....core.constants.api_constants import MERAKI_MB_BYTES
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.label_helpers import create_device_labels
 from ....core.logging import get_logger
 from ....core.logging_decorators import log_api_call
@@ -181,16 +181,11 @@ class MRWirelessCollector(MRSubCollector):
         try:
             with LogContext(org_id=org_id):
                 ssid_statuses = await facade_for(self).call(
-                    "getOrganizationWirelessSsidsStatusesByDevice",
                     self.api.wireless.getOrganizationWirelessSsidsStatusesByDevice,
                     org_id,
                     perPage=500,
                     total_pages="all",
-                )
-                ssid_statuses = validate_response_format(
-                    ssid_statuses,
-                    expected_type=list,
-                    operation="getOrganizationWirelessSsidsStatusesByDevice",
+                    expect=list,
                 )
 
             # Fetch succeeded — record the run so the gate can stretch (#617).
@@ -306,15 +301,10 @@ class MRWirelessCollector(MRSubCollector):
                 # quantity=50 is the endpoint maximum (default is only top 10),
                 # so orgs with up to 50 SSIDs get stable per-SSID series.
                 ssid_usage = await facade_for(self).call(
-                    "getOrganizationSummaryTopSsidsByUsage",
                     self.api.organizations.getOrganizationSummaryTopSsidsByUsage,
                     org_id,
                     quantity=50,
-                )
-                ssid_usage = validate_response_format(
-                    ssid_usage,
-                    expected_type=list,
-                    operation="getOrganizationSummaryTopSsidsByUsage",
+                    expect=list,
                 )
 
             # Fetch succeeded — record the run so the gate can stretch (#617).

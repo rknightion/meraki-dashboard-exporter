@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
@@ -155,18 +155,13 @@ class MRCatalystCollector(MRSubCollector):
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.MR_WIRELESS_CONTROLLER)
 
         with LogContext(org_id=org_id):
-            raw_rows = await facade_for(self).call(
-                "getOrganizationWirelessDevicesWirelessControllersByDevice",
+            rows_data = await facade_for(self).call(
                 self.api.wireless.getOrganizationWirelessDevicesWirelessControllersByDevice,
                 org_id,
                 total_pages="all",
                 perPage=1000,
+                expect=list,
             )
-        rows_data = validate_response_format(
-            raw_rows,
-            expected_type=list,
-            operation="getOrganizationWirelessDevicesWirelessControllersByDevice",
-        )
 
         # Fetch succeeded — record the run so the gate can stretch (#617).
         self.parent._mark_group_ran(EndpointGroupName.MR_WIRELESS_CONTROLLER)

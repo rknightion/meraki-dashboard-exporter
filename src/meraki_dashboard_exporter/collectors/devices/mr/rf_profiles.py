@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from ....core.api_facade import facade_for
 from ....core.constants import MRMetricName
 from ....core.domain_models import WirelessRfProfileAssignment
-from ....core.error_handling import ErrorCategory, validate_response_format, with_error_handling
+from ....core.error_handling import ErrorCategory, with_error_handling
 from ....core.logging_decorators import log_api_call
 from ....core.logging_helpers import LogContext
 from ....core.metrics import LabelName
@@ -77,17 +77,12 @@ class MRRfProfilesCollector(MRSubCollector):
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.MR_RF_PROFILES)
 
         with LogContext(org_id=org_id):
-            raw_assignments = await facade_for(self).call(
-                "getOrganizationWirelessRfProfilesAssignmentsByDevice",
+            assignments_data = await facade_for(self).call(
                 self.api.wireless.getOrganizationWirelessRfProfilesAssignmentsByDevice,
                 org_id,
                 total_pages="all",
                 perPage=1000,
-            )
-            assignments_data = validate_response_format(
-                raw_assignments,
-                expected_type=list,
-                operation="getOrganizationWirelessRfProfilesAssignmentsByDevice",
+                expect=list,
             )
 
         # Fetch succeeded — record the run so the gate can stretch (#617).

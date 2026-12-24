@@ -76,6 +76,14 @@ success. A run skipped because the organisation is in backoff also records a fai
 Insight and MT sensor collection now respect global organisation backoff. Check your collector
 failure alerts and investigate the underlying API error if they fire. See [Per-org backoff](troubleshooting.md#per-org-backoff-repeated-collection-skips-for-one-organization).
 
+## MR SSID firewall fetch logs
+
+If an L3 or L7 SSID firewall request returns HTTP 200 but the rules response is not a JSON
+object, the exporter logs `API call failed` at error level instead of `API call completed` at
+debug level. The request still counts as HTTP 200. The collector records one error and does
+not publish a new rule count for that layer. If you alert on these logs, check the response
+format rather than treating the message as a second request.
+
 ## Changes after 4.1.2
 
 ### The exporter's own metrics use the shared exporter names

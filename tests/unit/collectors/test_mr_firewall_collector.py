@@ -35,6 +35,22 @@ class TestRealFirewallPath(BaseCollectorTest):
     collector_class = DeviceCollector
 
     @staticmethod
+    def _name_firewall_methods(api):
+        for method in (
+            Wireless.getNetworkWirelessSsids,
+            Wireless.getNetworkWirelessSsidFirewallL3FirewallRules,
+            Wireless.getNetworkWirelessSsidFirewallL7FirewallRules,
+        ):
+            setattr(api.wireless, method.__name__, MagicMock(__name__=method.__name__))
+
+    @pytest.fixture
+    def mock_api(self, mock_api_builder):
+        """Give the firewall stubs their SDK names before configuring each response."""
+        api = mock_api_builder.build()
+        self._name_firewall_methods(api)
+        return api
+
+    @staticmethod
     def _device_manager(settings, mock_api_builder, allowed, monkeypatch):
         settings.collectors.enabled_collectors = {"device"}
         settings.network_filter.include_ids = allowed
@@ -50,6 +66,10 @@ class TestRealFirewallPath(BaseCollectorTest):
                 [{"serial": "test-ap", "model": "MR46", "networkId": allowed[0]}], org_id="org"
             )
             .build()
+        )
+        TestRealFirewallPath._name_firewall_methods(api)
+        api.wireless.getOrganizationWirelessDevicesEthernetStatuses = MagicMock(
+            __name__="getOrganizationWirelessDevicesEthernetStatuses"
         )
         manager = CollectorManager(client=MagicMock(api=api), settings=settings)
         collector = manager.get_collector_by_class_name("DeviceCollector")
