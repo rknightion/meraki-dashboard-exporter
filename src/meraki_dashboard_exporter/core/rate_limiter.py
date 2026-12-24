@@ -114,10 +114,11 @@ class OrgRateLimiter:
 
         OrgRateLimiter._throttle_backoffs_total = Counter(
             CollectorMetricName.SCHEDULER_THROTTLE_BACKOFFS_TOTAL.value,
-            "Total AIMD multiplicative-decrease backoff events (#617): each increment "
-            "is one 429/Retry-After-driven halving of the effective client-side rate "
-            "budget, at most one per 30s cooldown window. Computed feedback signal, not "
-            "a Meraki API metric.",
+            "Total AIMD multiplicative-decrease backoff events (#617): a 429 or "
+            "response-body rate-limit error applies the configured multiplicative "
+            "decrease to the effective client-side rate budget (floored, at most "
+            "once per 30s cooldown window, counted even at the floor). Computed "
+            "feedback signal, not a Meraki API metric.",
         )
 
         OrgRateLimiter._metrics_initialized = True

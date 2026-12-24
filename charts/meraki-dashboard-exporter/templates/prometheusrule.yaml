@@ -40,7 +40,8 @@ spec:
             description: >-
               {{ "{{ $labels.io_m7kni_exporter_collector_name }}" }} has had no successful collection in over
               3x its effective cadence (meraki_exporter_collector_cadence_seconds).
-              Its metrics are stale.
+              Its metrics are stale. Collectors that have never succeeded since
+              startup are covered by MerakiExporterCollectorFailureStreak instead.
 
         - alert: MerakiExporterSchedulerGroupStale
           expr: >-
