@@ -31,12 +31,10 @@ class TestCollectorManagerIntegration:
     def setup_method(self) -> None:
         """Setup for each test."""
         # Don't clear registry in setup since collectors register on import
-        pass
 
     def teardown_method(self) -> None:
         """Clear registry after each test."""
         # Note: This might affect other tests if they depend on registered collectors
-        pass
 
     def test_manager_initializes_registered_collectors(self, mock_client, mock_settings):
         """Test that manager properly initializes all registered collectors."""

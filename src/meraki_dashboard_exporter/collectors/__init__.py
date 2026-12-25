@@ -5,7 +5,7 @@ from .clients import ClientsCollector
 from .config import ConfigCollector
 from .device import DeviceCollector
 from .mt_sensor import MTSensorCollector
-from .network_health import NetworkHealthCollector  # noqa: F401
+from .network_health import NetworkHealthCollector
 from .organization import OrganizationCollector
 
 __all__ = [

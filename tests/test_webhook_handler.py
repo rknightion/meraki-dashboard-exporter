@@ -258,7 +258,7 @@ class TestWebhookHandlerProcessing:
             alert_type="settings_changed",
         )
         # The histogram should have been observed at least once
-        assert histogram._sum._value > 0  # noqa: SLF001
+        assert histogram._sum._value > 0
 
     def test_process_webhook_exception_handling(self, webhook_handler: WebhookHandler) -> None:
         """Test exception handling during webhook processing."""

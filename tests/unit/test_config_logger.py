@@ -133,21 +133,21 @@ class TestTruncateList:
 
     def test_short_list_not_truncated(self) -> None:
         """Test that a short list is returned as-is."""
-        truncate = config_logger_mod._truncate_list  # noqa: SLF001
+        truncate = config_logger_mod._truncate_list
         values, truncated = truncate(["a", "b", "c"], max_items=5)
         assert values == ["a", "b", "c"]
         assert truncated is False
 
     def test_exact_length_not_truncated(self) -> None:
         """Test that a list at exactly max_items is not truncated."""
-        truncate = config_logger_mod._truncate_list  # noqa: SLF001
+        truncate = config_logger_mod._truncate_list
         values, truncated = truncate(["a", "b", "c"], max_items=3)
         assert values == ["a", "b", "c"]
         assert truncated is False
 
     def test_long_list_truncated(self) -> None:
         """Test that a list over max_items is truncated."""
-        truncate = config_logger_mod._truncate_list  # noqa: SLF001
+        truncate = config_logger_mod._truncate_list
         values, truncated = truncate(["a", "b", "c", "d", "e"], max_items=3)
         assert values == ["a", "b", "c"]
         assert truncated is True

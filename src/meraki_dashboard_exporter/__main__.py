@@ -69,7 +69,7 @@ def _run_auth_probe(settings: Settings) -> bool:
     client = AsyncMerakiClient(settings)
     try:
         client.api.organizations.getOrganizations()
-    except Exception as exc:  # noqa: BLE001 - CLI probe: any failure is a failure
+    except Exception as exc:  # CLI probe: any failure is a failure
         print(f"  auth probe error: {exc}", file=sys.stderr)
         return False
     return True

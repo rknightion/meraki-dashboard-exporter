@@ -87,7 +87,6 @@ class MRClientsCollector(MRSubCollector):
         # - Client counts: collect_wireless_clients() uses org-wide endpoint
         # - Connection stats: collect_connection_stats() uses network-level endpoint
         # This eliminates N per-device API calls in favor of fewer bulk calls
-        pass
 
     @log_api_call("getNetworkWirelessDevicesConnectionStats")
     @with_error_handling(

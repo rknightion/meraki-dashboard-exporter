@@ -1,7 +1,5 @@
 """Tests for the :class:`DNSResolver` service."""
 
-# ruff: noqa: S101
-
 import asyncio
 import threading
 from unittest.mock import MagicMock

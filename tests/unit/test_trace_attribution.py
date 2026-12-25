@@ -18,7 +18,6 @@ Covers the v1-sink tracing fixes:
 
 from __future__ import annotations
 
-# ruff: noqa: S101
 from unittest.mock import MagicMock, patch
 
 import pytest

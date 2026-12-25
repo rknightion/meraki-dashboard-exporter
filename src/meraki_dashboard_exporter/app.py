@@ -1772,7 +1772,7 @@ class ExporterApp:
             return app.state.templates.TemplateResponse(request, "clients.html", context=context)  # type: ignore[no-any-return]
 
         @app.get("/status", response_class=HTMLResponse)
-        async def status(request: Request, format: str | None = None) -> Response:  # noqa: A002
+        async def status(request: Request, format: str | None = None) -> Response:
             """Exporter self-health status dashboard."""
             exporter = app.state.exporter
             try:

@@ -1,7 +1,5 @@
 """Unit tests for the :mod:`client_store` service."""
 
-# ruff: noqa: S101
-
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime

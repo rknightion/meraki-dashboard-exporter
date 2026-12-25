@@ -44,7 +44,6 @@ class MTCollector(BaseDeviceCollector):
         """
         # MT devices don't have device-specific metrics beyond common ones
         # Their main metrics come from sensor readings
-        pass
 
     async def collect_sensor_metrics(self, org_id: str, org_name: str, *, due: bool) -> bool:
         """Collect both sensor operations independently under the parent's cycle gate."""
