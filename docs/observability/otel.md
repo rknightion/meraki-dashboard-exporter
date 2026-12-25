@@ -214,6 +214,10 @@ channel itself — these are ordinary `meraki_exporter_*` self-observability met
 Both are labelled only by the bounded `event` name (the fixed `DataLogEvent` enum), so they carry
 no per-entity cardinality.
 
+The **Data Logs** section of `/status` shows whether the emitter is enabled and, when enabled,
+the total and per-event emitted and dropped counts. These counts have the same pipeline boundary
+and drop limitation described above.
+
 ### Schema stability
 
 The data-log record schema (event names and their attribute keys) is **experimental** and
