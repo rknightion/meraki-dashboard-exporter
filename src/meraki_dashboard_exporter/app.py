@@ -143,11 +143,55 @@ class _AcceptRange(NamedTuple):
     raw_without_q: str
 
 
+def _split_unquoted(text: str, sep: str) -> list[str]:
+    """Split ``text`` on ``sep`` outside RFC 9110 double-quoted strings."""
+    parts: list[str] = []
+    start = 0
+    in_quotes = False
+    escaped = False
+    for idx, ch in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if in_quotes:
+            if ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_quotes = False
+        elif ch == '"':
+            in_quotes = True
+        elif ch == sep:
+            parts.append(text[start:idx])
+            start = idx + 1
+    parts.append(text[start:])
+    return parts
+
+
+def _unquote_http_param(value: str) -> str:
+    r"""Strip outer quotes and unescape ``\\`` / ``\"`` in RFC 9110 §5.6.4 strings."""
+    stripped = value.strip()
+    if len(stripped) >= 2 and stripped.startswith('"') and stripped.endswith('"'):
+        chars: list[str] = []
+        escaped = False
+        for ch in stripped[1:-1]:
+            if escaped:
+                chars.append(ch)
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            else:
+                chars.append(ch)
+        if escaped:
+            chars.append("\\")
+        return "".join(chars)
+    return stripped
+
+
 def _resolved_media_params(content_type: str) -> frozenset[tuple[str, str | None]]:
     """Extract normalized media parameters from a ``prometheus_client`` content type."""
     params: set[tuple[str, str | None]] = set()
     has_escaping = False
-    for raw_param in content_type.split(";")[1:]:
+    for raw_param in _split_unquoted(content_type, ";")[1:]:
         param = raw_param.strip()
         if not param:
             continue
@@ -158,7 +202,7 @@ def _resolved_media_params(content_type: str) -> frozenset[tuple[str, str | None
         key_lower = key.strip().lower()
         if key_lower == "escaping":
             has_escaping = True
-        params.add((key_lower, value.strip().lower()))
+        params.add((key_lower, _unquote_http_param(value).lower()))
     if not has_escaping:
         # Both OpenMetrics and generate_latest default to underscores escaping.
         params.add(("escaping", "underscores"))
@@ -168,11 +212,11 @@ def _resolved_media_params(content_type: str) -> frozenset[tuple[str, str | None
 def _parse_accept_ranges(accept_header: str) -> list[_AcceptRange]:
     """Parse an HTTP ``Accept`` header into normalized RFC 9110 media ranges."""
     ranges: list[_AcceptRange] = []
-    for raw_range in accept_header.split(","):
+    for raw_range in _split_unquoted(accept_header, ","):
         media_range = raw_range.strip()
         if not media_range:
             continue
-        parts = media_range.split(";")
+        parts = _split_unquoted(media_range, ";")
         media_type = parts[0].strip().lower()
         type_part, sep, subtype_part = media_type.partition("/")
         if not sep or not type_part or not subtype_part or "/" in subtype_part:
@@ -195,16 +239,16 @@ def _parse_accept_ranges(accept_header: str) -> list[_AcceptRange]:
                 normalized_params.append(param)
                 continue
             key_lower = key.strip().lower()
-            val_stripped = value.strip()
             if key_lower == "q":
-                parsed_q = _parse_accept_q(val_stripped)
+                parsed_q = _parse_accept_q(value)
                 if parsed_q is None:
                     q_valid = False
                     break
                 q = parsed_q
             else:
-                params.add((key_lower, val_stripped.lower()))
-                normalized_params.append(f"{key_lower}={val_stripped}")
+                val_unquoted = _unquote_http_param(value)
+                params.add((key_lower, val_unquoted.lower()))
+                normalized_params.append(f"{key_lower}={val_unquoted}")
 
         if not q_valid:
             continue
