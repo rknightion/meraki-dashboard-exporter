@@ -391,3 +391,97 @@ class TestServingPoolIsolation:
         assert exporter._serving_executor._thread_name_prefix == "registry-serve"
         assert exporter._client_page_executor._thread_name_prefix == "client-page"
         assert exporter.client.executor._thread_name_prefix == "meraki-sdk"
+
+
+class TestSaturatedHtml503Responses:
+    """Browser HTML vs API plain-text 503 responses during registry saturation (#1500)."""
+
+    _BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    _HTML_PATHS = (
+        "/status",
+        "/cardinality",
+        "/cardinality/all-metrics",
+        "/cardinality/all-labels",
+    )
+
+    @pytest.mark.parametrize("path", _HTML_PATHS)
+    async def test_browser_html_pages_return_html_503_when_saturated(
+        self, exporter: ExporterApp, path: str
+    ) -> None:
+        """AC1: Browser Accept: text/html gets 503 HTML in shared layout with Retry-After."""
+        exporter._registry_work_slots = asyncio.BoundedSemaphore(1)
+        await exporter._registry_work_slots.acquire()
+        try:
+            transport = ASGITransport(app=exporter.create_app())
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.get(path, headers={"Accept": self._BROWSER_ACCEPT})
+        finally:
+            exporter._registry_work_slots.release()
+
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "1"
+        assert "text/html" in response.headers["content-type"], response.headers["content-type"]
+        assert '<html lang="en"' in response.text
+        assert "Primary navigation" in response.text
+        assert "<title>Service Unavailable - Meraki Dashboard Exporter</title>" in response.text
+        assert "<main>" in response.text
+        assert "Registry work is temporarily saturated" in response.text
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/metrics",
+            "/status?format=json",
+            "/api/metrics/cardinality",
+            "/cardinality/export/json",
+            "/cardinality/label-values/meraki_device_up",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "accept",
+        ["*/*", "application/json", _BROWSER_ACCEPT],
+        ids=["wildcard", "json", "browser-html"],
+    )
+    async def test_non_html_endpoints_keep_plain_text_503_when_saturated(
+        self, exporter: ExporterApp, path: str, accept: str
+    ) -> None:
+        """AC2: /metrics, /status?format=json, and cardinality JSON routes keep plain-text 503."""
+        exporter._registry_work_slots = asyncio.BoundedSemaphore(1)
+        await exporter._registry_work_slots.acquire()
+        try:
+            transport = ASGITransport(app=exporter.create_app())
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.get(path, headers={"Accept": accept})
+        finally:
+            exporter._registry_work_slots.release()
+
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "1"
+        assert response.headers["content-type"].startswith("text/plain")
+        assert response.text == "Registry work is temporarily saturated"
+
+    @pytest.mark.parametrize("path", _HTML_PATHS)
+    @pytest.mark.parametrize(
+        "accept",
+        ["*/*", "application/json", "text/html;q=0, application/json", None],
+        ids=["wildcard", "json", "html-q0", "absent"],
+    )
+    async def test_non_html_accept_on_html_pages_keeps_plain_text_503(
+        self, exporter: ExporterApp, path: str, accept: str | None
+    ) -> None:
+        """AC2: Non-HTML Accept headers on /status and cardinality pages keep plain-text 503."""
+        exporter._registry_work_slots = asyncio.BoundedSemaphore(1)
+        await exporter._registry_work_slots.acquire()
+        try:
+            transport = ASGITransport(app=exporter.create_app())
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                client.headers.pop("accept", None)
+                headers = {"Accept": accept} if accept is not None else {}
+                response = await client.get(path, headers=headers)
+        finally:
+            exporter._registry_work_slots.release()
+
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "1"
+        assert response.headers["content-type"].startswith("text/plain")
+        assert response.text == "Registry work is temporarily saturated"
