@@ -23,7 +23,7 @@ jobs:
   red-proof:
     permissions:
       contents: read
-    uses: rknightion/.github/.github/workflows/red-proof.yml@296391240ac63a6a9b2d9a1682ff0fe0d96e04f6 # v1.65.0
+    uses: rknightion/.github/.github/workflows/red-proof.yml@257cc4ef4873e83d71b3f6b764a94ced14d95bc9 # v1.65.1
     with:
       runtime: pytest
       ref: ${{ inputs.ref }}
