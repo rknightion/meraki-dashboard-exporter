@@ -136,6 +136,28 @@ def _parse_accept_q(raw_q: str) -> float | None:
     return q
 
 
+def _resolved_openmetrics_params(content_type: str) -> set[tuple[str, str | None]]:
+    """Extract normalized media parameters from a ``choose_encoder`` content type."""
+    params: set[tuple[str, str | None]] = set()
+    has_escaping = False
+    for raw_param in content_type.split(";")[1:]:
+        param = raw_param.strip()
+        if not param:
+            continue
+        key, sep, value = param.partition("=")
+        if not sep:
+            params.add((param.lower(), None))
+            continue
+        key_lower = key.strip().lower()
+        if key_lower == "escaping":
+            has_escaping = True
+        params.add((key_lower, value.strip().lower()))
+    if not has_escaping:
+        # Unversioned OpenMetrics defaults to underscores escaping in choose_encoder.
+        params.add(("escaping", "underscores"))
+    return params
+
+
 def _select_openmetrics_encoder(
     accept_header: str,
 ) -> tuple[Callable[..., bytes], str] | None:
@@ -144,17 +166,16 @@ def _select_openmetrics_encoder(
     ``prometheus_client.exposition.choose_encoder`` ignores ``q`` weights and
     treats ``application/openmetrics-text;q=0`` as an OpenMetrics request.
     Parse each media range so OpenMetrics is chosen only when an OpenMetrics
-    version supported by ``choose_encoder`` has ``q > 0``, is not rejected by
-    a more-specific or equal-specificity ``q=0`` range, and has ``q`` at least
-    as high as any explicit ``text/plain`` range.
+    version supported by ``choose_encoder`` has ``q > 0``, is not vetoed by
+    a ``q=0`` range whose specified parameters match the resolved candidate,
+    and has ``q`` at least as high as any explicit ``text/plain`` range.
     """
     if not accept_header or not accept_header.strip():
         return None
 
     q_text_plain = 0.0
-    unversioned_rejected = False
-    rejected_versions: set[str] = set()
-    candidates: list[tuple[float, str | None, Callable[..., bytes], str]] = []
+    rejected_param_sets: list[set[tuple[str, str | None]]] = []
+    candidates: list[tuple[float, Callable[..., bytes], str, set[tuple[str, str | None]]]] = []
 
     for raw_range in accept_header.split(","):
         media_range = raw_range.strip()
@@ -167,7 +188,7 @@ def _select_openmetrics_encoder(
 
         q = 1.0
         q_valid = True
-        version: str | None = None
+        range_params: set[tuple[str, str | None]] = set()
         normalized_params: list[str] = []
 
         for raw_param in parts[1:]:
@@ -176,6 +197,7 @@ def _select_openmetrics_encoder(
                 continue
             key, sep, value = param.partition("=")
             if not sep:
+                range_params.add((param.lower(), None))
                 normalized_params.append(param)
                 continue
             key_lower = key.strip().lower()
@@ -187,8 +209,7 @@ def _select_openmetrics_encoder(
                     break
                 q = parsed_q
             else:
-                if key_lower == "version":
-                    version = val_stripped
+                range_params.add((key_lower, val_stripped.lower()))
                 normalized_params.append(f"{key_lower}={val_stripped}")
 
         if not q_valid:
@@ -199,24 +220,23 @@ def _select_openmetrics_encoder(
             continue
 
         if q == 0.0:
-            if version is None:
-                unversioned_rejected = True
-            else:
-                rejected_versions.add(version)
+            rejected_param_sets.append(range_params)
             continue
 
         candidate_header = ";".join([media_type, *normalized_params])
         encoder, content_type = choose_encoder(candidate_header)
         if content_type.startswith("application/openmetrics-text"):
-            candidates.append((q, version, encoder, content_type))
+            candidates.append((
+                q,
+                encoder,
+                content_type,
+                _resolved_openmetrics_params(content_type),
+            ))
 
     eligible = [
         (q, encoder, content_type)
-        for q, version, encoder, content_type in candidates
-        if (
-            not (version is None and (unversioned_rejected or "1.0.0" in rejected_versions))
-            and not (version is not None and version in rejected_versions)
-        )
+        for q, encoder, content_type, resolved_params in candidates
+        if not any(rejected <= resolved_params for rejected in rejected_param_sets)
     ]
     if not eligible:
         return None

@@ -647,6 +647,8 @@ class TestMetricsEndpoint:
             "application/openmetrics-text;q=invalid",
             "application/openmetrics-text;q=1.5",
             "application/openmetrics-text;q=-0.1",
+            "application/openmetrics-text;version=1.0.0;escaping=underscores;q=0, application/openmetrics-text;version=1.0.0;q=0.5",
+            "application/openmetrics-text;q=0, application/openmetrics-text;version=1.0.0;escaping=underscores;q=1",
             "*/*",
         ],
     )
@@ -716,6 +718,37 @@ class TestMetricsEndpoint:
 
         assert response.status_code == 200
         assert "escaping=allow-utf-8" in response.headers["content-type"]
+        assert response.text.endswith("# EOF\n")
+
+    @pytest.mark.parametrize(
+        "accept_header",
+        [
+            (
+                "application/openmetrics-text;version=1.0.0;escaping=underscores;q=1, "
+                "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0, "
+                "text/plain;q=0"
+            ),
+            (
+                "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0, "
+                "application/openmetrics-text;version=1.0.0;q=0.5"
+            ),
+        ],
+    )
+    def test_metrics_accept_quality_negotiation_scopes_rejection_to_escaping_param(
+        self, app_client: TestClient, accept_header: str
+    ) -> None:
+        """Rejecting one escaping scheme keeps an accepted alternative for the same version."""
+        response = app_client.get(
+            "/metrics",
+            headers={"Accept": accept_header, "Accept-Encoding": "identity"},
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith(
+            "application/openmetrics-text; version=1.0.0"
+        )
+        assert "escaping=underscores" in response.headers["content-type"]
+        assert "escaping=allow-utf-8" not in response.headers["content-type"]
         assert response.text.endswith("# EOF\n")
 
 
