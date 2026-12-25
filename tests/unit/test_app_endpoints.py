@@ -7,6 +7,7 @@ import gzip
 import threading
 import time
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -302,6 +303,164 @@ class TestRootEndpoint:
         response = client.get("/")
         assert response.status_code == 200
         assert "All" in response.text
+
+    def test_root_pending_collector_shows_pending_without_failure(
+        self, exporter_with_mock_manager: tuple[ExporterApp, MagicMock]
+    ) -> None:
+        """AC1: collector with no completed run and not running shows PENDING and '-'."""
+        exporter, mock_manager = exporter_with_mock_manager
+        mock_manager.collector_health["DeviceCollector"] = {
+            "total_runs": 0,
+            "total_successes": 0,
+            "total_failures": 0,
+            "failure_streak": 0,
+            "last_success_time": None,
+        }
+        mock_manager.is_collector_running.return_value = False
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.get("/")
+        assert response.status_code == 200
+        row = _find_collector_row(response.text, "Device")
+        assert "row-fail" not in row["classes"]
+        assert "row-warn" not in row["classes"]
+        assert "PENDING" in row["cells"][2]
+        assert "-" in row["cells"][2]
+        assert "0.0%" not in row["cells"][2]
+        assert "st-info" in row["cell_classes"][2]
+        assert "st-fail" not in row["cell_classes"][2]
+
+    def test_root_running_first_collector_shows_running_without_failure(
+        self, exporter_with_mock_manager: tuple[ExporterApp, MagicMock]
+    ) -> None:
+        """AC1: collector with 1 in-flight run and 0 completed runs shows RUNNING and '-'."""
+        exporter, mock_manager = exporter_with_mock_manager
+        mock_manager.collector_health["DeviceCollector"] = {
+            "total_runs": 1,
+            "total_successes": 0,
+            "total_failures": 0,
+            "failure_streak": 0,
+            "last_success_time": None,
+        }
+        mock_manager.is_collector_running.return_value = True
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.get("/")
+        assert response.status_code == 200
+        row = _find_collector_row(response.text, "Device")
+        assert "row-fail" not in row["classes"]
+        assert "row-warn" not in row["classes"]
+        assert "RUNNING" in row["cells"][2]
+        assert "-" in row["cells"][2]
+        assert "0.0%" not in row["cells"][2]
+        assert "st-info" in row["cell_classes"][2]
+        assert "st-fail" not in row["cell_classes"][2]
+
+    def test_root_second_run_in_flight_shows_completed_rate(
+        self, exporter_with_mock_manager: tuple[ExporterApp, MagicMock]
+    ) -> None:
+        """AC2: 1 success + 2nd run in flight shows 100.0% without failure/warning styling."""
+        exporter, mock_manager = exporter_with_mock_manager
+        mock_manager.collector_health["DeviceCollector"] = {
+            "total_runs": 2,
+            "total_successes": 1,
+            "total_failures": 0,
+            "failure_streak": 0,
+            "last_success_time": time.time() - 30,
+        }
+        mock_manager.is_collector_running.return_value = True
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.get("/")
+        assert response.status_code == 200
+        row = _find_collector_row(response.text, "Device")
+        assert "row-fail" not in row["classes"]
+        assert "row-warn" not in row["classes"]
+        assert "100.0%" in row["cells"][2]
+        assert "st-ok" in row["cell_classes"][2]
+
+    def test_root_first_run_failed_shows_zero_rate_and_failure_styling(
+        self, exporter_with_mock_manager: tuple[ExporterApp, MagicMock]
+    ) -> None:
+        """AC3: first run failed shows 0.0% and failure styling."""
+        exporter, mock_manager = exporter_with_mock_manager
+        mock_manager.collector_health["DeviceCollector"] = {
+            "total_runs": 1,
+            "total_successes": 0,
+            "total_failures": 1,
+            "failure_streak": 1,
+            "last_success_time": None,
+        }
+        mock_manager.is_collector_running.return_value = False
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.get("/")
+        assert response.status_code == 200
+        row = _find_collector_row(response.text, "Device")
+        assert "row-fail" in row["classes"]
+        assert "0.0%" in row["cells"][2]
+        assert "st-fail" in row["cell_classes"][2]
+
+
+class _RootTableRowParser(HTMLParser):
+    """Extract table rows from HTML with row classes, cell text, and cell CSS classes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[dict[str, object]] = []
+        self._in_tbody = False
+        self._in_tr = False
+        self._in_td = False
+        self._row_classes: set[str] = set()
+        self._cells: list[str] = []
+        self._cell_classes: list[set[str]] = []
+        self._chunks: list[str] = []
+        self._current_cell_classes: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = dict(attrs)
+        if tag == "tbody":
+            self._in_tbody = True
+        elif tag == "tr" and self._in_tbody:
+            self._in_tr = True
+            self._row_classes = set((attr_map.get("class") or "").split())
+            self._cells = []
+            self._cell_classes = []
+        elif tag == "td" and self._in_tr:
+            self._in_td = True
+            self._chunks = []
+            self._current_cell_classes = set((attr_map.get("class") or "").split())
+        elif self._in_td and attr_map.get("class"):
+            self._current_cell_classes.update((attr_map["class"] or "").split())
+
+    def handle_data(self, data: str) -> None:
+        if self._in_td:
+            self._chunks.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "td" and self._in_td:
+            self._cells.append(" ".join("".join(self._chunks).split()))
+            self._cell_classes.append(self._current_cell_classes)
+            self._in_td = False
+        elif tag == "tr" and self._in_tr:
+            self.rows.append({
+                "classes": self._row_classes,
+                "cells": self._cells,
+                "cell_classes": self._cell_classes,
+            })
+            self._in_tr = False
+        elif tag == "tbody":
+            self._in_tbody = False
+
+
+def _find_collector_row(html: str, name: str) -> dict[str, object]:
+    parser = _RootTableRowParser()
+    parser.feed(html)
+    for row in parser.rows:
+        cells = row["cells"]
+        if isinstance(cells, list) and cells and cells[0] == name:
+            return row
+    raise AssertionError(f"Collector row {name!r} not found in HTML")
 
 
 # ---------------------------------------------------------------------------
