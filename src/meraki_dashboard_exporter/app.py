@@ -125,6 +125,109 @@ def _bearer_token_matches(auth_header: str, expected: str) -> bool:
     return hmac.compare_digest(provided_bytes, expected_bytes)
 
 
+def _parse_accept_q(raw_q: str) -> float | None:
+    """Parse an HTTP Accept quality value in ``[0.0, 1.0]`` or return None."""
+    try:
+        q = float(raw_q.strip())
+    except ValueError:
+        return None
+    if not (0.0 <= q <= 1.0):
+        return None
+    return q
+
+
+def _select_openmetrics_encoder(
+    accept_header: str,
+) -> tuple[Callable[..., bytes], str] | None:
+    """Select an OpenMetrics encoder when RFC 9110 Accept quality values permit it.
+
+    ``prometheus_client.exposition.choose_encoder`` ignores ``q`` weights and
+    treats ``application/openmetrics-text;q=0`` as an OpenMetrics request.
+    Parse each media range so OpenMetrics is chosen only when an OpenMetrics
+    version supported by ``choose_encoder`` has ``q > 0``, is not rejected by
+    a more-specific or equal-specificity ``q=0`` range, and has ``q`` at least
+    as high as any explicit ``text/plain`` range.
+    """
+    if not accept_header or not accept_header.strip():
+        return None
+
+    q_text_plain = 0.0
+    unversioned_rejected = False
+    rejected_versions: set[str] = set()
+    candidates: list[tuple[float, str | None, Callable[..., bytes], str]] = []
+
+    for raw_range in accept_header.split(","):
+        media_range = raw_range.strip()
+        if not media_range:
+            continue
+        parts = media_range.split(";")
+        media_type = parts[0].strip().lower()
+        if media_type not in {"application/openmetrics-text", "text/plain"}:
+            continue
+
+        q = 1.0
+        q_valid = True
+        version: str | None = None
+        normalized_params: list[str] = []
+
+        for raw_param in parts[1:]:
+            param = raw_param.strip()
+            if not param:
+                continue
+            key, sep, value = param.partition("=")
+            if not sep:
+                normalized_params.append(param)
+                continue
+            key_lower = key.strip().lower()
+            val_stripped = value.strip()
+            if key_lower == "q":
+                parsed_q = _parse_accept_q(val_stripped)
+                if parsed_q is None:
+                    q_valid = False
+                    break
+                q = parsed_q
+            else:
+                if key_lower == "version":
+                    version = val_stripped
+                normalized_params.append(f"{key_lower}={val_stripped}")
+
+        if not q_valid:
+            continue
+
+        if media_type == "text/plain":
+            q_text_plain = max(q_text_plain, q)
+            continue
+
+        if q == 0.0:
+            if version is None:
+                unversioned_rejected = True
+            else:
+                rejected_versions.add(version)
+            continue
+
+        candidate_header = ";".join([media_type, *normalized_params])
+        encoder, content_type = choose_encoder(candidate_header)
+        if content_type.startswith("application/openmetrics-text"):
+            candidates.append((q, version, encoder, content_type))
+
+    eligible = [
+        (q, encoder, content_type)
+        for q, version, encoder, content_type in candidates
+        if (
+            not (version is None and (unversioned_rejected or "1.0.0" in rejected_versions))
+            and not (version is not None and version in rejected_versions)
+        )
+    ]
+    if not eligible:
+        return None
+
+    best_q, best_encoder, best_content_type = max(eligible, key=lambda item: item[0])
+    if best_q < q_text_plain:
+        return None
+
+    return best_encoder, best_content_type
+
+
 def _render_metrics_payload(
     accept_header: str,
     accept_encoding_header: str,
@@ -137,8 +240,10 @@ def _render_metrics_payload(
     OpenMetrics is selected. Both encoding and optional gzip compression run in
     this single helper on the serving executor.
     """
-    encoder, content_type = choose_encoder(accept_header)
-    if not content_type.startswith("application/openmetrics-text"):
+    selected = _select_openmetrics_encoder(accept_header)
+    if selected is not None:
+        encoder, content_type = selected
+    else:
         encoder = generate_latest
         content_type = CONTENT_TYPE_LATEST
 
