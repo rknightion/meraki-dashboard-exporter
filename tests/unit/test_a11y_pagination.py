@@ -159,17 +159,21 @@ function createPaginationEnv(source, rowsData, headersData) {
   doc.activeElement = doc.body;
 
   class FakeElement {
-    constructor({ id = null, textContent = "", attrs = {}, dataset = {} } = {}) {
+    constructor({ tagName = "DIV", id = null, textContent = "", attrs = {}, dataset = {} } = {}) {
+      this.tagName = tagName.toUpperCase();
       this.id = id;
       this._textContent = textContent;
       this.attrs = new Map(Object.entries(attrs));
       this.dataset = { ...dataset };
+      this.children = [];
+      this.parentNode = null;
       this.listeners = new Map();
       this.hidden = false;
       this.value = "";
       this.style = { display: "" };
       this._disabled = false;
     }
+    get firstChild() { return this.children[0] || null; }
     get textContent() { return this._textContent; }
     set textContent(val) { this._textContent = String(val); }
     get disabled() { return this._disabled; }
@@ -186,6 +190,21 @@ function createPaginationEnv(source, rowsData, headersData) {
     getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
     setAttribute(k, v) { this.attrs.set(k, String(v)); }
     removeAttribute(k) { this.attrs.delete(k); }
+    appendChild(child) {
+      if (child.parentNode) {
+        const oldIdx = child.parentNode.children.indexOf(child);
+        if (oldIdx !== -1) child.parentNode.children.splice(oldIdx, 1);
+      }
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    }
+    querySelector(sel) {
+      if (sel === "button") {
+        return this.children.find((c) => c.tagName === "BUTTON") || null;
+      }
+      return null;
+    }
     addEventListener(type, fn) {
       if (!this.listeners.has(type)) this.listeners.set(type, []);
       this.listeners.get(type).push(fn);
@@ -257,6 +276,7 @@ function createPaginationEnv(source, rowsData, headersData) {
     ["next-page", next],
   ]);
 
+  doc.createElement = (tag) => new FakeElement({ tagName: tag });
   doc.getElementById = (id) => byId.get(id) || null;
   doc.querySelector = (sel) => {
     if (sel === "#pagination .page-info" || sel === ".page-info") return info;
@@ -505,16 +525,18 @@ filterInput.dispatch("input");
 assert.equal(info.textContent, "Page 1 of 2");
 assert.equal(tbody.rows.filter((r) => r.style.display === "").length, 50);
 
-// AC4: Applying a sort from page 2 resets back to page 1.
+// AC4: Applying a sort from page 2 resets back to page 1 (click handler is on the button inside th.sortable per #1349).
+const sortButton = headers[0].querySelector("button");
+assert.ok(sortButton);
 filterInput.value = "";
 filterInput.dispatch("input");
 next.click();
 assert.equal(info.textContent, "Page 2 of 2");
-headers[0].dispatch("click"); // ascending
+sortButton.dispatch("click"); // ascending
 assert.equal(info.textContent, "Page 1 of 2");
 next.click();
 assert.equal(info.textContent, "Page 2 of 2");
-headers[0].dispatch("click"); // descending -> meraki_synthetic_metric_054 first
+sortButton.dispatch("click"); // descending -> meraki_synthetic_metric_054 first
 assert.equal(info.textContent, "Page 1 of 2");
 assert.equal(tbody.rows[0].cells[0].textContent, "meraki_synthetic_metric_054");
 assert.equal(tbody.rows[0].style.display, "");
