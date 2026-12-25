@@ -17,11 +17,15 @@ from meraki_dashboard_exporter.services.client_store import ClientPageSnapshot
 
 
 class _ControlButtonParser(HTMLParser):
-    """Collect the classes of rendered control buttons."""
+    """Collect classes, attributes, and labels of rendered control buttons."""
 
     def __init__(self) -> None:
         super().__init__()
         self.classes: set[str] = set()
+        self.buttons: dict[str, dict[str, str | None]] = {}
+        self.labels: dict[str, str] = {}
+        self._active_control: str | None = None
+        self._chunks: list[str] = []
 
     def handle_starttag(
         self,
@@ -29,7 +33,24 @@ class _ControlButtonParser(HTMLParser):
         attrs: list[tuple[str, str | None]],
     ) -> None:
         if tag == "button":
-            self.classes.update((dict(attrs).get("class") or "").split())
+            attributes = dict(attrs)
+            classes = (attributes.get("class") or "").split()
+            self.classes.update(classes)
+            for control_class in ("collector-trigger", "clear-cache-btn"):
+                if control_class in classes:
+                    self.buttons[control_class] = attributes
+                    self._active_control = control_class
+                    self._chunks = []
+
+    def handle_data(self, data: str) -> None:
+        if self._active_control is not None:
+            self._chunks.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "button" and self._active_control is not None:
+            self.labels[self._active_control] = " ".join("".join(self._chunks).split())
+            self._active_control = None
+            self._chunks = []
 
 
 def _manager() -> MagicMock:
@@ -116,5 +137,12 @@ def test_control_buttons_match_the_token_state(
 
         assert response.status_code == 200
         assert (control_class not in parser.classes) is (api_token is not None)
-        if api_token is not None:
+        assert "enable manual controls" not in response.text.lower()
+        if api_token is None:
+            assert "disabled" in parser.buttons[control_class]
+            assert "api only" in parser.labels[control_class].lower()
+            assert "api-only" in (parser.buttons[control_class].get("title") or "").lower()
+        else:
             assert api_token not in response.text
+            assert "api-only" in response.text.lower()
+            assert "authenticated control api" in response.text.lower()

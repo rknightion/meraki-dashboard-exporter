@@ -160,28 +160,51 @@ into a ConfigMap.
 
 ### Endpoint authentication
 
-The exporter serves three categories of HTTP endpoint (see the
+The exporter serves four categories of HTTP endpoint (see the
 [HTTP Endpoints reference](reference/endpoints.md) for the full list):
 
-- **Always-open endpoints** (`/metrics`, `/health`, `/ready`) — `/metrics` must
+- **Always-open endpoints** (`/metrics`, `/health`, `/ready`): `/metrics` must
   stay reachable by your Prometheus scraper, and `/health` / `/ready` are
   orchestrator probes. These are never gated.
-- **Sensitive `GET` UIs** (`/`, `/status`, `/config`, `/clients`,
-  `/cardinality*`, `/api/metrics/cardinality`) — these expose PII and
-  operational detail (see the threat model below). They are open by default but
-  can be **token-gated** (`MERAKI_EXPORTER_SERVER__API_TOKEN`) and/or
-  **suppressed entirely** (`MERAKI_EXPORTER_SERVER__UI_ENABLED=false`).
-- **State-changing `POST` control endpoints** — `/api/collectors/trigger`
-  (force an on-demand collector run) and `/api/clients/clear-dns-cache` — fail
+- **Overview landing page** (`/`): stays open even when
+  `MERAKI_EXPORTER_SERVER__API_TOKEN` is configured, and is suppressed (`404`)
+  only when `MERAKI_EXPORTER_SERVER__UI_ENABLED=false`. When a token is set and
+  a request carries no valid bearer token, navigation and overview links to
+  token-gated pages carry a text marker.
+- **Token-gated `GET` UIs and APIs** (`/status`, `/config`, `/clients`,
+  `/cardinality*`, `/api/metrics/cardinality`): these expose PII and
+  operational detail (see the threat model below). They are open by default,
+  require `Authorization: Bearer <token>` when
+  `MERAKI_EXPORTER_SERVER__API_TOKEN` is set, and return `404` when
+  `MERAKI_EXPORTER_SERVER__UI_ENABLED=false`.
+- **State-changing `POST` control endpoints** (`/api/collectors/trigger` to
+  force an on-demand collector run and `/api/clients/clear-dns-cache`): fail
   closed unless the bearer token is configured.
 
-Set `MERAKI_EXPORTER_SERVER__API_TOKEN` to require callers of the sensitive GET
-UIs and the control POSTs to send `Authorization: Bearer <token>` (a
-constant-time compare). When it is unset (the default), the control POSTs return
-HTTP 401 and their UI controls remain visibly disabled; the sensitive GET UIs
-remain open. When it is configured, controls become API-only and are absent from the UI: it never
-places the token, or a token-derived credential, in page HTML or JavaScript.
-The webhook receiver (`POST /api/webhooks/meraki`) is gated separately by its own shared secret
+Set `MERAKI_EXPORTER_SERVER__API_TOKEN` to require callers of the token-gated
+`GET` endpoints and the control `POST`s to send `Authorization: Bearer <token>`
+(compared in constant time). When a token is set and an unauthenticated browser
+request (`Accept` includes `text/html`) hits one of the five HTML pages
+(`/clients`, `/status` without `format=json`, `/cardinality`,
+`/cardinality/all-metrics`, or `/cardinality/all-labels`), the exporter returns
+an HTTP `401` HTML page in the shared layout explaining the
+`Authorization: Bearer <token>` requirement and linking back to `/`. There is
+no browser login route, session cookie, or HTTP Basic auth, and the configured
+token never appears in any response body or header. All other gated endpoints
+(`/config`, `/api/metrics/cardinality`, `/cardinality/export/json`,
+`/cardinality/label-values/*`, `/status?format=json`, requests without
+`Accept: text/html` such as `Accept: */*`, and both control `POST`s) keep the
+JSON `401` response. Setting `MERAKI_EXPORTER_SERVER__UI_ENABLED=false`
+continues to return JSON `404` so a suppressed UI does not render its
+navigation.
+
+Manual actions are always API-only. When `MERAKI_EXPORTER_SERVER__API_TOKEN` is
+unset (the default), the control `POST`s return HTTP `401` and their UI
+controls remain visibly disabled; the `GET` UIs remain open. When the token is
+configured, the disabled buttons are omitted in favour of a link to the
+authenticated control API: the exporter never places the token, or a
+token-derived credential, in page HTML or JavaScript. The webhook receiver
+(`POST /api/webhooks/meraki`) is gated separately by its own shared secret
 (`MERAKI_EXPORTER_WEBHOOKS__SHARED_SECRET`), not by this token.
 
 ### Control API
@@ -229,10 +252,12 @@ every mitigation control — see [Data Privacy](privacy.md).
 
 **Mitigations (v1).**
 
-- **Bearer token** — set `MERAKI_EXPORTER_SERVER__API_TOKEN`. Sensitive GET UIs
-  then require `Authorization: Bearer <token>`; setting it also enables the
-  fail-closed control POSTs. `/metrics` and the probes stay open so
-  Prometheus/Kubernetes keep working.
+- **Bearer token**: set `MERAKI_EXPORTER_SERVER__API_TOKEN`. Token-gated
+  `GET` UIs and APIs then require `Authorization: Bearer <token>` (returning an
+  HTML `401` guidance page for browser requests to the five HTML pages, and
+  JSON `401` elsewhere); setting it also enables the fail-closed control
+  `POST`s. `/metrics`, `/`, and the probes stay open so Prometheus, Kubernetes,
+  and the overview landing page keep working.
 - **Suppress the UI** — set `MERAKI_EXPORTER_SERVER__UI_ENABLED=false` to drop
   the human UI surface (`/`, `/status`, `/config`, `/clients`, `/cardinality*`)
   entirely; they return `404`. Use this when you only need `/metrics` scraped

@@ -3,5 +3,6 @@
 {% block h1 %}{{ heading }}{% endblock %}
 {% block lede %}HTTP {{ status_code }}{% endblock %}
 {% block content %}
-{% if message %}<div class="banner fail">{% include "_icons/x-circle.svg" %}<div><div class="t">{{ message }}</div></div></div>{% endif %}
+{% if message %}<div class="banner fail">{% include "_icons/x-circle.svg" %}<div><div class="t">{{ message }}</div>{% if detail %}<div class="d">{{ detail }}</div>{% endif %}</div></div>{% endif %}
+{% if return_href %}<p><a class="btn" href="{{ return_href }}">{{ return_label | default('Return to Overview') }}</a></p>{% endif %}
 {% endblock %}
