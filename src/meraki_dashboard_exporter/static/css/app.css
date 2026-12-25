@@ -210,6 +210,7 @@ th[aria-sort="descending"]::after { content: " ↓"; }
 .meter { height: 4px; margin-top: var(--space-1); background: var(--color-bg-track); }
 .meter > i { display: block; height: 100%; background: var(--color-bg-accent); }
 .taglist { padding-block: var(--space-2); gap: var(--space-1); }
+.taglist[hidden] { display: none; }
 .tag { background: var(--color-bg-hover); }
 
 /* Status is always identified in words and by a symbol in the template. */
