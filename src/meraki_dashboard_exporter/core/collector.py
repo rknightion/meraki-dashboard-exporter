@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Coroutine, Sequence
@@ -11,7 +12,7 @@ from opentelemetry import trace
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info
 from prometheus_client.core import REGISTRY
 
-from ..core.api_facade import run_call_counter
+from ..core.api_facade import run_call_counter, run_sdk_semaphore
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.cardinality import CardinalityConfig, normalize_metric_name
 from ..core.constants.metrics_constants import CollectorMetricName
@@ -282,7 +283,14 @@ class MetricCollector(ABC):
                     ",".join(g.name.value for g in groups),
                 )
 
+            concurrency_limit = getattr(self.settings.api, "concurrency_limit", None)
+            sdk_semaphore = (
+                asyncio.Semaphore(concurrency_limit)
+                if isinstance(concurrency_limit, int) and concurrency_limit > 0
+                else None
+            )
             counter_token = run_call_counter.set(self._track_api_call)
+            semaphore_token = run_sdk_semaphore.set(sdk_semaphore)
             try:
                 self._record_smoothing_metrics()
                 await self._collect_impl()
@@ -330,6 +338,7 @@ class MetricCollector(ABC):
                 raise
 
             finally:
+                run_sdk_semaphore.reset(semaphore_token)
                 run_call_counter.reset(counter_token)
                 # Also reached by a cancellation, which is how a timeout arrives.
                 if self.scheduler is not None:

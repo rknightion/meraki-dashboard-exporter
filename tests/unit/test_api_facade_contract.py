@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import importlib
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,7 @@ from meraki.api.organizations import Organizations
 from meraki.exceptions import APIError
 from meraki.session.sync import RestSession
 from prometheus_client import CollectorRegistry, Counter
+from pydantic import SecretStr
 
 from meraki_dashboard_exporter.api.client import AsyncMerakiClient
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
@@ -30,7 +32,10 @@ from meraki_dashboard_exporter.core.api_facade import (
     run_call_counter,
 )
 from meraki_dashboard_exporter.core.collector import MetricCollector
+from meraki_dashboard_exporter.core.config import Settings
+from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.core.error_handling import DataValidationError, RetryableAPIError
+from meraki_dashboard_exporter.core.rate_limiter import OrgRateLimiter
 from meraki_dashboard_exporter.services.inventory import OrganizationInventory
 from tests.helpers.mock_api import MockAPIBuilder
 
@@ -875,3 +880,108 @@ async def test_paginated_fetch_deadline_leaves_no_worker_thread_paging(items_sha
     # Give an abandoned SDK page loop ample time to reach the later pages.
     await asyncio.sleep(0.6)
     assert session.requested_pages == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_sdk_semaphore_gates_rate_limiter_acquire_and_releases_before_retry_sleep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Queued calls cannot bank rate-limiter tokens ahead of semaphore admission."""
+    settings = Settings(meraki=MerakiSettings(api_key=SecretStr("a" * 40)))
+    settings.api.rate_limit_enabled = True
+    settings.api.rate_limit_requests_per_second = 10.0
+    settings.api.rate_limit_burst = 1
+    settings.api.rate_limit_shared_fraction = 1.0
+    settings.api.rate_limit_jitter_ratio = 0.0
+    settings.api.max_retries = 1
+
+    limiter = OrgRateLimiter(settings)
+    sdk_semaphore = asyncio.Semaphore(1)
+    facade = MerakiApiFacade(
+        settings=settings,
+        rate_limiter=limiter,
+        sdk_semaphore=sdk_semaphore,
+    )
+
+    events: list[str] = []
+    acquired_while_locked: list[bool] = []
+    orig_acquire = limiter.acquire
+
+    async def tracked_acquire(org_id: str | None = None, endpoint: str = "unknown") -> float:
+        acquired_while_locked.append(sdk_semaphore.locked())
+        events.append(f"acquire:{endpoint}")
+        return await orig_acquire(org_id, endpoint)
+
+    monkeypatch.setattr(limiter, "acquire", tracked_acquire)
+
+    first_entered = threading.Event()
+    release_first = threading.Event()
+
+    def get_organization(org_id: str) -> dict[str, str]:
+        events.append("exec:getOrganization")
+        first_entered.set()
+        release_first.wait(timeout=5.0)
+        return {"id": org_id}
+
+    def get_organizations() -> list[dict[str, str]]:
+        events.append("exec:getOrganizations")
+        return [{"id": "org-1"}]
+
+    get_organization.__name__ = "getOrganization"
+    get_organizations.__name__ = "getOrganizations"
+
+    task1 = asyncio.create_task(facade.call(get_organization, "org-1", expect=dict))
+    while not first_entered.is_set():
+        await asyncio.sleep(0.005)
+
+    task2 = asyncio.create_task(facade.call(get_organizations, expect=list))
+    # Give task2 ample event-loop turns to attempt limiter.acquire if it were outside the semaphore.
+    await asyncio.sleep(0.05)
+
+    assert sdk_semaphore.locked()
+    assert events == ["acquire:getOrganization", "exec:getOrganization"]
+    assert acquired_while_locked == [True]
+
+    release_first.set()
+    assert await task1 == {"id": "org-1"}
+    assert await task2 == [{"id": "org-1"}]
+
+    assert events == [
+        "acquire:getOrganization",
+        "exec:getOrganization",
+        "acquire:getOrganizations",
+        "exec:getOrganizations",
+    ]
+    assert acquired_while_locked == [True, True]
+
+    # Verify the semaphore slot is released before retry backoff sleep.
+    sleep_locked_states: list[bool] = []
+
+    async def tracked_sleep(_delay: float) -> None:
+        sleep_locked_states.append(sdk_semaphore.locked())
+
+    monkeypatch.setattr(
+        "meraki_dashboard_exporter.core.api_facade.asyncio.sleep",
+        tracked_sleep,
+    )
+    retry_facade = MerakiApiFacade(
+        settings=settings,
+        rate_limiter=_counting_limiter(),
+        sdk_semaphore=sdk_semaphore,
+    )
+
+    attempts = 0
+
+    def flaky_get_orgs() -> list[dict[str, str]]:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise APIError(
+                {"tags": ["organizations"], "operation": "getOrganizations"},
+                _FakePageResponse(429, {"errors": ["throttled"]}, {}),
+            )
+        return [{"id": "org-1"}]
+
+    flaky_get_orgs.__name__ = "getOrganizations"
+    assert await retry_facade.call(flaky_get_orgs, expect=list) == [{"id": "org-1"}]
+    assert sleep_locked_states == [False]
