@@ -6,6 +6,7 @@ get-organization-devices-availabilities. "Metrics page" means docs/metrics/metri
 
 from __future__ import annotations
 
+import asyncio
 import math
 import time
 from datetime import UTC, datetime
@@ -26,7 +27,7 @@ from meraki_dashboard_exporter.core.error_handling import (
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 from meraki_dashboard_exporter.core.network_filter import NetworkFilter
 from meraki_dashboard_exporter.core.org_health import OrgHealthTracker
-from meraki_dashboard_exporter.core.scheduler import EndpointScheduler
+from meraki_dashboard_exporter.core.scheduler import EndpointGroupName, EndpointScheduler
 from meraki_dashboard_exporter.core.webhook_handler import WebhookHandler, WebhookOutcome
 from meraki_dashboard_exporter.services.inventory import OrganizationInventory
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
@@ -1691,3 +1692,285 @@ class TestFamilies(DeviceBehaviour):
             )
             == 1
         )
+
+
+class _HTTPError(Exception):
+    def __init__(self, status: int) -> None:
+        self.status = status
+        super().__init__(f"HTTP {status}")
+
+
+class TestOrgSubCollectionConcurrency(DeviceBehaviour):
+    """Org-wide device sub-collections run with bounded concurrency and StepRunner isolation."""
+
+    async def test_org_subcollections_overlap_within_concurrency_limit(
+        self,
+        collector,
+        dashboard,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Org-wide sub-collections overlap up to concurrency_limit with wall-clock speedup."""
+        settings.api.concurrency_limit = 3
+        fleet = [
+            device(SWITCH),
+            device(AP, "MR56", "wireless"),
+            device("Q2XX-0000-0003", "MX68", "appliance"),
+            device("Q2XX-0000-0004", "MG41", "cellularGateway"),
+            device("Q2XX-0000-0005", "MV12", "camera"),
+        ]
+        serve(dashboard, fleet)
+
+        active = 0
+        peak_active = 0
+        enters: list[float] = []
+        exits: list[float] = []
+        durations: list[float] = []
+        step_delay = 0.04
+
+        targets = [
+            (collector.ms_collector, "collect_memory_metrics"),
+            (collector.mr_collector, "collect_wireless_clients"),
+            (collector.mr_collector, "collect_ethernet_status"),
+            (collector.mr_collector, "collect_packet_loss"),
+            (collector.ms_collector, "collect_port_overview"),
+            (collector.ms_power_collector, "collect_power_modules"),
+            (collector.mx_collector, "collect_uplink_statuses"),
+            (collector.mg_collector, "collect_uplink_statuses"),
+            (collector.mv_collector, "collect_onboarding_statuses"),
+        ]
+
+        for owner, attr in targets:
+            original = getattr(owner, attr)
+
+            async def wrapped(
+                *args: Any,
+                _orig: Any = original,
+                **kwargs: Any,
+            ) -> Any:
+                nonlocal active, peak_active
+                active += 1
+                peak_active = max(peak_active, active)
+                start = time.monotonic()
+                enters.append(start)
+                try:
+                    await asyncio.sleep(step_delay)
+                    return await _orig(*args, **kwargs)
+                finally:
+                    end = time.monotonic()
+                    exits.append(end)
+                    durations.append(end - start)
+                    active -= 1
+
+            monkeypatch.setattr(owner, attr, wrapped)
+
+        result = await collector._collect_org_devices("1", "Org")
+
+        assert result is not None
+        assert len(durations) == len(targets)
+        assert peak_active > 1
+        assert peak_active == settings.api.concurrency_limit
+        wall_span = max(exits) - min(enters)
+        assert wall_span < sum(durations) * 0.6
+
+    @pytest.mark.parametrize("stacks_fails", [False, True])
+    async def test_ms_stacks_finishes_before_stp_priorities_starts(
+        self,
+        collector,
+        dashboard,
+        monkeypatch: pytest.MonkeyPatch,
+        stacks_fails: bool,
+    ) -> None:
+        """collect_stacks completes (or fails cleanly) before collect_stp_priorities starts."""
+        serve(dashboard, [device()])
+        events: list[str] = []
+        tracked: list[ErrorCategory] = []
+
+        orig_track = collector._track_error
+        monkeypatch.setattr(
+            collector,
+            "_track_error",
+            lambda cat: (tracked.append(cat), orig_track(cat))[1],
+        )
+
+        orig_stacks = collector.ms_stack_collector.collect_for_org
+        orig_stp = collector.ms_collector.collect_stp_priorities
+        orig_memory = collector.ms_collector.collect_memory_metrics
+
+        async def wrapped_stacks(*args: Any, **kwargs: Any) -> Any:
+            events.append("stacks_start")
+            try:
+                await asyncio.sleep(0.03)
+                if stacks_fails:
+                    raise _HTTPError(503)
+                return await orig_stacks(*args, **kwargs)
+            finally:
+                events.append("stacks_end")
+
+        async def wrapped_stp(*args: Any, **kwargs: Any) -> Any:
+            events.append("stp_start")
+            try:
+                return await orig_stp(*args, **kwargs)
+            finally:
+                events.append("stp_end")
+
+        async def wrapped_memory(*args: Any, **kwargs: Any) -> Any:
+            events.append("mem_start")
+            try:
+                await asyncio.sleep(0.03)
+                return await orig_memory(*args, **kwargs)
+            finally:
+                events.append("mem_end")
+
+        monkeypatch.setattr(collector.ms_stack_collector, "collect_for_org", wrapped_stacks)
+        monkeypatch.setattr(collector.ms_collector, "collect_stp_priorities", wrapped_stp)
+        monkeypatch.setattr(collector.ms_collector, "collect_memory_metrics", wrapped_memory)
+
+        await collector._collect_org_devices("1", "Org")
+
+        assert events.index("stacks_end") < events.index("stp_start")
+        assert "stp_end" in events
+        assert "mem_end" in events
+        if stacks_fails:
+            assert ErrorCategory.API_SERVER_ERROR in tracked
+
+    async def test_mx_vpn_gate_evaluated_once_per_cycle(
+        self,
+        dashboard,
+        settings: Settings,
+        isolated_registry,
+        inventory: OrganizationInventory,
+        rate_limiter,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """MX_VPN gate is evaluated once per cycle and the same due flag feeds both calls."""
+        rate_limiter.effective_rate_per_second.return_value = 10.0
+        scheduler = EndpointScheduler(settings, rate_limiter)
+        scheduler.register_groups(DeviceCollector.endpoint_groups)
+        collector = DeviceCollector(
+            api=dashboard.api,
+            settings=settings,
+            registry=isolated_registry,
+            inventory=inventory,
+            rate_limiter=rate_limiter,
+            scheduler=scheduler,
+        )
+
+        serve(dashboard, [device(model="MX68", product="appliance")])
+        dashboard.reply("getOrganizationApplianceVpnStatuses", [])
+        dashboard.reply("getOrganizationApplianceVpnStats", [])
+
+        vpn_gate_results: list[bool] = []
+        collect_due_args: list[bool] = []
+        stats_due_args: list[bool] = []
+
+        orig_should_run = collector._should_run_group
+        orig_vpn_collect = collector.mx_collector.vpn_collector.collect
+        orig_vpn_stats = collector.mx_collector.vpn_collector.collect_vpn_stats
+
+        def tracked_should_run(group: EndpointGroupName) -> bool:
+            result = orig_should_run(group)
+            if group is EndpointGroupName.MX_VPN:
+                vpn_gate_results.append(result)
+            return result
+
+        async def tracked_vpn_collect(org_id: str, org_name: str, *, due: bool = True) -> Any:
+            collect_due_args.append(due)
+            return await orig_vpn_collect(org_id, org_name, due=due)
+
+        async def tracked_vpn_stats(org_id: str, org_name: str, *, due: bool = True) -> Any:
+            stats_due_args.append(due)
+            return await orig_vpn_stats(org_id, org_name, due=due)
+
+        monkeypatch.setattr(collector, "_should_run_group", tracked_should_run)
+        monkeypatch.setattr(collector.mx_collector.vpn_collector, "collect", tracked_vpn_collect)
+        monkeypatch.setattr(
+            collector.mx_collector.vpn_collector, "collect_vpn_stats", tracked_vpn_stats
+        )
+
+        await collector.collect()
+        await inventory.invalidate()
+        await collector.collect()
+
+        assert vpn_gate_results == [True, False]
+        assert collect_due_args == [True, False]
+        assert stats_due_args == [True, False]
+
+    @pytest.mark.parametrize(
+        ("owner_attr", "method_name", "exc_factory", "expected_category"),
+        [
+            (
+                "mr_collector",
+                "collect_wireless_clients",
+                lambda: _HTTPError(503),
+                ErrorCategory.API_SERVER_ERROR,
+            ),
+            (
+                "mv_collector",
+                "collect_onboarding_statuses",
+                lambda: RuntimeError("onboarding failed"),
+                ErrorCategory.UNKNOWN,
+            ),
+        ],
+    )
+    async def test_failing_subcollection_isolated_and_does_not_cancel_siblings(
+        self,
+        collector,
+        dashboard,
+        published,
+        monkeypatch: pytest.MonkeyPatch,
+        owner_attr: str,
+        method_name: str,
+        exc_factory: Any,
+        expected_category: ErrorCategory,
+    ) -> None:
+        """A single failing org-wide step records its category and lets siblings publish."""
+        mx_serial = "Q2XX-0000-0003"
+        mg_serial = "Q2XX-0000-0004"
+        mv_serial = "Q2XX-0000-0005"
+        serve(
+            dashboard,
+            [
+                device(SWITCH),
+                device(AP, "MR56", "wireless"),
+                device(mx_serial, "MX68", "appliance"),
+                device(mg_serial, "MG41", "cellularGateway"),
+                device(mv_serial, "MV12", "camera"),
+            ],
+        )
+        dashboard.reply(MEMORY, {"items": [memory(interval())]})
+        dashboard.reply(APPLIANCE, uplinks(mx_serial))
+        dashboard.reply(GATEWAY, uplinks(mg_serial))
+
+        tracked: list[ErrorCategory] = []
+        orig_track = collector._track_error
+        monkeypatch.setattr(
+            collector,
+            "_track_error",
+            lambda cat: (tracked.append(cat), orig_track(cat))[1],
+        )
+
+        async def fail_fast(*_args: Any, **_kwargs: Any) -> None:
+            raise exc_factory()
+
+        monkeypatch.setattr(getattr(collector, owner_attr), method_name, fail_fast)
+
+        for owner, attr in (
+            (collector.ms_collector, "collect_memory_metrics"),
+            (collector.mx_collector, "collect_uplink_statuses"),
+            (collector.mg_collector, "collect_uplink_statuses"),
+        ):
+            original = getattr(owner, attr)
+
+            async def delayed(*args: Any, _orig: Any = original, **kwargs: Any) -> Any:
+                await asyncio.sleep(0.03)
+                return await _orig(*args, **kwargs)
+
+            monkeypatch.setattr(owner, attr, delayed)
+
+        await collector._collect_org_devices("1", "Org")
+
+        assert expected_category in tracked
+        assert published.value(TOTAL, serial=SWITCH) == 400 * 1024
+        assert published.value("meraki_mx_uplink_info", serial=mx_serial) == 1
+        assert published.value("meraki_mg_uplink_status_info", serial=mg_serial) == 1

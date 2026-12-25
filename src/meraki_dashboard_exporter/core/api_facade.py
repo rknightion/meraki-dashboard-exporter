@@ -35,6 +35,11 @@ _FACADE_RETRY_JITTER_RATIO = 0.2
 run_call_counter: ContextVar[Callable[[str], None] | None] = ContextVar(
     "run_call_counter", default=None
 )
+# Bounds total concurrent outbound SDK requests inside a single collector run,
+# including nested ManagedTaskGroups in sub-collectors (#1516).
+run_sdk_semaphore: ContextVar[asyncio.Semaphore | None] = ContextVar(
+    "run_sdk_semaphore", default=None
+)
 
 
 class FacadeRateLimitExhaustedError(RetryableAPIError):
@@ -76,11 +81,13 @@ class MerakiApiFacade:
         settings: Any | None = None,
         rate_limiter: Any | None = None,
         count_call: Callable[[str], None] | None = None,
+        sdk_semaphore: asyncio.Semaphore | None = None,
     ) -> None:
         """Bind the facade to the settings, limiter and call counter of its owner."""
         self._settings = settings
         self._rate_limiter = rate_limiter
         self._count_call = count_call
+        self._sdk_semaphore = sdk_semaphore
         self._ensure_metrics()
 
     @classmethod
@@ -214,12 +221,17 @@ class MerakiApiFacade:
         retry_after_cap = _numeric_setting(self._settings, "retry_after_max_seconds", 60.0)
         limiter = self._rate_limiter
         assert limiter is not None
+        semaphore = self._sdk_semaphore or run_sdk_semaphore.get()
         attempt = 0
         while True:
             await limiter.acquire(org_id, operation)
             http_status = None
             try:
-                response = await asyncio.get_running_loop().run_in_executor(None, request)
+                if semaphore is not None:
+                    async with semaphore:
+                        response = await asyncio.get_running_loop().run_in_executor(None, request)
+                else:
+                    response = await asyncio.get_running_loop().run_in_executor(None, request)
                 # Both SDK calls and page requests return decoded bodies on HTTP success.
                 # Record that outcome even if the body reports an error.
                 http_status = "200"
@@ -299,6 +311,7 @@ def facade_for(owner: Any) -> MerakiApiFacade:
         settings=settings,
         rate_limiter=limiter,
         count_call=count_call or run_call_counter.get(),
+        sdk_semaphore=run_sdk_semaphore.get(),
     )
 
 

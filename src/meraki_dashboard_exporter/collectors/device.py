@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Coroutine
 from contextvars import ContextVar
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from ..core.api_facade import run_sdk_semaphore
 from ..core.async_utils import ManagedTaskGroup
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
@@ -700,6 +702,11 @@ class DeviceCollector(MetricCollector):
         # org per cycle, on every control-flow path, before the raise propagates.
         device_failed = False
         failure_category: ErrorCategory | None = None
+        semaphore_token = None
+        if run_sdk_semaphore.get() is None:
+            concurrency_limit = getattr(self.settings.api, "concurrency_limit", None)
+            if isinstance(concurrency_limit, int) and concurrency_limit > 0:
+                semaphore_token = run_sdk_semaphore.set(asyncio.Semaphore(concurrency_limit))
         try:
             with LogContext(org_id=org_id):
                 # Local device lookup map - must not be an instance attribute
@@ -988,10 +995,18 @@ class DeviceCollector(MetricCollector):
                 "Failed to aggregate POE metrics",
                 lambda: self._aggregate_network_poe(org_id, org_name, devices),
             )
-            await run(
-                "Failed to collect memory metrics",
-                lambda: self.ms_collector.collect_memory_metrics(org_id, org_name, device_lookup),
-            )
+
+            sub_steps: list[tuple[str, Callable[[], Coroutine[Any, Any, Any]]]] = [
+                (
+                    "memory_metrics",
+                    lambda: run(
+                        "Failed to collect memory metrics",
+                        lambda: self.ms_collector.collect_memory_metrics(
+                            org_id, org_name, device_lookup
+                        ),
+                    ),
+                ),
+            ]
 
             # Collect MR-specific metrics. Gate on productType == "wireless" in addition
             # to the "MR"-prefixed model check so Catalyst APs (productType "wireless",
@@ -1003,8 +1018,7 @@ class DeviceCollector(MetricCollector):
                 if d.get("model", "").startswith(DeviceType.MR)
                 or d.get("productType") == "wireless"
             ):
-                # Use MR collector for all MR-specific metrics
-                await self._collect_mr_specific_metrics(org_id, org_name, devices, device_lookup)
+                sub_steps.extend(self._mr_org_steps(org_id, org_name, devices, device_lookup, run))
 
             # Collect MS-specific metrics. Gate on productType == "switch" in addition
             # to the "MS"-prefixed model check so Meraki-managed Catalyst switches
@@ -1016,13 +1030,11 @@ class DeviceCollector(MetricCollector):
                 for d in devices
                 if d.get("model", "").startswith(DeviceType.MS) or d.get("productType") == "switch"
             ):
-                await run(
-                    "Failed to collect switch port overview",
-                    lambda: self.ms_collector.collect_port_overview(org_id, org_name),
+                sub_steps.extend(
+                    self._ms_org_steps(
+                        org_id, org_name, device_lookup, run, include_port_overview=True
+                    )
                 )
-
-                # Use MS collector for all MS-specific metrics
-                await self._collect_ms_specific_metrics(org_id, org_name, devices, device_lookup)
 
             # Collect MX-specific metrics
             if any(
@@ -1031,15 +1043,29 @@ class DeviceCollector(MetricCollector):
                 if d.get("model", "").startswith(DeviceType.MX)
                 or d.get("productType") == "appliance"
             ):
-                await self._collect_mx_specific_metrics(org_id, org_name, device_lookup)
+                sub_steps.extend(self._mx_org_steps(org_id, org_name, device_lookup, run))
 
             # Collect MG-specific metrics
             if any(d for d in devices if d.get("model", "").startswith(DeviceType.MG)):
-                await self._collect_mg_specific_metrics(org_id, org_name, device_lookup)
+                sub_steps.extend(self._mg_org_steps(org_id, org_name, device_lookup, run))
 
             # Collect MV-specific org-wide metrics (#306)
             if any(d for d in devices if d.get("model", "").startswith(DeviceType.MV)):
-                await self.mv_collector.collect_onboarding_statuses(org_id, org_name)
+                sub_steps.append((
+                    "mv_onboarding_statuses",
+                    lambda: run(
+                        "Failed to collect MV onboarding statuses",
+                        lambda: self.mv_collector.collect_onboarding_statuses(org_id, org_name),
+                    ),
+                ))
+
+            async with ManagedTaskGroup(
+                name=f"device_org_subcollections_{org_id}",
+                max_concurrency=self.settings.api.concurrency_limit,
+                raise_on_all_failed=False,
+            ) as group:
+                for step_name, step_fn in sub_steps:
+                    await group.create_task(step_fn(), name=step_name)
 
             if not all(device_lookup) or len(device_lookup) != len(devices):
                 return None
@@ -1050,6 +1076,8 @@ class DeviceCollector(MetricCollector):
             failure_category = exc.category
             raise
         finally:
+            if semaphore_token is not None:
+                run_sdk_semaphore.reset(semaphore_token)
             self._record_org_health_verdict(
                 org_id, org_name, success=not device_failed, category=failure_category
             )
@@ -1170,6 +1198,261 @@ class DeviceCollector(MetricCollector):
             self._mark_group_ran(EndpointGroupName.MS_PORT_USAGE)
         return answered
 
+    def _mr_org_steps(
+        self,
+        org_id: str,
+        org_name: str,
+        devices: list[dict[str, Any]],
+        device_lookup: dict[str, dict[str, Any]],
+        run: StepRunner,
+    ) -> list[tuple[str, Callable[[], Coroutine[Any, Any, Any]]]]:
+        """Build org-wide MR collection steps wrapped in StepRunner."""
+        mr = self.mr_collector
+
+        async def collect_connection_stats() -> None:
+            networks = await self.inventory.get_networks(org_id)
+            if networks:
+                await mr.collect_connection_stats(org_id, org_name, networks, device_lookup)
+
+        return [
+            (
+                "mr_wireless_clients",
+                lambda: run(
+                    "Failed to collect wireless client counts",
+                    lambda: mr.collect_wireless_clients(org_id, org_name, device_lookup),
+                ),
+            ),
+            (
+                "mr_connection_stats",
+                lambda: run(
+                    "Failed to collect MR connection stats",
+                    collect_connection_stats,
+                ),
+            ),
+            (
+                "mr_ethernet_status",
+                lambda: run(
+                    "Failed to collect MR ethernet status",
+                    lambda: mr.collect_ethernet_status(org_id, org_name, device_lookup),
+                ),
+            ),
+            (
+                "mr_packet_loss",
+                lambda: run(
+                    "Failed to collect MR packet loss metrics",
+                    lambda: mr.collect_packet_loss(org_id, org_name, device_lookup),
+                ),
+            ),
+            (
+                "mr_cpu_load",
+                lambda: run(
+                    "Failed to collect MR CPU load metrics",
+                    lambda: mr.collect_cpu_load(org_id, org_name, devices),
+                ),
+            ),
+            (
+                "mr_ssid_status",
+                lambda: run(
+                    "Failed to collect MR SSID status metrics",
+                    lambda: mr.collect_ssid_status(org_id, org_name, device_lookup),
+                ),
+            ),
+            (
+                "mr_ssid_usage",
+                lambda: run(
+                    "Failed to collect MR SSID usage metrics",
+                    lambda: mr.collect_ssid_usage(org_id, org_name),
+                ),
+            ),
+        ]
+
+    def _ms_org_steps(
+        self,
+        org_id: str,
+        org_name: str,
+        device_lookup: dict[str, dict[str, Any]],
+        run: StepRunner,
+        *,
+        include_port_overview: bool = False,
+    ) -> list[tuple[str, Callable[[], Coroutine[Any, Any, Any]]]]:
+        """Build org-wide MS collection steps, keeping stacks before STP."""
+
+        async def collect_stacks() -> None:
+            networks = await self.inventory.get_networks(org_id)
+            await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
+
+        async def collect_stacks_and_stp() -> None:
+            # STP needs the stack members.
+            await run("Failed to collect switch stack metrics", collect_stacks)
+            await run(
+                "Failed to collect STP priorities",
+                lambda: self.ms_collector.collect_stp_priorities(org_id, org_name, device_lookup),
+            )
+
+        steps: list[tuple[str, Callable[[], Coroutine[Any, Any, Any]]]] = []
+        if include_port_overview:
+            steps.append((
+                "ms_port_overview",
+                lambda: run(
+                    "Failed to collect switch port overview",
+                    lambda: self.ms_collector.collect_port_overview(org_id, org_name),
+                ),
+            ))
+        steps.extend([
+            ("ms_stacks_and_stp", collect_stacks_and_stp),
+            (
+                "ms_power_modules",
+                lambda: run(
+                    "Failed to collect MS power module statuses",
+                    lambda: self.ms_power_collector.collect_power_modules(
+                        org_id, org_name, device_lookup
+                    ),
+                ),
+            ),
+        ])
+        return steps
+
+    async def _collect_mx_firewall_networks(
+        self,
+        org_id: str,
+        org_name: str,
+        device_lookup: dict[str, dict[str, Any]],
+    ) -> None:
+        """Collect MX firewall rules per appliance network with bounded concurrency."""
+        networks = await self.inventory.get_networks(org_id)
+        vmx_only_by_network: dict[str, bool] = {}
+        for info in device_lookup.values():
+            network_id = info.get("network_id")
+            if not network_id or info.get("device_type") not in _MX_NETWORK_TYPES:
+                continue
+            is_vmx = str(info.get("model") or "").upper().startswith("VMX")
+            vmx_only_by_network[network_id] = is_vmx and vmx_only_by_network.get(network_id, True)
+        if not vmx_only_by_network:
+            return
+        network_map = {n["id"]: n.get("name", n["id"]) for n in networks}
+        settings = getattr(self, "settings", None)
+        max_concurrency = settings.api.concurrency_limit if settings is not None else None
+        async with ManagedTaskGroup(
+            name="mx_firewall_networks",
+            max_concurrency=max_concurrency,
+        ) as group:
+            for network_id, vmx_only in vmx_only_by_network.items():
+                network_name = network_map.get(network_id, network_id)
+                await group.create_task(
+                    self.mx_collector.firewall_collector.collect_for_network(
+                        org_id, org_name, network_id, network_name, vmx_only=vmx_only
+                    ),
+                    name=f"fw_{network_id}",
+                )
+
+    def _mx_org_steps(
+        self,
+        org_id: str,
+        org_name: str,
+        device_lookup: dict[str, dict[str, Any]],
+        run: StepRunner,
+    ) -> list[tuple[str, Callable[[], Coroutine[Any, Any, Any]]]]:
+        """Build org-wide MX collection steps, evaluating the MX_VPN gate once."""
+        # The mx_vpn group covers BOTH the VpnStatuses call (collect) and the
+        # VpnStats call (collect_vpn_stats). Evaluate the gate ONCE here and
+        # thread the result into both — ``_should_run_group`` mutates the
+        # scheduler's attempt clock, so a second call would read as a failed
+        # retry and suppress the pair mid-cycle (#631).
+        mx_vpn_due = self._should_run_group(EndpointGroupName.MX_VPN)
+        return [
+            (
+                "mx_uplink_statuses",
+                lambda: run(
+                    "Failed to collect MX uplink statuses",
+                    lambda: self.mx_collector.collect_uplink_statuses(
+                        org_id, org_name, device_lookup
+                    ),
+                ),
+            ),
+            (
+                "mx_uplink_loss_latency",
+                lambda: run(
+                    "Failed to collect MX uplink loss and latency",
+                    lambda: self.mx_uplink_health_collector.collect_uplink_loss_latency(
+                        org_id, org_name, device_lookup
+                    ),
+                ),
+            ),
+            (
+                "mx_uplink_usage",
+                lambda: run(
+                    "Failed to collect MX uplink usage",
+                    lambda: self.mx_uplink_usage_collector.collect_uplink_usage(
+                        org_id, org_name, device_lookup
+                    ),
+                ),
+            ),
+            (
+                "mx_ha_redundancy",
+                lambda: run(
+                    "Failed to collect MX HA redundancy",
+                    lambda: self.mx_ha_collector.collect_redundancy(
+                        org_id, org_name, device_lookup
+                    ),
+                ),
+            ),
+            (
+                "mx_vpn",
+                lambda: run(
+                    "Failed to collect MX VPN metrics",
+                    lambda: self.mx_collector.vpn_collector.collect(
+                        org_id, org_name, due=mx_vpn_due
+                    ),
+                ),
+            ),
+            (
+                "mx_vpn_stats",
+                lambda: run(
+                    "Failed to collect MX VPN stats",
+                    lambda: self.mx_collector.vpn_collector.collect_vpn_stats(
+                        org_id, org_name, due=mx_vpn_due
+                    ),
+                ),
+            ),
+            (
+                "mx_security_events",
+                lambda: run(
+                    "Failed to collect MX security events",
+                    lambda: self.mx_collector.firewall_collector.collect_org_security_events(
+                        org_id, org_name
+                    ),
+                ),
+            ),
+            (
+                "mx_firewall_networks",
+                lambda: run(
+                    "Failed to collect MX firewall metrics",
+                    lambda: self._collect_mx_firewall_networks(org_id, org_name, device_lookup),
+                ),
+            ),
+        ]
+
+    def _mg_org_steps(
+        self,
+        org_id: str,
+        org_name: str,
+        device_lookup: dict[str, dict[str, Any]],
+        run: StepRunner,
+    ) -> list[tuple[str, Callable[[], Coroutine[Any, Any, Any]]]]:
+        """Build org-wide MG collection steps wrapped in StepRunner."""
+        return [
+            (
+                "mg_uplink_statuses",
+                lambda: run(
+                    "Failed to collect MG-specific metrics",
+                    lambda: self.mg_collector.collect_uplink_statuses(
+                        org_id, org_name, device_lookup
+                    ),
+                    org_id=org_id,
+                ),
+            ),
+        ]
+
     @trace_method("collect.mr_metrics")
     async def _collect_mr_specific_metrics(
         self,
@@ -1193,41 +1476,11 @@ class DeviceCollector(MetricCollector):
 
         """
         try:
-            # Get networks for connection stats collection
-            networks = await self.inventory.get_networks(org_id)
-
             run = StepRunner(logger.exception, self._track_error)
-            mr = self.mr_collector
-            await run(
-                "Failed to collect wireless client counts",
-                lambda: mr.collect_wireless_clients(org_id, org_name, device_lookup),
-            )
-            if networks:
-                await run(
-                    "Failed to collect MR connection stats",
-                    lambda: mr.collect_connection_stats(org_id, org_name, networks, device_lookup),
-                )
-            await run(
-                "Failed to collect MR ethernet status",
-                lambda: mr.collect_ethernet_status(org_id, org_name, device_lookup),
-            )
-            await run(
-                "Failed to collect MR packet loss metrics",
-                lambda: mr.collect_packet_loss(org_id, org_name, device_lookup),
-            )
-            await run(
-                "Failed to collect MR CPU load metrics",
-                lambda: mr.collect_cpu_load(org_id, org_name, devices),
-            )
-            await run(
-                "Failed to collect MR SSID status metrics",
-                lambda: mr.collect_ssid_status(org_id, org_name, device_lookup),
-            )
-            await run(
-                "Failed to collect MR SSID usage metrics",
-                lambda: mr.collect_ssid_usage(org_id, org_name),
-            )
-
+            for _step_name, step_fn in self._mr_org_steps(
+                org_id, org_name, devices, device_lookup, run
+            ):
+                await step_fn()
         except Exception as exc:
             logger.exception(
                 "Failed to collect MR-specific metrics",
@@ -1257,25 +1510,10 @@ class DeviceCollector(MetricCollector):
             Device lookup table keyed by serial.
 
         """
-
-        async def collect_stacks() -> None:
-            networks = await self.inventory.get_networks(org_id)
-            await self.ms_stack_collector.collect_for_org(org_id, org_name, networks)
-
         try:
             run = StepRunner(logger.exception, self._track_error)
-            # STP needs the stack members.
-            await run("Failed to collect switch stack metrics", collect_stacks)
-            await run(
-                "Failed to collect STP priorities",
-                lambda: self.ms_collector.collect_stp_priorities(org_id, org_name, device_lookup),
-            )
-            await run(
-                "Failed to collect MS power module statuses",
-                lambda: self.ms_power_collector.collect_power_modules(
-                    org_id, org_name, device_lookup
-                ),
-            )
+            for _step_name, step_fn in self._ms_org_steps(org_id, org_name, device_lookup, run):
+                await step_fn()
         except Exception as exc:
             logger.exception(
                 "Failed to collect MS-specific metrics",
@@ -1304,80 +1542,8 @@ class DeviceCollector(MetricCollector):
         """
         try:
             run = StepRunner(logger.exception, self._track_error)
-            await run(
-                "Failed to collect MX uplink statuses",
-                lambda: self.mx_collector.collect_uplink_statuses(org_id, org_name, device_lookup),
-            )
-            await run(
-                "Failed to collect MX uplink loss and latency",
-                lambda: self.mx_uplink_health_collector.collect_uplink_loss_latency(
-                    org_id, org_name, device_lookup
-                ),
-            )
-            await run(
-                "Failed to collect MX uplink usage",
-                lambda: self.mx_uplink_usage_collector.collect_uplink_usage(
-                    org_id, org_name, device_lookup
-                ),
-            )
-            await run(
-                "Failed to collect MX HA redundancy",
-                lambda: self.mx_ha_collector.collect_redundancy(org_id, org_name, device_lookup),
-            )
-
-            # The mx_vpn group covers BOTH the VpnStatuses call (collect) and the
-            # VpnStats call (collect_vpn_stats). Evaluate the gate ONCE here and
-            # thread the result into both — ``_should_run_group`` mutates the
-            # scheduler's attempt clock, so a second call would read as a failed
-            # retry and suppress the pair mid-cycle (#631).
-            mx_vpn_due = self._should_run_group(EndpointGroupName.MX_VPN)
-
-            await run(
-                "Failed to collect MX VPN metrics",
-                lambda: self.mx_collector.vpn_collector.collect(org_id, org_name, due=mx_vpn_due),
-            )
-            await run(
-                "Failed to collect MX VPN stats",
-                lambda: self.mx_collector.vpn_collector.collect_vpn_stats(
-                    org_id, org_name, due=mx_vpn_due
-                ),
-            )
-            await run(
-                "Failed to collect MX security events",
-                lambda: self.mx_collector.firewall_collector.collect_org_security_events(
-                    org_id, org_name
-                ),
-            )
-
-            # Collect firewall rules (SLOW tier: per-network API calls)
-            try:
-                networks = await self.inventory.get_networks(org_id)
-                vmx_only_by_network: dict[str, bool] = {}
-                for info in device_lookup.values():
-                    network_id = info.get("network_id")
-                    if not network_id or info.get("device_type") not in _MX_NETWORK_TYPES:
-                        continue
-                    is_vmx = str(info.get("model") or "").upper().startswith("VMX")
-                    vmx_only_by_network[network_id] = is_vmx and vmx_only_by_network.get(
-                        network_id, True
-                    )
-                network_map = {n["id"]: n.get("name", n["id"]) for n in networks}
-                async with ManagedTaskGroup(
-                    name="mx_firewall_networks",
-                    max_concurrency=self.settings.api.concurrency_limit,
-                ) as group:
-                    for network_id, vmx_only in vmx_only_by_network.items():
-                        network_name = network_map.get(network_id, network_id)
-                        await group.create_task(
-                            self.mx_collector.firewall_collector.collect_for_network(
-                                org_id, org_name, network_id, network_name, vmx_only=vmx_only
-                            ),
-                            name=f"fw_{network_id}",
-                        )
-            except Exception as exc:
-                logger.exception("Failed to collect MX firewall metrics")
-                self._track_error(categorize_error(exc))
-
+            for _step_name, step_fn in self._mx_org_steps(org_id, org_name, device_lookup, run):
+                await step_fn()
         except Exception as exc:
             logger.exception(
                 "Failed to collect MX-specific metrics",
@@ -1405,11 +1571,8 @@ class DeviceCollector(MetricCollector):
 
         """
         run = StepRunner(logger.exception, self._track_error)
-        await run(
-            "Failed to collect MG-specific metrics",
-            lambda: self.mg_collector.collect_uplink_statuses(org_id, org_name, device_lookup),
-            org_id=org_id,
-        )
+        for _step_name, step_fn in self._mg_org_steps(org_id, org_name, device_lookup, run):
+            await step_fn()
 
     def _get_device_type(self, device: dict[str, Any]) -> str:
         """Get device type from device model.
