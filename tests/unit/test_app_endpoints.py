@@ -634,6 +634,90 @@ class TestMetricsEndpoint:
             assert not raw_plain.startswith(b"\x1f\x8b")
             assert b"# HELP" in raw_plain or b"# TYPE" in raw_plain
 
+    @pytest.mark.parametrize(
+        "accept_header",
+        [
+            "application/openmetrics-text;q=0, text/plain;q=1",
+            "application/openmetrics-text;version=1.0.0;q=0, */*;q=0.5",
+            "text/plain;q=1, application/openmetrics-text;q=0.5",
+            "application/openmetrics-text;version=1.0.0;q=0",
+            "application/openmetrics-text;version=1.0.0;q=0, application/openmetrics-text;version=0.0.1;q=0.5",
+            "application/openmetrics-text;version=1.0.0;q=0, application/openmetrics-text;q=0.5",
+            "application/openmetrics-text;version=1.0.0;q=0.4, application/openmetrics-text;version=0.0.1;q=0.8, text/plain;q=0.6",
+            "application/openmetrics-text;q=invalid",
+            "application/openmetrics-text;q=1.5",
+            "application/openmetrics-text;q=-0.1",
+            "*/*",
+        ],
+    )
+    def test_metrics_accept_quality_negotiation_rejects_or_deprioritizes_openmetrics(
+        self, app_client: TestClient, accept_header: str
+    ) -> None:
+        """q=0, lower-q OpenMetrics, or malformed q falls back to Prometheus text."""
+        response = app_client.get(
+            "/metrics",
+            headers={"Accept": accept_header, "Accept-Encoding": "identity"},
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == CONTENT_TYPE_LATEST
+        assert response.headers["vary"] == "Accept, Accept-Encoding"
+        assert "content-encoding" not in response.headers
+        assert not response.text.endswith("# EOF\n")
+
+    @pytest.mark.parametrize(
+        "accept_header",
+        [
+            (
+                "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0.6,"
+                "application/openmetrics-text;version=0.0.1;q=0.4,"
+                "text/plain;version=0.0.4;q=0.2,*/*;q=0.1"
+            ),
+            (
+                "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0.6,"
+                "application/openmetrics-text;version=0.0.1;q=0.4,"
+                "text/plain;version=1.0.0;escaping=allow-utf-8;q=0.3,"
+                "text/plain;version=0.0.4;q=0.2,*/*;q=0.1"
+            ),
+            "application/openmetrics-text; version=1.0.0; charset=utf-8",
+            "application/openmetrics-text;version=1.0.0;q=0.5, text/plain;q=0.5",
+        ],
+    )
+    def test_metrics_accept_quality_negotiation_allows_openmetrics_when_preferred(
+        self, app_client: TestClient, accept_header: str
+    ) -> None:
+        """Explicitly accepted OpenMetrics with q >= text/plain selects OpenMetrics."""
+        response = app_client.get(
+            "/metrics",
+            headers={"Accept": accept_header, "Accept-Encoding": "identity"},
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith(
+            "application/openmetrics-text; version=1.0.0"
+        )
+        assert response.headers["vary"] == "Accept, Accept-Encoding"
+        assert response.text.endswith("# EOF\n")
+
+    def test_metrics_accept_quality_negotiation_picks_highest_q_openmetrics_params(
+        self, app_client: TestClient
+    ) -> None:
+        """When multiple OpenMetrics ranges are accepted, highest q parameters win."""
+        response = app_client.get(
+            "/metrics",
+            headers={
+                "Accept": (
+                    "application/openmetrics-text;version=1.0.0;escaping=underscores;q=0.4, "
+                    "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0.8"
+                ),
+                "Accept-Encoding": "identity",
+            },
+        )
+
+        assert response.status_code == 200
+        assert "escaping=allow-utf-8" in response.headers["content-type"]
+        assert response.text.endswith("# EOF\n")
+
 
 # ---------------------------------------------------------------------------
 # Tests for POST /api/collectors/trigger
