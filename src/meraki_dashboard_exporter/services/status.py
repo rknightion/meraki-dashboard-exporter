@@ -107,6 +107,35 @@ class CollectorStatus:
     staleness: str
 
 
+def build_collector_display_state(
+    *,
+    total_successes: int,
+    total_failures: int,
+    is_running: bool,
+) -> dict[str, Any]:
+    """Compute HTML display metadata for a collector's run state (#1469).
+
+    Uses completed runs (``total_successes + total_failures``) so collectors
+    with no completed run yet render as ``PENDING`` or ``RUNNING`` with ``"-"``
+    instead of failing at ``0.0%`` / ``STALE``.
+    """
+    completed_runs = total_successes + total_failures
+    if completed_runs == 0:
+        return {
+            "has_completed_runs": False,
+            "completed_success_rate": None,
+            "rate_text": "-",
+            "display_state": "RUNNING" if is_running else "PENDING",
+        }
+    rate = round((total_successes / completed_runs) * 100, 1)
+    return {
+        "has_completed_runs": True,
+        "completed_success_rate": rate,
+        "rate_text": f"{rate:.1f}%",
+        "display_state": "RUNNING" if is_running else "COMPLETED",
+    }
+
+
 @dataclass
 class ApiHealthStatus:
     """Health status of API interactions."""

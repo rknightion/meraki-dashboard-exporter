@@ -49,7 +49,11 @@ from .core.webhook_handler import (
     WebhookOutcome,
     enforce_webhook_security,
 )
-from .services.status import StatusService, build_effective_config
+from .services.status import (
+    StatusService,
+    build_collector_display_state,
+    build_effective_config,
+)
 
 if TYPE_CHECKING:
     from .core.collector import MetricCollector
@@ -1280,10 +1284,16 @@ class ExporterApp:
                     collector_name = collector.__class__.__name__
                     health = exporter.collector_manager.collector_health.get(collector_name, {})
 
-                    # Calculate success rate
+                    # Calculate completed-run display state (#1469)
                     total_runs = health.get("total_runs", 0)
                     total_successes = health.get("total_successes", 0)
-                    success_rate = (total_successes / total_runs * 100) if total_runs > 0 else 0.0
+                    total_failures = health.get("total_failures", 0)
+                    is_running = exporter.collector_manager.is_collector_running(collector_name)
+                    display = build_collector_display_state(
+                        total_successes=total_successes,
+                        total_failures=total_failures,
+                        is_running=is_running,
+                    )
 
                     # Calculate last success age
                     last_success_time = health.get("last_success_time")
@@ -1303,12 +1313,10 @@ class ExporterApp:
                         "key": collector_name,
                         "cadence": f"{collector.collector_cadence_seconds():.0f}s",
                         "failure_streak": health.get("failure_streak", 0),
-                        "success_rate": f"{success_rate:.1f}",
                         "last_success": last_success_str,
                         "total_runs": total_runs,
-                        "is_running": exporter.collector_manager.is_collector_running(
-                            collector_name
-                        ),
+                        "is_running": is_running,
+                        **display,
                     })
 
             # Get skipped collectors
@@ -1554,10 +1562,20 @@ class ExporterApp:
             if format == "json":
                 return JSONResponse(content=snapshot.to_dict())
 
+            context = snapshot.to_dict()
+            for collector in context["collectors"]:
+                collector.update(
+                    build_collector_display_state(
+                        total_successes=collector["total_successes"],
+                        total_failures=collector["total_failures"],
+                        is_running=collector["is_running"],
+                    )
+                )
+
             return app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
                 request,
                 "status.html",
-                context=snapshot.to_dict(),
+                context=context,
             )
 
         @app.get("/config")
