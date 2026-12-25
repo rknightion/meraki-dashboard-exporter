@@ -19,9 +19,9 @@
     </a>
     <nav class="nav" aria-label="Primary navigation">
       <a href="/" {% if page == 'index' %}aria-current="page"{% endif %}>{% include "_icons/gauge.svg" %}Overview</a>
-      {% if clients_enabled %}<a href="/clients" {% if page == 'clients' %}aria-current="page"{% endif %}>{% include "_icons/users-three.svg" %}Clients</a>{% endif %}
-      <a href="/status" {% if page == 'status' %}aria-current="page"{% endif %}>{% include "_icons/pulse.svg" %}Status</a>
-      <a href="/cardinality" {% if page.startswith('cardinality') %}aria-current="page"{% endif %}>{% include "_icons/tag.svg" %}Cardinality</a>
+      {% if clients_enabled %}<a href="/clients" {% if page == 'clients' %}aria-current="page"{% endif %}{% if ui_auth_locked %} title="Requires Authorization: Bearer token"{% endif %}>{% include "_icons/users-three.svg" %}Clients{% if ui_auth_locked %} <span class="chip">token required</span>{% endif %}</a>{% endif %}
+      <a href="/status" {% if page == 'status' %}aria-current="page"{% endif %}{% if ui_auth_locked %} title="Requires Authorization: Bearer token"{% endif %}>{% include "_icons/pulse.svg" %}Status{% if ui_auth_locked %} <span class="chip">token required</span>{% endif %}</a>
+      <a href="/cardinality" {% if page.startswith('cardinality') %}aria-current="page"{% endif %}{% if ui_auth_locked %} title="Requires Authorization: Bearer token"{% endif %}>{% include "_icons/tag.svg" %}Cardinality{% if ui_auth_locked %} <span class="chip">token required</span>{% endif %}</a>
     </nav>
     <div class="build">
       <span class="chip">v{{ version }}</span>
@@ -32,7 +32,7 @@
     <button class="btn" id="theme-toggle" type="button" aria-live="polite">{% include "_icons/moon.svg" %}<span>Dark</span></button>
   </header>
   <main>
-    {% if page.startswith('cardinality') %}
+    {% if page.startswith('cardinality') and not ui_auth_locked %}
     <nav class="subnav" aria-label="Cardinality navigation"><span class="microlabel group">Cardinality</span>
       <a href="/cardinality" {% if page == 'cardinality' %}aria-current="page"{% endif %}>Overview</a>
       <a href="/cardinality/all-metrics" {% if page == 'cardinality_all_metrics' %}aria-current="page"{% endif %}>All metrics</a>

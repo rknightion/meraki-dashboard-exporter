@@ -8,6 +8,7 @@ import hmac
 import json
 import time
 from collections.abc import AsyncGenerator, Callable
+from collections.abc import Set as AbstractSet
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from functools import partial
@@ -92,6 +93,14 @@ SENSITIVE_UI_PREFIXES: tuple[str, ...] = (
     "/api/metrics/cardinality",
 )
 
+SENSITIVE_HTML_PAGE_PATHS: frozenset[str] = frozenset({
+    "/clients",
+    "/status",
+    "/cardinality",
+    "/cardinality/all-metrics",
+    "/cardinality/all-labels",
+})
+
 CONTROL_POST_PATHS: frozenset[str] = frozenset({
     "/api/clients/clear-dns-cache",
     "/api/collectors/trigger",
@@ -101,6 +110,44 @@ CONTROL_POST_PATHS: frozenset[str] = frozenset({
 def _is_sensitive_ui_path(path: str) -> bool:
     """Return True if ``path`` is a sensitive GET UI/endpoint (see #558)."""
     return any(path == p or path.startswith(p + "/") for p in SENSITIVE_UI_PREFIXES)
+
+
+def _accepts_html(accept_header: str) -> bool:
+    """Return True when ``accept_header`` explicitly accepts ``text/html``."""
+    for raw_range in accept_header.split(","):
+        media_type, *params = (part.strip().lower() for part in raw_range.split(";"))
+        if media_type != "text/html":
+            continue
+        q_zero = False
+        for param in params:
+            key, sep, value = param.partition("=")
+            if sep and key.strip() == "q":
+                try:
+                    if float(value.strip()) <= 0.0:
+                        q_zero = True
+                except ValueError:
+                    pass
+        if not q_zero:
+            return True
+    return False
+
+
+def _is_browser_html_request(
+    request: Request,
+    html_paths: AbstractSet[str] = SENSITIVE_HTML_PAGE_PATHS,
+) -> bool:
+    """Return True when ``request`` asks for one of ``html_paths`` as HTML.
+
+    ``/status?format=json`` explicitly requests JSON and is treated as an API
+    request even when a browser sends ``Accept: text/html``.
+    """
+    path = request.url.path
+    if path not in html_paths:
+        return False
+    if path == "/status" and request.query_params.get("format") == "json":
+        return False
+    accept_header = ",".join(request.headers.getlist("accept"))
+    return _accepts_html(accept_header)
 
 
 def _bearer_token_matches(auth_header: str, expected: str) -> bool:
@@ -366,6 +413,10 @@ class ExporterApp:
             "/cardinality/all-metrics": "cardinality_all_metrics",
             "/cardinality/all-labels": "cardinality_all_labels",
         }
+        api_token_setting = self.settings.server.api_token
+        api_token = api_token_setting.get_secret_value() if api_token_setting is not None else None
+        auth_header = request.headers.get("authorization", "")
+        ui_auth_locked = api_token is not None and not _bearer_token_matches(auth_header, api_token)
         return {
             "page": page_by_path.get(request.url.path, ""),
             "port": self.settings.server.port,
@@ -373,6 +424,7 @@ class ExporterApp:
             "uptime": self._format_uptime(),
             "commit": get_commit(),
             "clients_enabled": self.settings.clients.enabled,
+            "ui_auth_locked": ui_auth_locked,
         }
 
     async def _shutdown(self) -> None:
@@ -1118,6 +1170,35 @@ class ExporterApp:
         app.state.templates = self.templates
         app.state.exporter = self
 
+        def _render_error_page(
+            request: Request,
+            *,
+            status_code: int,
+            heading: str,
+            message: str | None = None,
+            detail: str | None = None,
+            return_href: str | None = None,
+            return_label: str | None = None,
+            headers: dict[str, str] | None = None,
+        ) -> HTMLResponse:
+            return cast(
+                HTMLResponse,
+                app.state.templates.TemplateResponse(
+                    request,
+                    "error.html",
+                    context={
+                        "heading": heading,
+                        "status_code": status_code,
+                        "message": message,
+                        "detail": detail,
+                        "return_href": return_href,
+                        "return_label": return_label,
+                    },
+                    status_code=status_code,
+                    headers=headers,
+                ),
+            )
+
         @app.middleware("http")
         async def _ui_exposure_guard(
             request: Request,
@@ -1153,31 +1234,37 @@ class ExporterApp:
             )
             if decision is not None:
                 status_code, detail = decision
-                return JSONResponse(status_code=status_code, content={"detail": detail})
-            return await call_next(request)  # type: ignore[no-any-return]
-
-        def _render_error_page(
-            request: Request,
-            *,
-            status_code: int,
-            heading: str,
-            message: str | None = None,
-            headers: dict[str, str] | None = None,
-        ) -> HTMLResponse:
-            return cast(
-                HTMLResponse,
-                app.state.templates.TemplateResponse(
-                    request,
-                    "error.html",
-                    context={
-                        "heading": heading,
-                        "status_code": status_code,
-                        "message": message,
-                    },
+                if status_code == 401 and _is_browser_html_request(request):
+                    return _render_error_page(
+                        request,
+                        status_code=401,
+                        heading="Authentication required",
+                        message="This page requires an Authorization: Bearer <token> header.",
+                        detail=(
+                            "Send the configured API token in the Authorization header "
+                            "(for example via curl or an authenticating reverse proxy). "
+                            "The exporter does not provide browser login or session cookies."
+                        ),
+                        return_href="/",
+                        return_label="Back to Overview",
+                        headers={"Vary": "Accept"},
+                    )
+                response_headers = (
+                    {"Vary": "Accept"}
+                    if status_code == 401
+                    and request.url.path in SENSITIVE_HTML_PAGE_PATHS
+                    and not (
+                        request.url.path == "/status"
+                        and request.query_params.get("format") == "json"
+                    )
+                    else None
+                )
+                return JSONResponse(
                     status_code=status_code,
-                    headers=headers,
-                ),
-            )
+                    content={"detail": detail},
+                    headers=response_headers,
+                )
+            return await call_next(request)  # type: ignore[no-any-return]
 
         @app.get("/", response_class=HTMLResponse)
         async def root(request: Request) -> HTMLResponse:

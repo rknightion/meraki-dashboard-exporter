@@ -20,7 +20,11 @@ from meraki_dashboard_exporter.core.config_models import MerakiSettings
 from meraki_dashboard_exporter.services.client_store import ClientPageSnapshot
 from tests.helpers.raw_asgi import raw_request_status
 
-CONTROL_DISABLED_TOOLTIP = "Configure server.api_token to enable manual controls."
+# Updated for #1354 AC4: copy states manual actions are API-only instead of
+# implying that configuring server.api_token enables browser buttons.
+CONTROL_DISABLED_TOOLTIP = (
+    "Manual actions are API-only. Configure server.api_token to call the control API."
+)
 
 
 class _ControlButtonParser(HTMLParser):
