@@ -136,8 +136,8 @@ def _parse_accept_q(raw_q: str) -> float | None:
     return q
 
 
-def _resolved_openmetrics_params(content_type: str) -> set[tuple[str, str | None]]:
-    """Extract normalized media parameters from a ``choose_encoder`` content type."""
+def _resolved_media_params(content_type: str) -> set[tuple[str, str | None]]:
+    """Extract normalized media parameters from a ``prometheus_client`` content type."""
     params: set[tuple[str, str | None]] = set()
     has_escaping = False
     for raw_param in content_type.split(";")[1:]:
@@ -153,7 +153,7 @@ def _resolved_openmetrics_params(content_type: str) -> set[tuple[str, str | None
             has_escaping = True
         params.add((key_lower, value.strip().lower()))
     if not has_escaping:
-        # Unversioned OpenMetrics defaults to underscores escaping in choose_encoder.
+        # Both OpenMetrics and generate_latest default to underscores escaping.
         params.add(("escaping", "underscores"))
     return params
 
@@ -168,11 +168,14 @@ def _select_openmetrics_encoder(
     Parse each media range so OpenMetrics is chosen only when an OpenMetrics
     version supported by ``choose_encoder`` has ``q > 0``, is not vetoed by
     a ``q=0`` range whose specified parameters match the resolved candidate,
-    and has ``q`` at least as high as any explicit ``text/plain`` range.
+    and has ``q`` at least as high as any explicit ``text/plain`` range matching
+    the fallback ``CONTENT_TYPE_LATEST`` representation.
     """
     if not accept_header or not accept_header.strip():
         return None
 
+    fallback_params = _resolved_media_params(CONTENT_TYPE_LATEST)
+    fallback_text_rejected = False
     q_text_plain = 0.0
     rejected_param_sets: list[set[tuple[str, str | None]]] = []
     candidates: list[tuple[float, Callable[..., bytes], str, set[tuple[str, str | None]]]] = []
@@ -216,7 +219,11 @@ def _select_openmetrics_encoder(
             continue
 
         if media_type == "text/plain":
-            q_text_plain = max(q_text_plain, q)
+            if q == 0.0:
+                if range_params <= fallback_params:
+                    fallback_text_rejected = True
+            elif range_params <= fallback_params:
+                q_text_plain = max(q_text_plain, q)
             continue
 
         if q == 0.0:
@@ -230,7 +237,7 @@ def _select_openmetrics_encoder(
                 q,
                 encoder,
                 content_type,
-                _resolved_openmetrics_params(content_type),
+                _resolved_media_params(content_type),
             ))
 
     eligible = [
@@ -240,6 +247,9 @@ def _select_openmetrics_encoder(
     ]
     if not eligible:
         return None
+
+    if fallback_text_rejected:
+        q_text_plain = 0.0
 
     best_q, best_encoder, best_content_type = max(eligible, key=lambda item: item[0])
     if best_q < q_text_plain:
