@@ -5,6 +5,55 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.3...v5.1.0) (2026-12-25)
+
+
+### Features
+
+* **helm:** add extraVolumes and extraVolumeMounts to chart ([#1508](https://github.com/rknightion/meraki-dashboard-exporter/issues/1508)) ([8d53da8](https://github.com/rknightion/meraki-dashboard-exporter/commit/8d53da8f1774eebee0e9690b2fe853ea77d17b68))
+* **metrics:** negotiate OpenMetrics exemplars and gzip on /metrics ([#1503](https://github.com/rknightion/meraki-dashboard-exporter/issues/1503)) ([d561583](https://github.com/rknightion/meraki-dashboard-exporter/commit/d56158379ba7665e93deb4704827dc29321006c4))
+
+
+### Bug Fixes
+
+* **cardinality:** show pending state before first collection completes ([#1505](https://github.com/rknightion/meraki-dashboard-exporter/issues/1505)) ([240179e](https://github.com/rknightion/meraki-dashboard-exporter/commit/240179e07dd6390e0468adbef410417699daae7e))
+* **ci:** disable groma automatic scanner updates to prevent lock flake ([#1501](https://github.com/rknightion/meraki-dashboard-exporter/issues/1501)) ([d5a0a36](https://github.com/rknightion/meraki-dashboard-exporter/commit/d5a0a367584b5e7af2a7162d41a311aba6507c83))
+* **clients:** inherit ClientData from NetworkClient to retain all API fields ([#1504](https://github.com/rknightion/meraki-dashboard-exporter/issues/1504)) ([8de2696](https://github.com/rknightion/meraki-dashboard-exporter/commit/8de2696beb0bab64c70302abd5a7dac89f422fae))
+* **metrics:** respect Accept quality values when negotiating OpenMetrics ([#1517](https://github.com/rknightion/meraki-dashboard-exporter/issues/1517)) ([b5efbbf](https://github.com/rknightion/meraki-dashboard-exporter/commit/b5efbbfad8a4e521357fd91b637b4deaddff398a))
+* **status:** render network filter, webhook, and data-log diagnostics on /status ([#1522](https://github.com/rknightion/meraki-dashboard-exporter/issues/1522)) ([1212c82](https://github.com/rknightion/meraki-dashboard-exporter/commit/1212c825fc56d19d99fc67b58a2da0f440171cbc))
+* **status:** show pending or running state for collectors before first completion ([#1519](https://github.com/rknightion/meraki-dashboard-exporter/issues/1519)) ([6880cb1](https://github.com/rknightion/meraki-dashboard-exporter/commit/6880cb1500aed0277b0112d7602c1a3bf45cfa1a))
+* **ui:** add skip-to-main-content link to shared page layout ([#1524](https://github.com/rknightion/meraki-dashboard-exporter/issues/1524)) ([b446ec6](https://github.com/rknightion/meraki-dashboard-exporter/commit/b446ec62a830b05d8e7a03e74dad4333a27f2078))
+* **ui:** announce table filter counts with role=status ([#1525](https://github.com/rknightion/meraki-dashboard-exporter/issues/1525)) ([d0b5dc5](https://github.com/rknightion/meraki-dashboard-exporter/commit/d0b5dc5a19357040e6bfd1cf41fb083c4ef4a469))
+* **ui:** hide collapsed metric taglists on all-labels page ([#1523](https://github.com/rknightion/meraki-dashboard-exporter/issues/1523)) ([1c1365d](https://github.com/rknightion/meraki-dashboard-exporter/commit/1c1365d80b12aad9804c1b9a19ad0e67b692609d))
+* **ui:** hide disabled clients links and clarify single-page client filter ([#1513](https://github.com/rknightion/meraki-dashboard-exporter/issues/1513)) ([e2ae42e](https://github.com/rknightion/meraki-dashboard-exporter/commit/e2ae42e1a24ea4c821f2aa0fa2dcb7e9a0019ed9))
+* **ui:** preserve pagination button focus and announce page changes ([#1526](https://github.com/rknightion/meraki-dashboard-exporter/issues/1526)) ([3c554ff](https://github.com/rknightion/meraki-dashboard-exporter/commit/3c554ff0e63471df971e56c307f47ed5bec6564e))
+* **ui:** render HTML 503 error page for busy status and cardinality pages ([#1521](https://github.com/rknightion/meraki-dashboard-exporter/issues/1521)) ([2ca91be](https://github.com/rknightion/meraki-dashboard-exporter/commit/2ca91be6520111ad6c8e5ad0347c9dd9bb321547))
+* **ui:** return HTML 401 guidance and mark token-gated links for browsers ([#1518](https://github.com/rknightion/meraki-dashboard-exporter/issues/1518)) ([624733c](https://github.com/rknightion/meraki-dashboard-exporter/commit/624733c7a0eddcf39739ecd874b11fbcc621c947))
+* **ui:** wrap sortable table headers in native buttons and reset page on sort clear ([#1529](https://github.com/rknightion/meraki-dashboard-exporter/issues/1529)) ([76baa3d](https://github.com/rknightion/meraki-dashboard-exporter/commit/76baa3db1bd4eda4bf2b632ac05c148cfd8d3c1d))
+* **ui:** wrap table cell details and show client usage breakdown without hover ([#1530](https://github.com/rknightion/meraki-dashboard-exporter/issues/1530)) ([8426b78](https://github.com/rknightion/meraki-dashboard-exporter/commit/8426b784355cd17f76d239928efb26d5fded20db))
+
+
+### Performance Improvements
+
+* **mr:** collect wireless connection stats with bounded concurrency ([#1509](https://github.com/rknightion/meraki-dashboard-exporter/issues/1509)) ([6d08c0a](https://github.com/rknightion/meraki-dashboard-exporter/commit/6d08c0acdc14daf67082c1230be9e0a457dc7208))
+* **organization:** run due organisation sub-collections with bounded concurrency ([#1510](https://github.com/rknightion/meraki-dashboard-exporter/issues/1510)) ([fb00ebd](https://github.com/rknightion/meraki-dashboard-exporter/commit/fb00ebd6b9a0b258a78316efcea36d0190e3a0ee))
+
+
+### Code Refactoring
+
+* **collectors:** replace legacy _set_metric_value helper with _set_metric ([#1514](https://github.com/rknightion/meraki-dashboard-exporter/issues/1514)) ([2f89418](https://github.com/rknightion/meraki-dashboard-exporter/commit/2f894186f270a19917398aaa8ec9b128e59dfb12))
+* **constants:** remove unused enums, constants, and type aliases ([#1507](https://github.com/rknightion/meraki-dashboard-exporter/issues/1507)) ([238a3e7](https://github.com/rknightion/meraki-dashboard-exporter/commit/238a3e7f9dc8e2182da3a8fa4c094d1a967ca3fe))
+* **core:** remove unused core helpers and empty span_metrics module ([#1502](https://github.com/rknightion/meraki-dashboard-exporter/issues/1502)) ([6eefad7](https://github.com/rknightion/meraki-dashboard-exporter/commit/6eefad736d7478c1b6b1c97b4c33641af5c84100))
+* **network-health:** centralize sub-collector error handling in base class ([#1506](https://github.com/rknightion/meraki-dashboard-exporter/issues/1506)) ([0c840c7](https://github.com/rknightion/meraki-dashboard-exporter/commit/0c840c757713ed6517a534e04136b267ab0bf4df))
+
+
+### Documentation
+
+* brief LOOP.md on facade expect= validation ([#1498](https://github.com/rknightion/meraki-dashboard-exporter/issues/1498)) ([ae1ddd3](https://github.com/rknightion/meraki-dashboard-exporter/commit/ae1ddd3f90091da6802e9867ed3afec3cfd3b211))
+* refresh documentation for changes since 4ee6c5777284 ([#1520](https://github.com/rknightion/meraki-dashboard-exporter/issues/1520)) ([d9c366b](https://github.com/rknightion/meraki-dashboard-exporter/commit/d9c366bdd3debfe53f6686c882ee815918bba183))
+* refresh documentation for changes since d9c366bdd3de ([#1528](https://github.com/rknightion/meraki-dashboard-exporter/issues/1528)) ([9c38db8](https://github.com/rknightion/meraki-dashboard-exporter/commit/9c38db8e1c3725d5e7470060a5b9c64fe5d2e8d1))
+* refresh documentation for changes since v5.0.3 ([#1512](https://github.com/rknightion/meraki-dashboard-exporter/issues/1512)) ([4ee6c57](https://github.com/rknightion/meraki-dashboard-exporter/commit/4ee6c57772840c7624ea8faa8d629e93915fe048))
+
 ## [5.0.3](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.2...v5.0.3) (2026-12-24)
 
 
