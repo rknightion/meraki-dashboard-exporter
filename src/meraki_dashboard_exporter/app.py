@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import psutil  # type: ignore[import-untyped]
 from fastapi import FastAPI, HTTPException, Query, Response
@@ -176,6 +176,223 @@ def _bearer_token_matches(auth_header: str, expected: str) -> bool:
     return hmac.compare_digest(provided_bytes, expected_bytes)
 
 
+def _parse_accept_q(raw_q: str) -> float | None:
+    """Parse an HTTP Accept quality value in ``[0.0, 1.0]`` or return None."""
+    try:
+        q = float(raw_q.strip())
+    except ValueError:
+        return None
+    if not (0.0 <= q <= 1.0):
+        return None
+    return q
+
+
+class _AcceptRange(NamedTuple):
+    media_type: str
+    params: frozenset[tuple[str, str | None]]
+    q: float
+    raw_without_q: str
+
+
+def _split_unquoted(text: str, sep: str) -> list[str]:
+    """Split ``text`` on ``sep`` outside RFC 9110 double-quoted strings."""
+    parts: list[str] = []
+    start = 0
+    in_quotes = False
+    escaped = False
+    for idx, ch in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if in_quotes:
+            if ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_quotes = False
+        elif ch == '"':
+            in_quotes = True
+        elif ch == sep:
+            parts.append(text[start:idx])
+            start = idx + 1
+    parts.append(text[start:])
+    return parts
+
+
+def _unquote_http_param(value: str) -> str:
+    r"""Strip outer quotes and unescape ``\\`` / ``\"`` in RFC 9110 §5.6.4 strings."""
+    stripped = value.strip()
+    if len(stripped) >= 2 and stripped.startswith('"') and stripped.endswith('"'):
+        chars: list[str] = []
+        escaped = False
+        for ch in stripped[1:-1]:
+            if escaped:
+                chars.append(ch)
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            else:
+                chars.append(ch)
+        if escaped:
+            chars.append("\\")
+        return "".join(chars)
+    return stripped
+
+
+def _resolved_media_params(content_type: str) -> frozenset[tuple[str, str | None]]:
+    """Extract normalized media parameters from a ``prometheus_client`` content type."""
+    params: set[tuple[str, str | None]] = set()
+    has_escaping = False
+    for raw_param in _split_unquoted(content_type, ";")[1:]:
+        param = raw_param.strip()
+        if not param:
+            continue
+        key, sep, value = param.partition("=")
+        if not sep:
+            params.add((param.lower(), None))
+            continue
+        key_lower = key.strip().lower()
+        if key_lower == "escaping":
+            has_escaping = True
+        params.add((key_lower, _unquote_http_param(value).lower()))
+    if not has_escaping:
+        # Both OpenMetrics and generate_latest default to underscores escaping.
+        params.add(("escaping", "underscores"))
+    return frozenset(params)
+
+
+def _parse_accept_ranges(accept_header: str) -> list[_AcceptRange]:
+    """Parse an HTTP ``Accept`` header into normalized RFC 9110 media ranges."""
+    ranges: list[_AcceptRange] = []
+    for raw_range in _split_unquoted(accept_header, ","):
+        media_range = raw_range.strip()
+        if not media_range:
+            continue
+        parts = _split_unquoted(media_range, ";")
+        media_type = parts[0].strip().lower()
+        type_part, sep, subtype_part = media_type.partition("/")
+        if not sep or not type_part or not subtype_part or "/" in subtype_part:
+            continue
+        if type_part == "*" and subtype_part != "*":
+            continue
+
+        q = 1.0
+        q_valid = True
+        params: set[tuple[str, str | None]] = set()
+        normalized_params: list[str] = []
+
+        for raw_param in parts[1:]:
+            param = raw_param.strip()
+            if not param:
+                continue
+            key, psep, value = param.partition("=")
+            if not psep:
+                params.add((param.lower(), None))
+                normalized_params.append(param)
+                continue
+            key_lower = key.strip().lower()
+            if key_lower == "q":
+                parsed_q = _parse_accept_q(value)
+                if parsed_q is None:
+                    q_valid = False
+                    break
+                q = parsed_q
+            else:
+                val_unquoted = _unquote_http_param(value)
+                params.add((key_lower, val_unquoted.lower()))
+                normalized_params.append(f"{key_lower}={val_unquoted}")
+
+        if not q_valid:
+            continue
+
+        raw_without_q = ";".join([media_type, *normalized_params])
+        ranges.append(_AcceptRange(media_type, frozenset(params), q, raw_without_q))
+    return ranges
+
+
+def _effective_accept_quality(
+    rep_type: str,
+    rep_params: frozenset[tuple[str, str | None]],
+    parsed_ranges: list[_AcceptRange],
+) -> float | None:
+    """Return RFC 9110 §12.5.1 effective quality for ``(rep_type, rep_params)``."""
+    rep_main_type = rep_type.partition("/")[0]
+    wildcard_subtype = f"{rep_main_type}/*"
+    matches: list[tuple[tuple[int, int], float]] = []
+
+    for accept_range in parsed_ranges:
+        if not (accept_range.params <= rep_params):
+            continue
+        if accept_range.media_type == rep_type:
+            type_spec = 2
+        elif accept_range.media_type == wildcard_subtype:
+            type_spec = 1
+        elif accept_range.media_type == "*/*":
+            type_spec = 0
+        else:
+            continue
+        matches.append(((type_spec, len(accept_range.params)), accept_range.q))
+
+    if not matches:
+        return None
+
+    best_spec = max(spec for spec, _ in matches)
+    tied_qs = [q for spec, q in matches if spec == best_spec]
+    return 0.0 if any(q == 0.0 for q in tied_qs) else max(tied_qs)
+
+
+def _select_openmetrics_encoder(
+    accept_header: str,
+) -> tuple[Callable[..., bytes], str] | None:
+    """Select an OpenMetrics encoder when RFC 9110 Accept quality values permit it.
+
+    ``prometheus_client.exposition.choose_encoder`` ignores ``q`` weights and
+    treats ``application/openmetrics-text;q=0`` as an OpenMetrics request.
+    Score each candidate representation using RFC 9110 §12.5.1 media-range
+    specificity so OpenMetrics is selected only when explicitly requested,
+    supported by ``choose_encoder``, not rejected (``q > 0``), and at least as
+    preferred as the fallback ``CONTENT_TYPE_LATEST`` representation.
+    """
+    if not accept_header or not accept_header.strip():
+        return None
+
+    parsed_ranges = _parse_accept_ranges(accept_header)
+    if not parsed_ranges:
+        return None
+
+    seen_content_types: set[str] = set()
+    scored_openmetrics: list[tuple[float, Callable[..., bytes], str]] = []
+
+    for accept_range in parsed_ranges:
+        if accept_range.media_type != "application/openmetrics-text" or accept_range.q == 0.0:
+            continue
+        encoder, content_type = choose_encoder(accept_range.raw_without_q)
+        if not content_type.startswith("application/openmetrics-text"):
+            continue
+        if content_type in seen_content_types:
+            continue
+        seen_content_types.add(content_type)
+
+        cand_params = _resolved_media_params(content_type)
+        effective_q = _effective_accept_quality(
+            "application/openmetrics-text",
+            cand_params,
+            parsed_ranges,
+        )
+        if effective_q is not None and effective_q > 0.0:
+            scored_openmetrics.append((effective_q, encoder, content_type))
+
+    if not scored_openmetrics:
+        return None
+
+    fallback_params = _resolved_media_params(CONTENT_TYPE_LATEST)
+    fallback_q = _effective_accept_quality("text/plain", fallback_params, parsed_ranges)
+    best_q, best_encoder, best_content_type = max(scored_openmetrics, key=lambda item: item[0])
+    if fallback_q is not None and best_q < fallback_q:
+        return None
+
+    return best_encoder, best_content_type
+
+
 def _render_metrics_payload(
     accept_header: str,
     accept_encoding_header: str,
@@ -188,8 +405,10 @@ def _render_metrics_payload(
     OpenMetrics is selected. Both encoding and optional gzip compression run in
     this single helper on the serving executor.
     """
-    encoder, content_type = choose_encoder(accept_header)
-    if not content_type.startswith("application/openmetrics-text"):
+    selected = _select_openmetrics_encoder(accept_header)
+    if selected is not None:
+        encoder, content_type = selected
+    else:
         encoder = generate_latest
         content_type = CONTENT_TYPE_LATEST
 
