@@ -648,9 +648,10 @@ class TestMetricsEndpoint:
             "application/openmetrics-text;q=1.5",
             "application/openmetrics-text;q=-0.1",
             "application/openmetrics-text;version=1.0.0;escaping=underscores;q=0, application/openmetrics-text;version=1.0.0;q=0.5",
-            "application/openmetrics-text;q=0, application/openmetrics-text;version=1.0.0;escaping=underscores;q=1",
+            "application/openmetrics-text;q=1, application/openmetrics-text;version=1.0.0;q=0",
             "text/plain;charset=utf-8;q=1, application/openmetrics-text;version=1.0.0;q=0.5",
             "text/plain;version=1.0.0;q=1, application/openmetrics-text;version=1.0.0;q=0.5",
+            "text/plain;q=0.1, text/plain;charset=utf-8;q=1, application/openmetrics-text;version=1.0.0;q=0.5",
             "*/*",
         ],
     )
@@ -687,6 +688,9 @@ class TestMetricsEndpoint:
             "application/openmetrics-text;version=1.0.0;q=0.5, text/plain;q=0.5",
             "text/plain;charset=iso-8859-1;q=1, application/openmetrics-text;version=1.0.0;q=0.5",
             "text/plain;version=0.0.4;q=1, application/openmetrics-text;version=1.0.0;q=0.5",
+            "text/plain;q=1, text/plain;charset=utf-8;q=0.1, application/openmetrics-text;version=1.0.0;q=0.5",
+            # Per RFC 9110 §12.5.1, the more specific versioned/escaping range overrides the unparameterized q=0 range.
+            "application/openmetrics-text;q=0, application/openmetrics-text;version=1.0.0;escaping=underscores;q=1",
         ],
     )
     def test_metrics_accept_quality_negotiation_allows_openmetrics_when_preferred(

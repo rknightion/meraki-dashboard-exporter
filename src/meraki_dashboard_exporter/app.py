@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import psutil  # type: ignore[import-untyped]
 from fastapi import FastAPI, HTTPException, Query, Response
@@ -136,7 +136,14 @@ def _parse_accept_q(raw_q: str) -> float | None:
     return q
 
 
-def _resolved_media_params(content_type: str) -> set[tuple[str, str | None]]:
+class _AcceptRange(NamedTuple):
+    media_type: str
+    params: frozenset[tuple[str, str | None]]
+    q: float
+    raw_without_q: str
+
+
+def _resolved_media_params(content_type: str) -> frozenset[tuple[str, str | None]]:
     """Extract normalized media parameters from a ``prometheus_client`` content type."""
     params: set[tuple[str, str | None]] = set()
     has_escaping = False
@@ -155,52 +162,36 @@ def _resolved_media_params(content_type: str) -> set[tuple[str, str | None]]:
     if not has_escaping:
         # Both OpenMetrics and generate_latest default to underscores escaping.
         params.add(("escaping", "underscores"))
-    return params
+    return frozenset(params)
 
 
-def _select_openmetrics_encoder(
-    accept_header: str,
-) -> tuple[Callable[..., bytes], str] | None:
-    """Select an OpenMetrics encoder when RFC 9110 Accept quality values permit it.
-
-    ``prometheus_client.exposition.choose_encoder`` ignores ``q`` weights and
-    treats ``application/openmetrics-text;q=0`` as an OpenMetrics request.
-    Parse each media range so OpenMetrics is chosen only when an OpenMetrics
-    version supported by ``choose_encoder`` has ``q > 0``, is not vetoed by
-    a ``q=0`` range whose specified parameters match the resolved candidate,
-    and has ``q`` at least as high as any explicit ``text/plain`` range matching
-    the fallback ``CONTENT_TYPE_LATEST`` representation.
-    """
-    if not accept_header or not accept_header.strip():
-        return None
-
-    fallback_params = _resolved_media_params(CONTENT_TYPE_LATEST)
-    fallback_text_rejected = False
-    q_text_plain = 0.0
-    rejected_param_sets: list[set[tuple[str, str | None]]] = []
-    candidates: list[tuple[float, Callable[..., bytes], str, set[tuple[str, str | None]]]] = []
-
+def _parse_accept_ranges(accept_header: str) -> list[_AcceptRange]:
+    """Parse an HTTP ``Accept`` header into normalized RFC 9110 media ranges."""
+    ranges: list[_AcceptRange] = []
     for raw_range in accept_header.split(","):
         media_range = raw_range.strip()
         if not media_range:
             continue
         parts = media_range.split(";")
         media_type = parts[0].strip().lower()
-        if media_type not in {"application/openmetrics-text", "text/plain"}:
+        type_part, sep, subtype_part = media_type.partition("/")
+        if not sep or not type_part or not subtype_part or "/" in subtype_part:
+            continue
+        if type_part == "*" and subtype_part != "*":
             continue
 
         q = 1.0
         q_valid = True
-        range_params: set[tuple[str, str | None]] = set()
+        params: set[tuple[str, str | None]] = set()
         normalized_params: list[str] = []
 
         for raw_param in parts[1:]:
             param = raw_param.strip()
             if not param:
                 continue
-            key, sep, value = param.partition("=")
-            if not sep:
-                range_params.add((param.lower(), None))
+            key, psep, value = param.partition("=")
+            if not psep:
+                params.add((param.lower(), None))
                 normalized_params.append(param)
                 continue
             key_lower = key.strip().lower()
@@ -212,47 +203,96 @@ def _select_openmetrics_encoder(
                     break
                 q = parsed_q
             else:
-                range_params.add((key_lower, val_stripped.lower()))
+                params.add((key_lower, val_stripped.lower()))
                 normalized_params.append(f"{key_lower}={val_stripped}")
 
         if not q_valid:
             continue
 
-        if media_type == "text/plain":
-            if q == 0.0:
-                if range_params <= fallback_params:
-                    fallback_text_rejected = True
-            elif range_params <= fallback_params:
-                q_text_plain = max(q_text_plain, q)
+        raw_without_q = ";".join([media_type, *normalized_params])
+        ranges.append(_AcceptRange(media_type, frozenset(params), q, raw_without_q))
+    return ranges
+
+
+def _effective_accept_quality(
+    rep_type: str,
+    rep_params: frozenset[tuple[str, str | None]],
+    parsed_ranges: list[_AcceptRange],
+) -> float | None:
+    """Return RFC 9110 §12.5.1 effective quality for ``(rep_type, rep_params)``."""
+    rep_main_type = rep_type.partition("/")[0]
+    wildcard_subtype = f"{rep_main_type}/*"
+    matches: list[tuple[tuple[int, int], float]] = []
+
+    for accept_range in parsed_ranges:
+        if not (accept_range.params <= rep_params):
             continue
-
-        if q == 0.0:
-            rejected_param_sets.append(range_params)
+        if accept_range.media_type == rep_type:
+            type_spec = 2
+        elif accept_range.media_type == wildcard_subtype:
+            type_spec = 1
+        elif accept_range.media_type == "*/*":
+            type_spec = 0
+        else:
             continue
+        matches.append(((type_spec, len(accept_range.params)), accept_range.q))
 
-        candidate_header = ";".join([media_type, *normalized_params])
-        encoder, content_type = choose_encoder(candidate_header)
-        if content_type.startswith("application/openmetrics-text"):
-            candidates.append((
-                q,
-                encoder,
-                content_type,
-                _resolved_media_params(content_type),
-            ))
-
-    eligible = [
-        (q, encoder, content_type)
-        for q, encoder, content_type, resolved_params in candidates
-        if not any(rejected <= resolved_params for rejected in rejected_param_sets)
-    ]
-    if not eligible:
+    if not matches:
         return None
 
-    if fallback_text_rejected:
-        q_text_plain = 0.0
+    best_spec = max(spec for spec, _ in matches)
+    tied_qs = [q for spec, q in matches if spec == best_spec]
+    return 0.0 if any(q == 0.0 for q in tied_qs) else max(tied_qs)
 
-    best_q, best_encoder, best_content_type = max(eligible, key=lambda item: item[0])
-    if best_q < q_text_plain:
+
+def _select_openmetrics_encoder(
+    accept_header: str,
+) -> tuple[Callable[..., bytes], str] | None:
+    """Select an OpenMetrics encoder when RFC 9110 Accept quality values permit it.
+
+    ``prometheus_client.exposition.choose_encoder`` ignores ``q`` weights and
+    treats ``application/openmetrics-text;q=0`` as an OpenMetrics request.
+    Score each candidate representation using RFC 9110 §12.5.1 media-range
+    specificity so OpenMetrics is selected only when explicitly requested,
+    supported by ``choose_encoder``, not rejected (``q > 0``), and at least as
+    preferred as the fallback ``CONTENT_TYPE_LATEST`` representation.
+    """
+    if not accept_header or not accept_header.strip():
+        return None
+
+    parsed_ranges = _parse_accept_ranges(accept_header)
+    if not parsed_ranges:
+        return None
+
+    seen_content_types: set[str] = set()
+    scored_openmetrics: list[tuple[float, Callable[..., bytes], str]] = []
+
+    for accept_range in parsed_ranges:
+        if accept_range.media_type != "application/openmetrics-text" or accept_range.q == 0.0:
+            continue
+        encoder, content_type = choose_encoder(accept_range.raw_without_q)
+        if not content_type.startswith("application/openmetrics-text"):
+            continue
+        if content_type in seen_content_types:
+            continue
+        seen_content_types.add(content_type)
+
+        cand_params = _resolved_media_params(content_type)
+        effective_q = _effective_accept_quality(
+            "application/openmetrics-text",
+            cand_params,
+            parsed_ranges,
+        )
+        if effective_q is not None and effective_q > 0.0:
+            scored_openmetrics.append((effective_q, encoder, content_type))
+
+    if not scored_openmetrics:
+        return None
+
+    fallback_params = _resolved_media_params(CONTENT_TYPE_LATEST)
+    fallback_q = _effective_accept_quality("text/plain", fallback_params, parsed_ranges)
+    best_q, best_encoder, best_content_type = max(scored_openmetrics, key=lambda item: item[0])
+    if fallback_q is not None and best_q < fallback_q:
         return None
 
     return best_encoder, best_content_type
