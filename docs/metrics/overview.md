@@ -184,7 +184,7 @@ and are not migrated by it.
   API usage, licenses, device counts, client statistics
 
 - :material-router-network: **Device Metrics**
-  Status, performance, uptime for all device types
+  Status and performance for device types
 
 - :material-alert: **Alert Metrics**
   Active alerts by severity, type, and category

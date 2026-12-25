@@ -130,8 +130,13 @@ reports (`/cardinality`), and optional client (`/clients`) and webhook
 (`POST /api/webhooks/meraki`) features. See the [HTTP Endpoints](reference/endpoints.md)
 reference for the authoritative list and enablement notes.
 
-On `/clients`, the first column stays visible when you scroll a table horizontally. When you
-focus another column header with the keyboard, the table scrolls it clear of the first column.
+Client collection is disabled by default. When disabled, the overview marks `/clients` as disabled
+and navigation omits its link. A request authorised to access the UI returns `404` for `/clients`.
+Set `MERAKI_EXPORTER_CLIENTS__ENABLED=true` to enable it.
+
+On `/clients`, the filter searches only the current page. If there are no matches, clear the
+filter or check other pages. The first column stays visible when you scroll a table horizontally.
+When you focus another column header with the keyboard, the table scrolls it clear of the first column.
 
 `/ready` is a startup-only gate: it returns `200` after the initial required collection has
 succeeded and remains ready during later upstream failures. This keeps the pod in Service endpoints
