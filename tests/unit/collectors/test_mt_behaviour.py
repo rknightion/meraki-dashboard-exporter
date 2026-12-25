@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.collectors.mt_alerts import MTSensorAlertsCollector
@@ -571,24 +572,28 @@ class TestMalformedRows(SensorBehaviour):
     async def test_a_connection_with_an_unreadable_time(
         self, collector, dashboard, published
     ) -> None:
-        """The signal strength is kept."""
+        """The signal strength is kept, no timestamp series is published and no error is logged."""
         dashboard.reply(GATEWAYS, {"items": [connection(lastConnectedAt="yesterday")]})
 
-        await collector.collect()
+        with capture_logs() as logs:
+            await collector.collect()
 
         assert published.value(RSSI, serial=SENSOR) == -61
         assert published.series(CONNECTED_AT) == {}
+        assert not any(event.get("log_level") == "error" or event.get("exc_info") for event in logs)
 
     async def test_a_connection_without_a_signal_strength(
         self, collector, dashboard, published
     ) -> None:
-        """No zero is written for it."""
+        """No zero is written for it, no series is published and no error is logged."""
         dashboard.reply(GATEWAYS, {"items": [connection(rssi=None)]})
 
-        await collector.collect()
+        with capture_logs() as logs:
+            await collector.collect()
 
         assert published.series(RSSI) == {}
         assert published.value(CONNECTED_AT, serial=SENSOR) == EPOCH
+        assert not any(event.get("log_level") == "error" or event.get("exc_info") for event in logs)
 
     async def test_requests_are_paced_and_unfiltered(
         self, collector, dashboard, rate_limiter

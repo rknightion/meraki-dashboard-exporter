@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from prometheus_client import REGISTRY
 from pydantic import SecretStr
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
 from meraki_dashboard_exporter.core.config import Settings
@@ -295,6 +296,24 @@ class TestAvailability(DeviceBehaviour):
         assert published.series(UP) == {}
         assert published.series(INFO) == {}
         assert published.value(TOTAL, serial=SWITCH) == 400 * 1024
+
+    async def test_null_uptime_publishes_no_series_and_logs_no_exception(
+        self, collector, dashboard, published, isolated_registry
+    ) -> None:
+        """A device payload with null uptimeInSeconds publishes no uptime series or error."""
+        item = device(model="MT10", product="sensor")
+        item["uptimeInSeconds"] = None
+        serve(dashboard, [item])
+
+        with capture_logs() as logs:
+            await collector.collect()
+
+        assert published.value(UP, serial=SWITCH) == 1
+        assert published.value(INFO, serial=SWITCH, status="online") == 1
+        assert not any(
+            "uptime" in family.name for family in isolated_registry.collect() if family.samples
+        )
+        assert not any(event.get("log_level") == "error" or event.get("exc_info") for event in logs)
 
 
 class TestNetworkFilter(DeviceBehaviour):

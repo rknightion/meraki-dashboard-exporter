@@ -27,7 +27,7 @@ from ..steps import StepResult
 from .base import BaseOrganizationCollector
 
 if TYPE_CHECKING:
-    pass
+    from prometheus_client import Gauge
 
 logger = get_logger(__name__)
 
@@ -145,21 +145,21 @@ class TopUsageCollector(BaseOrganizationCollector):
             # ID-only per #533; name joins via meraki_client_info.
             self._publish_board(
                 org_id,
-                "_org_top_client_usage_total_bytes",
+                self.parent._org_top_client_usage_total_bytes,
                 "client_id",
                 [(row.get("id") or row.get("clientId"), row) for row in clients],
             )
         if isinstance(ssids, list):
             self._publish_board(
                 org_id,
-                "_org_top_ssid_usage_total_bytes",
+                self.parent._org_top_ssid_usage_total_bytes,
                 "ssid",
                 [(row.get("name"), row) for row in ssids],
             )
         if isinstance(manufacturers, list):
             self._publish_board(
                 org_id,
-                "_org_top_manufacturer_usage_total_bytes",
+                self.parent._org_top_manufacturer_usage_total_bytes,
                 "manufacturer",
                 [(row.get("name"), row) for row in manufacturers],
             )
@@ -174,7 +174,7 @@ class TopUsageCollector(BaseOrganizationCollector):
     def _publish_board(
         self,
         org_id: str,
-        metric_name: str,
+        metric: Gauge,
         label: str,
         rows: list[tuple[str | None, dict[str, Any]]],
     ) -> None:
@@ -185,9 +185,12 @@ class TopUsageCollector(BaseOrganizationCollector):
             for value, row in rows
             if value and (usage := self._usage_total_bytes(row)) is not None
         ]
-        self.parent._expire_absent_series(
-            getattr(self.parent, metric_name), (org_id,), [labels for labels, _ in board]
-        )
+        self.parent._expire_absent_series(metric, (org_id,), [labels for labels, _ in board])
         for labels, usage in board:
-            self._set_metric_value(metric_name, labels, usage, ttl_seconds=ttl)
-        logger.debug("Collected org top usage", org_id=org_id, metric=metric_name, rows=len(rows))
+            self.parent._set_metric(metric, labels, usage, ttl_seconds=ttl)
+        logger.debug(
+            "Collected org top usage",
+            org_id=org_id,
+            metric=getattr(metric, "_name", str(metric)),
+            rows=len(rows),
+        )

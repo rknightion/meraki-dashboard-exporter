@@ -419,7 +419,7 @@ class MetricCollector(ABC):
         self,
         name: str,
         documentation: str,
-        labelnames: list[str] | None = None,
+        labelnames: Sequence[str] | None = None,
     ) -> Gauge:
         """Create and register a Gauge metric.
 
@@ -429,7 +429,7 @@ class MetricCollector(ABC):
             Metric name.
         documentation : str
             Metric description.
-        labelnames : list[str] | None
+        labelnames : Sequence[str] | None
             Label names for the metric.
 
         Returns
@@ -451,7 +451,7 @@ class MetricCollector(ABC):
         self,
         name: str,
         documentation: str,
-        labelnames: list[str] | None = None,
+        labelnames: Sequence[str] | None = None,
     ) -> Counter:
         """Create and register a Counter metric.
 
@@ -461,7 +461,7 @@ class MetricCollector(ABC):
             Metric name.
         documentation : str
             Metric description.
-        labelnames : list[str] | None
+        labelnames : Sequence[str] | None
             Label names for the metric.
 
         Returns
@@ -483,7 +483,7 @@ class MetricCollector(ABC):
         self,
         name: str,
         documentation: str,
-        labelnames: list[str] | None = None,
+        labelnames: Sequence[str] | None = None,
     ) -> Info:
         """Create and register an Info metric.
 
@@ -493,7 +493,7 @@ class MetricCollector(ABC):
             Metric name.
         documentation : str
             Metric description.
-        labelnames : list[str] | None
+        labelnames : Sequence[str] | None
             Label names for the metric.
 
         Returns
@@ -790,92 +790,6 @@ class MetricCollector(ABC):
             self._collector_start_offset.labels(
                 **{LabelName.COLLECTOR.value: self.__class__.__name__},
             ).set(offset)
-
-    def _set_metric_value(
-        self,
-        metric_name: str,
-        labels: dict[str, str],
-        value: float | None,
-        ttl_seconds: float | None = None,
-    ) -> None:
-        """Safely set a metric value with validation.
-
-        This is a legacy helper method that accepts metric names as strings.
-        It now uses `_set_metric()` internally for automatic expiration tracking.
-
-        Parameters
-        ----------
-        metric_name : str
-            Name of the metric attribute.
-        labels : dict[str, str]
-            Labels to apply to the metric.
-        value : float | None
-            Value to set. If None, the metric will not be updated.
-        ttl_seconds : float | None
-            Fully-resolved per-series TTL forwarded to ``_set_metric`` (#617
-            §1f). Sub-collectors pass this via ``SubCollectorMixin``. ``None``
-            (default) ⇒ the the collector-cadence fallback TTL applies.
-
-        """
-        # Skip if value is None - this happens when API returns null values
-        if value is None:
-            logger.debug(
-                "Skipping metric update due to None value",
-                metric_name=metric_name,
-                labels=labels,
-            )
-            return
-
-        metric = getattr(self, metric_name, None)
-        if metric is None:
-            logger.debug(
-                "Metric not available",
-                metric_name=metric_name,
-            )
-            return
-
-        # Use _set_metric() for automatic expiration tracking (Phase 3.2.3)
-        # Only works with Gauge metrics (Counter doesn't have .set() method)
-        if isinstance(metric, Gauge):
-            # Extract full metric name from metric object
-            full_metric_name = getattr(metric, "_name", None)
-            if full_metric_name:
-                # Use new helper with expiration tracking
-                self._set_metric(metric, labels, value, full_metric_name, ttl_seconds=ttl_seconds)
-            else:
-                # Fallback to direct set if we can't get metric name
-                try:
-                    metric.labels(**labels).set(value)
-                    logger.debug(
-                        "Set metric value (no expiration tracking - no name)",
-                        metric_name=metric_name,
-                        labels=labels,
-                        value=value,
-                    )
-                except Exception:
-                    logger.exception(
-                        "Failed to set metric value",
-                        metric_name=metric_name,
-                        labels=labels,
-                        value=value,
-                    )
-        else:
-            # Non-Gauge metric (e.g., Counter) - use direct set without expiration
-            try:
-                metric.labels(**labels).set(value)
-                logger.debug(
-                    "Set metric value (no expiration tracking - not a Gauge)",
-                    metric_name=metric_name,
-                    labels=labels,
-                    value=value,
-                )
-            except Exception:
-                logger.exception(
-                    "Failed to set metric value",
-                    metric_name=metric_name,
-                    labels=labels,
-                    value=value,
-                )
 
     def _set_metric(
         self,

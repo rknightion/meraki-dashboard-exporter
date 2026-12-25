@@ -233,14 +233,22 @@ class MTCollector(BaseDeviceCollector):
                     gateway_serial=item.gateway.serial,
                 )
 
-                self._set_metric_value(
-                    "_sensor_gateway_rssi", labels, item.rssi, ttl_seconds=ttl_seconds
-                )
+                if item.rssi is not None:
+                    self.parent._set_metric(
+                        self.parent._sensor_gateway_rssi,
+                        labels,
+                        item.rssi,
+                        ttl_seconds=ttl_seconds,
+                    )
 
                 epoch = self._parse_iso_timestamp(item.lastConnectedAt)
-                self._set_metric_value(
-                    "_sensor_gateway_last_connected", labels, epoch, ttl_seconds=ttl_seconds
-                )
+                if epoch is not None:
+                    self.parent._set_metric(
+                        self.parent._sensor_gateway_last_connected,
+                        labels,
+                        epoch,
+                        ttl_seconds=ttl_seconds,
+                    )
 
         except Exception as exc:
             logger.exception(
@@ -274,13 +282,6 @@ class MTCollector(BaseDeviceCollector):
         except ValueError, TypeError:
             logger.debug("Failed to parse gateway connection timestamp", value=value)
             return None
-
-    # NOTE: MTCollector intentionally does NOT override ``_set_metric_value``.
-    # It inherits ``SubCollectorMixin._set_metric_value`` (via BaseDeviceCollector),
-    # which delegates to ``self.parent._set_metric_value`` — i.e.
-    # ``MetricCollector._set_metric_value`` on the owning MTSensorCollector — so every
-    # MT sensor/gateway gauge is routed through ``_set_metric`` and registered with the
-    # expiration manager for automatic stale-series cleanup (issues #246 / #269).
 
     def collect_batch(
         self,
@@ -523,8 +524,8 @@ class MTCollector(BaseDeviceCollector):
         labels = create_device_labels(
             device, org_id=org_id, org_name=org_name, press_type=press_type
         )
-        self._set_metric_value(
-            "_sensor_button_last_press",
+        self.parent._set_metric(
+            self.parent._sensor_button_last_press,
             labels,
             epoch,
             ttl_seconds=ttl_seconds,
@@ -566,7 +567,12 @@ class MTCollector(BaseDeviceCollector):
         org_id = device.get("orgId", "")
         org_name = device.get("orgName", org_id)
         labels = create_device_labels(device, org_id=org_id, org_name=org_name, metric=metric_type)
-        self._set_metric_value("_sensor_reading_timestamp", labels, epoch, ttl_seconds=ttl_seconds)
+        self.parent._set_metric(
+            self.parent._sensor_reading_timestamp,
+            labels,
+            epoch,
+            ttl_seconds=ttl_seconds,
+        )
 
     def _process_validated_metric(
         self,
@@ -596,8 +602,8 @@ class MTCollector(BaseDeviceCollector):
             # Create standard device labels
             labels = create_device_labels(device, org_id=org_id, org_name=org_name)
 
-            self._set_metric_value(
-                metric_attr,
+            self.parent._set_metric(
+                getattr(self.parent, metric_attr),
                 labels,
                 measurement.value,
                 ttl_seconds=ttl_seconds,
@@ -659,8 +665,8 @@ class MTCollector(BaseDeviceCollector):
             if value is None:
                 return False
 
-            self._set_metric_value(
-                metric_attr,
+            self.parent._set_metric(
+                getattr(self.parent, metric_attr),
                 labels,
                 value,
                 ttl_seconds=ttl_seconds,

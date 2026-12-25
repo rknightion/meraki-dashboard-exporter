@@ -1494,8 +1494,8 @@ class DeviceCollector(MetricCollector):
         if availability_due and availability_status is not None:
             # Device up/down status
             is_online = 1 if availability_status == DeviceStatus.ONLINE else 0
-            self._set_metric_value(
-                "_device_up",
+            self._set_metric(
+                self._device_up,
                 labels,
                 is_online,
                 ttl_seconds=availability_ttl,
@@ -1520,21 +1520,13 @@ class DeviceCollector(MetricCollector):
                     previous_status_labels,
                     DeviceMetricName.DEVICE_STATUS_INFO.value,
                 )
-            self._set_metric_value(
-                "_device_status_info",
+            self._set_metric(
+                self._device_status_info,
                 status_labels,
                 1,
                 ttl_seconds=availability_ttl,
             )
             self._last_status_info_labels[serial] = dict(status_labels)
-
-        # Uptime
-        if "uptimeInSeconds" in device:
-            self._set_metric_value(
-                "_device_uptime",
-                labels,
-                device["uptimeInSeconds"],
-            )
 
     def apply_webhook_device_state(self, serial: str, up: bool) -> bool:
         """Fast-path flip of ``meraki_device_up`` from a webhook event (#614).

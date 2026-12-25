@@ -89,8 +89,8 @@ class BluetoothCollector(BaseNetworkHealthCollector):
 
             # Set the metric (per-series TTL from the group interval, #617 §1f).
             ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.NH_BLUETOOTH)
-            self._set_metric_value(
-                "_network_bluetooth_clients_total",
+            self.parent._set_metric(
+                self.parent._network_bluetooth_clients_total,
                 labels,
                 client_count,
                 ttl_seconds=ttl_seconds,

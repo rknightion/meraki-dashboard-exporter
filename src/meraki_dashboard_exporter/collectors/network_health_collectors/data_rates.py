@@ -114,15 +114,15 @@ class DataRatesCollector(BaseNetworkHealthCollector):
                 ttl_seconds = self.parent._group_ttl_seconds(EndpointGroupName.NH_DATA_RATES)
 
                 # Set the metrics
-                self._set_metric_value(
-                    "_network_wireless_download_kbps",
+                self.parent._set_metric(
+                    self.parent._network_wireless_download_kbps,
                     labels,
                     download_bytes_per_second,
                     ttl_seconds=ttl_seconds,
                 )
 
-                self._set_metric_value(
-                    "_network_wireless_upload_kbps",
+                self.parent._set_metric(
+                    self.parent._network_wireless_upload_kbps,
                     labels,
                     upload_bytes_per_second,
                     ttl_seconds=ttl_seconds,

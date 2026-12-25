@@ -156,11 +156,15 @@ class WebhookLogsCollector(BaseOrganizationCollector):
         seen = self._seen_status_codes.setdefault(org_id, set())
         for stale_code in seen - counts.keys():
             labels = create_org_labels(org_data, status_code=stale_code)
-            self._set_metric_value("_org_webhook_deliveries_count", labels, 0, ttl_seconds=ttl)
+            self.parent._set_metric(
+                self.parent._org_webhook_deliveries_count, labels, 0, ttl_seconds=ttl
+            )
 
         for status_code, count in counts.items():
             labels = create_org_labels(org_data, status_code=status_code)
-            self._set_metric_value("_org_webhook_deliveries_count", labels, count, ttl_seconds=ttl)
+            self.parent._set_metric(
+                self.parent._org_webhook_deliveries_count, labels, count, ttl_seconds=ttl
+            )
 
         seen.clear()
         seen.update(counts.keys())

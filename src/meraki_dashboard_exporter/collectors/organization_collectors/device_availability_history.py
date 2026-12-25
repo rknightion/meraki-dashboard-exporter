@@ -167,8 +167,11 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
                 product_type=stale_product_type,
                 status=stale_status,
             )
-            self._set_metric_value(
-                "_org_devices_availability_changes_total", labels, 0, ttl_seconds=ttl
+            self.parent._set_metric(
+                self.parent._org_devices_availability_changes_total,
+                labels,
+                0,
+                ttl_seconds=ttl,
             )
 
         for (product_type, new_status), count in change_counts.items():
@@ -177,8 +180,8 @@ class DeviceAvailabilityHistoryCollector(BaseOrganizationCollector):
                 product_type=product_type,
                 status=new_status,
             )
-            self._set_metric_value(
-                "_org_devices_availability_changes_total",
+            self.parent._set_metric(
+                self.parent._org_devices_availability_changes_total,
                 labels,
                 count,
                 ttl_seconds=ttl,

@@ -153,8 +153,8 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                 # Total provisioned memory
                 provisioned_kb = device_data.get("provisioned")
                 if provisioned_kb and provisioned_kb > 0:
-                    self._set_metric_value(
-                        "_device_memory_total_bytes",
+                    self.parent._set_metric(
+                        self.parent._device_memory_total_bytes,
                         labels,
                         provisioned_kb * 1024,  # Convert KB to bytes
                         ttl_seconds=ttl_seconds,
@@ -177,8 +177,8 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                             used_labels = create_device_labels(
                                 device_data, org_id=org_id, org_name=org_name, stat="max"
                             )
-                            self._set_metric_value(
-                                "_device_memory_used_bytes",
+                            self.parent._set_metric(
+                                self.parent._device_memory_used_bytes,
                                 used_labels,
                                 used_maximum * 1024,  # Convert KB to bytes
                                 ttl_seconds=ttl_seconds,
@@ -188,8 +188,8 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                         percentages = used_stats.get("percentages") or {}
                         percentage_maximum = percentages.get("maximum")
                         if percentage_maximum is not None:
-                            self._set_metric_value(
-                                "_device_memory_usage_percent",
+                            self.parent._set_metric(
+                                self.parent._device_memory_usage_percent,
                                 labels,
                                 percentage_maximum,
                                 ttl_seconds=ttl_seconds,
@@ -205,8 +205,8 @@ class BaseDeviceCollector(SubCollectorMixin, ABC):
                             free_labels = create_device_labels(
                                 device_data, org_id=org_id, org_name=org_name, stat="min"
                             )
-                            self._set_metric_value(
-                                "_device_memory_free_bytes",
+                            self.parent._set_metric(
+                                self.parent._device_memory_free_bytes,
                                 free_labels,
                                 free_minimum * 1024,  # Convert KB to bytes
                                 ttl_seconds=ttl_seconds,
