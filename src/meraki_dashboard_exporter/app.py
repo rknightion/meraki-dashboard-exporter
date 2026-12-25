@@ -1436,17 +1436,28 @@ class ExporterApp:
             partial(self._run_registry_work, wait_for_slot=False),
         )
 
-        @app.exception_handler(RegistryWorkSaturatedError)
-        async def registry_work_saturated(
-            _request: Request, _exc: RegistryWorkSaturatedError
-        ) -> Response:
-            """Answer a cardinality page that found both registry workers busy."""
+        def _render_saturated_response(request: Request) -> Response:
+            if _is_browser_html_request(request):
+                return _render_error_page(
+                    request,
+                    status_code=503,
+                    heading="Service Unavailable",
+                    message="Registry work is temporarily saturated",
+                    headers={"Retry-After": REGISTRY_RETRY_AFTER_SECONDS},
+                )
             return Response(
                 content="Registry work is temporarily saturated",
                 status_code=503,
                 media_type="text/plain",
                 headers={"Retry-After": REGISTRY_RETRY_AFTER_SECONDS},
             )
+
+        @app.exception_handler(RegistryWorkSaturatedError)
+        async def registry_work_saturated(
+            request: Request, _exc: RegistryWorkSaturatedError
+        ) -> Response:
+            """Answer a registry-backed endpoint that found both registry workers busy."""
+            return _render_saturated_response(request)
 
         @app.get("/clients", response_class=HTMLResponse)
         async def clients(
@@ -1551,12 +1562,7 @@ class ExporterApp:
                     wait_for_slot=False,
                 )
             except RegistryWorkSaturatedError:
-                return Response(
-                    content="Registry work is temporarily saturated",
-                    status_code=503,
-                    media_type="text/plain",
-                    headers={"Retry-After": REGISTRY_RETRY_AFTER_SECONDS},
-                )
+                return _render_saturated_response(request)
             snapshot = exporter.status_service.get_snapshot(network_filter=network_filter)
 
             if format == "json":
