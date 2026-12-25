@@ -5,6 +5,23 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.0...v5.1.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** add region role and heading name to overflowing table containers ([#1532](https://github.com/rknightion/meraki-dashboard-exporter/issues/1532)) ([a980bd5](https://github.com/rknightion/meraki-dashboard-exporter/commit/a980bd566d31d5430b1f2c535520792c8a2dbb14))
+
+
+### Performance Improvements
+
+* **device:** run org-wide device sub-collections with bounded concurrency ([#1533](https://github.com/rknightion/meraki-dashboard-exporter/issues/1533)) ([4b721c7](https://github.com/rknightion/meraki-dashboard-exporter/commit/4b721c7a9fbaf0d6bdf89b756d0d6506e4fdd3f0))
+
+
+### Documentation
+
+* refresh documentation for changes since v5.1.0 ([#1535](https://github.com/rknightion/meraki-dashboard-exporter/issues/1535)) ([7164a57](https://github.com/rknightion/meraki-dashboard-exporter/commit/7164a5704bea599758d5b6c87cb2b8d3c0001f0e))
+
 ## [5.1.0](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.0.3...v5.1.0) (2026-12-25)
 
 

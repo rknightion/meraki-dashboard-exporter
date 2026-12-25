@@ -58,7 +58,7 @@ You can also run the **Release Please** workflow manually from GitHub Actions (w
 - The changelog used by release-please lives at `docs/changelog.md`.
 - Configuration lives in `release-please-config.json`; the manifest with the
   current version is `.release-please-manifest.json`.
-- Tags use `include-v-in-tag: true` (e.g. `v5.1.0`). <!-- x-release-please-version -->
+- Tags use `include-v-in-tag: true` (e.g. `v5.1.1`). <!-- x-release-please-version -->
 - Conventional Commit types `feat`, `fix`, `perf`, `refactor`, `deps`, and
   `docs` produce visible changelog sections; `chore`, `ci`, and `test` are
   hidden.
