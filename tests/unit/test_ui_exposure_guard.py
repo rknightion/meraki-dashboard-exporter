@@ -2,24 +2,73 @@
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from meraki_dashboard_exporter.app import ExporterApp, ui_guard_decision
 from meraki_dashboard_exporter.core.config import Settings
-from meraki_dashboard_exporter.core.config_models import APISettings, MerakiSettings, ServerSettings
+from meraki_dashboard_exporter.core.config_models import (
+    APISettings,
+    MerakiSettings,
+    ServerSettings,
+)
 from tests.helpers.raw_asgi import raw_request_status
 
 RAW_KEY = "supersecret_api_key_at_least_30_characters_long"
 
 
-def _settings(*, api_token: str | None = None) -> Settings:
-    server = ServerSettings(api_token=SecretStr(api_token)) if api_token else ServerSettings()
-    return Settings(
+class _LinkCollector(HTMLParser):
+    """Collect (href, visible text) pairs for all <a> tags in an HTML document."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: list[tuple[str, str]] = []
+        self._current_href: str | None = None
+        self._chunks: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            self._current_href = dict(attrs).get("href") or ""
+            self._chunks = []
+
+    def handle_data(self, data: str) -> None:
+        if self._current_href is not None:
+            self._chunks.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._current_href is not None:
+            text = " ".join("".join(self._chunks).split())
+            self.links.append((self._current_href, text))
+            self._current_href = None
+            self._chunks = []
+
+
+def _extract_links(html: str) -> list[tuple[str, str]]:
+    parser = _LinkCollector()
+    parser.feed(html)
+    return parser.links
+
+
+def _settings(
+    *,
+    api_token: str | None = None,
+    ui_enabled: bool = True,
+    clients_enabled: bool = False,
+) -> Settings:
+    server = (
+        ServerSettings(api_token=SecretStr(api_token), ui_enabled=ui_enabled)
+        if api_token
+        else ServerSettings(ui_enabled=ui_enabled)
+    )
+    settings = Settings(
         meraki=MerakiSettings(api_key=SecretStr(RAW_KEY), org_id="123456"),
         server=server,
     )
+    settings.clients.enabled = clients_enabled
+    return settings
 
 
 class TestUiGuardDecision:
@@ -290,3 +339,197 @@ class TestConfigEndpoint:
         assert client.get("/config").status_code == 401
         ok = client.get("/config", headers={"Authorization": "Bearer secrettoken"})
         assert ok.status_code == 200
+
+
+class TestBrowserHtmlAuthGuidance:
+    """Browser HTML 401 guidance and gated-link markers when api_token is set (#1354)."""
+
+    _TOKEN = "browser-gate-test-token"
+    _BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    _HTML_GATED_PATHS = (
+        "/clients",
+        "/status",
+        "/cardinality",
+        "/cardinality/all-metrics",
+        "/cardinality/all-labels",
+    )
+
+    @pytest.mark.parametrize("path", _HTML_GATED_PATHS)
+    def test_browser_html_pages_return_401_html_guidance(self, path: str) -> None:
+        """AC1 & AC5: Browser GETs to the 5 gated HTML pages return 401 HTML in shared layout."""
+        exporter = ExporterApp(_settings(api_token=self._TOKEN, clients_enabled=True))
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.get(path, headers={"Accept": self._BROWSER_ACCEPT})
+
+        assert response.status_code == 401
+        assert response.headers["content-type"].startswith("text/html"), response.headers[
+            "content-type"
+        ]
+        assert "Meraki Dashboard Exporter" in response.text
+        assert "Primary navigation" in response.text
+        assert "Authorization: Bearer" in response.text
+        assert self._TOKEN not in response.text
+        assert all(self._TOKEN not in val for val in response.headers.values())
+        links = _extract_links(response.text)
+        assert any(href == "/" for href, _text in links)
+        assert "Export JSON" not in response.text
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/config",
+            "/api/metrics/cardinality",
+            "/cardinality/export/json",
+            "/cardinality/label-values/meraki_device_up",
+            "/status?format=json",
+        ],
+    )
+    def test_json_and_api_paths_keep_json_401_even_with_html_accept(self, path: str) -> None:
+        """AC2 & AC5: JSON/API paths keep JSON 401 even when Accept includes text/html."""
+        exporter = ExporterApp(_settings(api_token=self._TOKEN, clients_enabled=True))
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.get(path, headers={"Accept": self._BROWSER_ACCEPT})
+
+        assert response.status_code == 401
+        assert response.headers["content-type"].startswith("application/json")
+        assert response.json() == {"detail": "Invalid or missing API token"}
+        assert self._TOKEN not in response.text
+        assert all(self._TOKEN not in val for val in response.headers.values())
+
+    @pytest.mark.parametrize("path", _HTML_GATED_PATHS)
+    @pytest.mark.parametrize(
+        "accept",
+        ["*/*", "application/json", "text/html;q=0, application/json", None],
+        ids=["wildcard", "json", "html-q0", "absent"],
+    )
+    def test_non_html_accept_keeps_json_401_on_html_pages(
+        self,
+        path: str,
+        accept: str | None,
+    ) -> None:
+        """AC2: Non-HTML Accept headers (including */* and absent) keep JSON 401."""
+        exporter = ExporterApp(_settings(api_token=self._TOKEN, clients_enabled=True))
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+        client.headers.pop("accept", None)
+        headers = {"Accept": accept} if accept is not None else {}
+
+        response = client.get(path, headers=headers)
+
+        assert response.status_code == 401
+        assert response.headers["content-type"].startswith("application/json")
+        assert response.json() == {"detail": "Invalid or missing API token"}
+        assert self._TOKEN not in response.text
+
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            ("/api/collectors/trigger", {"collector": "DeviceCollector"}),
+            ("/api/clients/clear-dns-cache", None),
+        ],
+    )
+    def test_control_posts_keep_json_401_even_with_html_accept(
+        self,
+        path: str,
+        payload: dict[str, str] | None,
+    ) -> None:
+        """AC2: Both control POSTs stay JSON 401 even if Accept includes text/html."""
+        exporter = ExporterApp(_settings(api_token=self._TOKEN, clients_enabled=True))
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        response = client.post(path, json=payload, headers={"Accept": self._BROWSER_ACCEPT})
+
+        assert response.status_code == 401
+        assert response.headers["content-type"].startswith("application/json")
+        assert response.json() == {"detail": "Invalid or missing API token"}
+        assert self._TOKEN not in response.text
+
+    def test_ui_disabled_keeps_json_404_for_browsers(self) -> None:
+        """Suppressed UI (ui_enabled=false) keeps JSON 404 and does not render navigation."""
+        exporter = ExporterApp(
+            _settings(api_token=self._TOKEN, ui_enabled=False, clients_enabled=True)
+        )
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+
+        for path in ("/", "/status", "/clients", "/cardinality"):
+            response = client.get(path, headers={"Accept": self._BROWSER_ACCEPT})
+            assert response.status_code == 404
+            assert response.headers["content-type"].startswith("application/json")
+            assert response.json() == {"detail": "Web UI is disabled"}
+            assert "Primary navigation" not in response.text
+
+    def test_valid_bearer_returns_200_for_html_and_json_paths(self) -> None:
+        """AC2 & AC5: Valid bearer still returns 200 and never leaks the token."""
+        exporter = ExporterApp(_settings(api_token=self._TOKEN, clients_enabled=True))
+        client = TestClient(exporter.create_app(), raise_server_exceptions=True)
+        headers = {
+            "Accept": self._BROWSER_ACCEPT,
+            "Authorization": f"Bearer {self._TOKEN}",
+        }
+
+        for path in self._HTML_GATED_PATHS:
+            response = client.get(path, headers=headers)
+            assert response.status_code == 200, path
+            assert response.headers["content-type"].startswith("text/html"), path
+            assert self._TOKEN not in response.text
+            assert all(self._TOKEN not in val for val in response.headers.values())
+
+        for path in (
+            "/config",
+            "/api/metrics/cardinality",
+            "/cardinality/export/json",
+            "/status?format=json",
+        ):
+            response = client.get(path, headers=headers)
+            assert response.status_code == 200, path
+            assert response.headers["content-type"].startswith("application/json"), path
+            assert self._TOKEN not in response.text
+            assert all(self._TOKEN not in val for val in response.headers.values())
+
+    def test_gated_link_markers_when_token_configured(self) -> None:
+        """AC3 & AC5: Gated nav/overview links carry a marker only when unauthenticated."""
+        gated_hrefs = {"/clients", "/status", "/cardinality"}
+        open_hrefs = {"/", "/metrics", "/health"}
+
+        locked_exporter = ExporterApp(_settings(api_token=self._TOKEN, clients_enabled=True))
+        locked_client = TestClient(locked_exporter.create_app(), raise_server_exceptions=True)
+
+        # Unauthenticated or wrong bearer -> gated links marked, open links unmarked.
+        for headers in ({}, {"Authorization": "Bearer wrong-token"}):
+            resp = locked_client.get("/", headers=headers)
+            assert resp.status_code == 200
+            assert self._TOKEN not in resp.text
+            links = _extract_links(resp.text)
+            for href in gated_hrefs:
+                matching = [text for link_href, text in links if link_href == href]
+                assert len(matching) >= 2, f"Expected nav and overview links for {href}"
+                assert all("token required" in text.lower() for text in matching), (
+                    f"Expected auth marker on all {href} links, got {matching}"
+                )
+            for href in open_hrefs:
+                matching = [text for link_href, text in links if link_href == href]
+                assert matching
+                assert all("token required" not in text.lower() for text in matching), (
+                    f"Did not expect auth marker on open {href} links, got {matching}"
+                )
+
+        # Valid bearer -> no marker on `/` or gated pages.
+        auth_headers = {"Authorization": f"Bearer {self._TOKEN}"}
+        for path in ("/", "/status"):
+            resp = locked_client.get(path, headers=auth_headers)
+            assert resp.status_code == 200
+            assert self._TOKEN not in resp.text
+            links = _extract_links(resp.text)
+            assert all("token required" not in text.lower() for _href, text in links)
+
+    def test_no_link_markers_when_no_token_configured(self) -> None:
+        """AC3: No auth markers appear when no API token is configured."""
+        open_exporter = ExporterApp(_settings(api_token=None, clients_enabled=True))
+        open_client = TestClient(open_exporter.create_app(), raise_server_exceptions=True)
+
+        resp = open_client.get("/")
+
+        assert resp.status_code == 200
+        links = _extract_links(resp.text)
+        assert all("token required" not in text.lower() for _href, text in links)
