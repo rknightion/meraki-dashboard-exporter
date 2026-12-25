@@ -9,8 +9,8 @@ from pathlib import Path
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_config_docs as gcd  # noqa: E402
-import generate_env_example as gee  # noqa: E402
+import generate_config_docs as gcd
+import generate_env_example as gee
 
 ENV_VAR_CANDIDATE_RE = re.compile(r"\bMERAKI_EXPORTER_[A-Z0-9_]+\b")
 ENV_PREFIX = "MERAKI_EXPORTER_"

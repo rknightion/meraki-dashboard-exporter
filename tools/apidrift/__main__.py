@@ -44,7 +44,7 @@ def _load_live(args: argparse.Namespace) -> dict[str, Any]:
         # the raw argument straight through, so only the https scheme can ever reach
         # urlopen (defence-in-depth against scheme smuggling, e.g. file:/ftp:).
         safe_url = parsed.geturl()
-        with urllib.request.urlopen(safe_url, timeout=60) as resp:  # noqa: S310
+        with urllib.request.urlopen(safe_url, timeout=60) as resp:
             return load_spec_bytes(resp.read())
     return load_spec(args.live)
 
@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         baseline = load_spec(args.baseline)
         live = _load_live(args)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"apidrift: load error: {exc}", file=sys.stderr)
         return 2
 

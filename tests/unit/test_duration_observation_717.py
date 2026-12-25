@@ -1,5 +1,4 @@
 """Contracts for the scheduled DeviceCollector duration observation (#717)."""
-# ruff: noqa: D103
 
 from __future__ import annotations
 

@@ -49,7 +49,7 @@ from .otel_tracing import build_otel_resource, build_otlp_credentials
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from opentelemetry.sdk._logs.export import LogRecordExporter  # noqa: PLC2701
+    from opentelemetry.sdk._logs.export import LogRecordExporter
 
     from .config import Settings
 

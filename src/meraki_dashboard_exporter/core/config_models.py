@@ -1150,7 +1150,7 @@ class MerakiSettings(BaseModel):
             raise ValueError("api_base_url must not be empty")
         parsed = urlparse(url)
         if parsed.scheme != "https" or not parsed.netloc:
-            from .config_logger import redact_url_setting  # noqa: PLC0415 (import cycle)
+            from .config_logger import redact_url_setting  # (import cycle)
 
             raise ValueError(
                 f"Invalid api_base_url {redact_url_setting(url)!r}: must be a well-formed HTTPS URL "
@@ -1169,7 +1169,7 @@ class MerakiSettings(BaseModel):
                 "api_base_url is not a recognised Meraki regional URL; set "
                 "meraki.allow_custom_api_base_url=true to opt in to a custom HTTPS origin"
             )
-        from .config_logger import redact_url_setting  # noqa: PLC0415 (import cycle)
+        from .config_logger import redact_url_setting  # (import cycle)
 
         logger.warning(
             "Using explicitly allowed custom Meraki API base URL",

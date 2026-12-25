@@ -507,7 +507,6 @@ class ConfigMetricName(StrEnum):
     """Configuration metric names."""
 
     # Currently no separate config metrics - configuration changes are tracked under OrgMetricName
-    pass
 
 
 class NetworkHealthMetricName(StrEnum):

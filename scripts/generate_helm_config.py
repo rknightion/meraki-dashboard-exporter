@@ -26,8 +26,8 @@ from typing import Any
 from pydantic import BaseModel, SecretStr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_config_docs as gcd  # noqa: E402
-import generate_env_example as gee  # noqa: E402
+import generate_config_docs as gcd
+import generate_env_example as gee
 
 BEGIN = "# >>> BEGIN generated config knobs (scripts/generate_helm_config.py) >>>"
 END = "# <<< END generated config knobs <<<"

@@ -111,7 +111,7 @@ async def test_racing_forced_runs_produce_one_duration_observation(
     await asyncio.sleep(0)
     second = asyncio.create_task(manager._run_collector_with_timeout(collector, 30, force=True))
     for _ in range(10):
-        waiters = manager._collector_semaphore._waiters or ()  # noqa: SLF001
+        waiters = manager._collector_semaphore._waiters or ()
         if second.done() or len(waiters) == 2:
             break
         await asyncio.sleep(0)

@@ -29,8 +29,8 @@ except Exception:  # pragma: no cover
 # Reuse the battle-tested repo-root finder + constraint extractor from the
 # sibling generator so the two stay consistent.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_config_docs as gcd  # noqa: E402
-from generate_config_docs import load_settings_model  # noqa: E402
+import generate_config_docs as gcd
+from generate_config_docs import load_settings_model
 
 ENV_PREFIX = "MERAKI_EXPORTER_"
 

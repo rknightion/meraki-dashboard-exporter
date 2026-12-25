@@ -1,5 +1,4 @@
 """Contracts for explicit endpoint-group outcomes (#733)."""
-# ruff: noqa: D103
 
 from __future__ import annotations
 
