@@ -66,7 +66,10 @@ metrics.
 - Log line, one per affected organization: `"Network filter resolved to zero networks for
   organization"` (with `org_id`, `org_name`, `total_networks_in_org`, and `configured_filter`
   fields) - emitted by `CollectorManager._validate_network_filter()` at startup.
-- `curl -s 'http://<host>:9099/status?format=json' | jq '.network_filter'` shows the effective filter state.
+- The **Network Filter** section of `/status` shows active rules and per-organisation total and
+  included counts. When the filter is active, it marks organisations with zero included networks
+  and warns when all recorded organisations have zero included networks. The same state is available in
+  `curl -s 'http://<host>:9099/status?format=json' | jq '.network_filter'`.
 
 **Important nuance:** this only **fails startup** (raises and exits) if the filter resolves to
 **zero networks across every configured organization** - a multi-org deployment where the filter
@@ -211,10 +214,13 @@ labels by construction (org/network/device/SSID/port/band) - a family blowing th
 usually means either an unexpectedly large fleet or a mis-set `NetworkFilter` pulling in far more
 networks/devices than intended (see the NetworkFilter section above).
 
-## Cardinality report returns 503
+## Registry work returns 503
 
-**Symptom:** a cardinality page or JSON endpoint returns `503` with `Registry work is temporarily
-saturated` and `Retry-After: 1`.
+**Symptom:** `/status`, `/metrics` or a cardinality page or JSON endpoint returns `503` with
+`Registry work is temporarily saturated` and `Retry-After: 1`. For `/status` and the cardinality
+HTML pages, requests explicitly accepting `text/html` receive an HTML error page. The JSON endpoints,
+`/status?format=json`, `/metrics` and requests without an accepted `text/html` media type receive
+plain text.
 
 **Cause:** both registry workers are busy, for example serving metrics or another cardinality
 report. **Fix:** retry after one second and reduce concurrent scrapes or report requests if the
@@ -246,7 +252,9 @@ response persists.
   1048576 bytes / 1 MiB) - raise it if you have unusually large webhook payloads.
 - General receiver health: `meraki_webhook_events_received_total{org_id, alert_type}`,
   `meraki_webhook_events_processed_total`, `meraki_webhook_events_failed_total{error_type}`, and
-  the `/status` endpoint's webhook section (present only when the receiver is enabled).
+  the **Webhook Receiver** section of `/status` (present only when enabled). The section shows
+  received, processed, failed and validation-failure counts, the last event, counts by alert type,
+  and whether a secret is required.
 
 ## Log aggregation and querying
 

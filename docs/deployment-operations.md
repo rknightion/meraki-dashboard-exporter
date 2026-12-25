@@ -138,6 +138,11 @@ On `/clients`, the filter searches only the current page. If there are no matche
 filter or check other pages. The first column stays visible when you scroll a table horizontally.
 When you focus another column header with the keyboard, the table scrolls it clear of the first column.
 
+On the web pages, use the **Skip to main content** link when it receives keyboard focus to bypass
+navigation. Filter counts on the clients and cardinality pages are announced to screen readers.
+On **All labels**, use the **Show** button beside a label to expand its metric list. The filter
+also searches collapsed metric names.
+
 `/ready` is a startup-only gate: it returns `200` after the initial required collection has
 succeeded and remains ready during later upstream failures. This keeps the pod in Service endpoints
 so Prometheus can scrape the metrics needed to diagnose the outage. `/health` is the liveness
