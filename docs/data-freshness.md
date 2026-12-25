@@ -68,7 +68,7 @@ show longer effective intervals for lower-priority groups.
 | Collector | Typical cadence | Data |
 | --- | --- | --- |
 | `MTSensorCollector` | ~60s | Latest MT environmental sensor readings (temperature, humidity, CO2, water detection, etc.) and sensor-to-gateway connection status |
-| `DeviceCollector` | ~120s | Per-device inventory metrics, including `meraki_device_up` / `meraki_device_status_info`, memory, CPU, uptime, and per-device-type detail (ports, radios, PSU, etc.). The availability group sets this cadence; the collector's other groups have floors of 300s or more. |
+| `DeviceCollector` | ~120s | Per-device inventory metrics, including `meraki_device_up` / `meraki_device_status_info`, memory, CPU, and per-device-type detail (ports, radios, PSU, etc.). The availability group sets this cadence; the collector's other groups have floors of 300s or more. |
 | `NetworkHealthCollector` | ~300s | Bluetooth clients, wireless connection stats, data rates, RF health, SSID performance |
 | `OrganizationCollector` | ~120s | Org-level metrics: API usage, licensing, client overview, and related org aggregates. The availability group sets this cadence; the collector's other groups have floors of 300s or more. |
 | `AlertsCollector` | ~300s | Active Meraki Dashboard assurance alerts |
@@ -76,6 +76,10 @@ show longer effective intervals for lower-priority groups.
 | `MTSensorAlertsCollector` | ~300s | MT sensor threshold alerts |
 | `ConfigCollector` | ~900s | Configuration/security data (SNMP, org security posture, etc.) |
 | `InsightCollector` | ~900s+ | Optional Meraki Insight WAN/application health (license-gated, off by default); its monitored-application-list group floors even higher (3600s) |
+
+For MT sensor-to-gateway connections, a missing RSSI or missing or unreadable last-connected
+timestamp does not update the corresponding metric. An existing series remains until it is
+refreshed or expires.
 
 For wireless mesh, the exporter waits at least 86400s after a network's mesh endpoint returns
 HTTP 404 before asking that network again. It retries on the next due mesh collection after

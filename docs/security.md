@@ -184,7 +184,7 @@ The exporter serves four categories of HTTP endpoint (see the
 Set `MERAKI_EXPORTER_SERVER__API_TOKEN` to require callers of the token-gated
 `GET` endpoints and the control `POST`s to send `Authorization: Bearer <token>`
 (compared in constant time). When a token is set and an unauthenticated browser
-request (`Accept` includes `text/html`) hits one of the five HTML pages
+request (`Accept` explicitly permits `text/html` with a non-zero quality) hits one of the five HTML pages
 (`/clients`, `/status` without `format=json`, `/cardinality`,
 `/cardinality/all-metrics`, or `/cardinality/all-labels`), the exporter returns
 an HTTP `401` HTML page in the shared layout explaining the
@@ -192,8 +192,8 @@ an HTTP `401` HTML page in the shared layout explaining the
 no browser login route, session cookie, or HTTP Basic auth, and the configured
 token never appears in any response body or header. All other gated endpoints
 (`/config`, `/api/metrics/cardinality`, `/cardinality/export/json`,
-`/cardinality/label-values/*`, `/status?format=json`, requests without
-`Accept: text/html` such as `Accept: */*`, and both control `POST`s) keep the
+`/cardinality/label-values/*`, `/status?format=json`, requests without an accepted
+`text/html` media type such as `Accept: */*` or `text/html;q=0`, and both control `POST`s) keep the
 JSON `401` response. Setting `MERAKI_EXPORTER_SERVER__UI_ENABLED=false`
 continues to return JSON `404` so a suppressed UI does not render its
 navigation.
