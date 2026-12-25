@@ -53,7 +53,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # Fork PRs don't receive repo secrets. Step-level `if:` can't read `secrets`, so resolve
     # token availability here and skip the reporting upload when there is no token.
     env:
