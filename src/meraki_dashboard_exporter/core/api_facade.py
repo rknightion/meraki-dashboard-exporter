@@ -222,16 +222,20 @@ class MerakiApiFacade:
         limiter = self._rate_limiter
         assert limiter is not None
         semaphore = self._sdk_semaphore or run_sdk_semaphore.get()
+
+        async def _execute_attempt() -> Any:
+            await limiter.acquire(org_id, operation)
+            return await asyncio.get_running_loop().run_in_executor(None, request)
+
         attempt = 0
         while True:
-            await limiter.acquire(org_id, operation)
             http_status = None
             try:
                 if semaphore is not None:
                     async with semaphore:
-                        response = await asyncio.get_running_loop().run_in_executor(None, request)
+                        response = await _execute_attempt()
                 else:
-                    response = await asyncio.get_running_loop().run_in_executor(None, request)
+                    response = await _execute_attempt()
                 # Both SDK calls and page requests return decoded bodies on HTTP success.
                 # Record that outcome even if the body reports an error.
                 http_status = "200"

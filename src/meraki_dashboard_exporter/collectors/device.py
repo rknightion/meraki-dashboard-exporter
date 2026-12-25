@@ -8,7 +8,6 @@ from contextvars import ContextVar
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from ..core.api_facade import run_sdk_semaphore
 from ..core.async_utils import ManagedTaskGroup
 from ..core.batch_processing import process_in_batches_with_errors
 from ..core.collector import MetricCollector
@@ -702,11 +701,6 @@ class DeviceCollector(MetricCollector):
         # org per cycle, on every control-flow path, before the raise propagates.
         device_failed = False
         failure_category: ErrorCategory | None = None
-        semaphore_token = None
-        if run_sdk_semaphore.get() is None:
-            concurrency_limit = getattr(self.settings.api, "concurrency_limit", None)
-            if isinstance(concurrency_limit, int) and concurrency_limit > 0:
-                semaphore_token = run_sdk_semaphore.set(asyncio.Semaphore(concurrency_limit))
         try:
             with LogContext(org_id=org_id):
                 # Local device lookup map - must not be an instance attribute
@@ -1076,8 +1070,6 @@ class DeviceCollector(MetricCollector):
             failure_category = exc.category
             raise
         finally:
-            if semaphore_token is not None:
-                run_sdk_semaphore.reset(semaphore_token)
             self._record_org_health_verdict(
                 org_id, org_name, success=not device_failed, category=failure_category
             )
