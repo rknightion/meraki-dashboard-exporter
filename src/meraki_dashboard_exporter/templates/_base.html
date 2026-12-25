@@ -12,6 +12,7 @@
   {% block head %}{% endblock %}
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="brandbar">
     <a class="brand" href="/">
       <img src="/static/brand/mark-dark.svg" width="34" height="34" alt="">
@@ -40,7 +41,7 @@
       <a class="count" href="/cardinality/export/json" download="cardinality_export.json">{% include "_icons/download-simple.svg" %}Export JSON</a>
     </nav>
     {% endif %}
-    <div class="pagehead"><div><h1>{% block h1 %}{% endblock %}</h1><p>{% block lede %}{% endblock %}</p></div><div class="right">{% block headmeta %}{% endblock %}</div></div>
+    <div class="pagehead" id="main-content" tabindex="-1"><div><h1>{% block h1 %}{% endblock %}</h1><p>{% block lede %}{% endblock %}</p></div><div class="right">{% block headmeta %}{% endblock %}</div></div>
     <div class="content">{% block content %}{% endblock %}</div>
   </main>
   <script src="/static/js/ui.js" defer></script>{% block scripts %}{% endblock %}
