@@ -134,7 +134,7 @@ a:hover { color: var(--color-accent-hover); }
   box-shadow: inset 0 -2px 0 rgb(0 0 0 / 16%);
 }
 .btn-primary:hover { background: var(--color-bg-nav-selected); color: var(--color-fg-on-nav-selected); border-color: currentColor; }
-.btn:disabled { color: var(--color-fg-muted); background: var(--color-bg-hover); border-color: var(--color-border-default); cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { color: var(--color-fg-muted); background: var(--color-bg-hover); border-color: var(--color-border-default); cursor: not-allowed; }
 .brandbar .btn { background: transparent; color: inherit; border-color: var(--color-bg-nav-selected); }
 .btn-sm, td .btn { font-size: var(--font-size-sm); min-height: var(--row-quiet); }
 

@@ -87,3 +87,78 @@ document.querySelectorAll("[data-filter-table]").forEach(function (input) {
   });
 });
 document.querySelectorAll("[data-expands]").forEach(function (btn) { var target = document.getElementById(btn.dataset.expands); if (!target) return; target.hidden = true; btn.addEventListener("click", function () { target.hidden = !target.hidden; btn.setAttribute("aria-expanded", String(!target.hidden)); btn.textContent = btn.textContent.replace(target.hidden ? "Hide" : "Show", target.hidden ? "Show" : "Hide"); btn.classList.toggle("btn-primary", !target.hidden); }); });
+
+(function initPagination() {
+  function findById(id) {
+    if (typeof document.getElementById === "function") return document.getElementById(id);
+    if (typeof document.querySelector === "function") return document.querySelector("#" + id);
+    return document.querySelectorAll("#" + id)[0] || null;
+  }
+
+  var table = findById("metrics-table");
+  var pager = findById("pagination");
+  var previous = findById("prev-page");
+  var next = findById("next-page");
+  var info =
+    (pager && typeof pager.querySelector === "function" ? pager.querySelector(".page-info") : null) ||
+    (typeof document.querySelector === "function" ? document.querySelector("#pagination .page-info") : null) ||
+    document.querySelectorAll("#pagination .page-info")[0] ||
+    null;
+  if (!table || !table.tBodies || !table.tBodies[0] || !pager || !previous || !next || !info) return;
+
+  var current = 1;
+  var size = 50;
+
+  function render() {
+    var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+    var visibleCount = 0;
+    var seen = 0;
+    rows.forEach(function (row) {
+      if (!row.hidden) visibleCount += 1;
+    });
+    var pages = Math.max(1, Math.ceil(visibleCount / size));
+    current = Math.min(Math.max(1, current), pages);
+    var first = (current - 1) * size;
+    var last = current * size;
+    rows.forEach(function (row) {
+      if (row.hidden) {
+        row.style.display = "none";
+        return;
+      }
+      row.style.display = seen >= first && seen < last ? "" : "none";
+      seen += 1;
+    });
+    var nextText = "Page " + current + " of " + pages;
+    if (info.textContent !== nextText) {
+      info.textContent = nextText;
+    }
+    previous.setAttribute("aria-disabled", String(current === 1));
+    next.setAttribute("aria-disabled", String(current === pages));
+  }
+
+  previous.addEventListener("click", function (event) {
+    if (previous.getAttribute("aria-disabled") === "true") {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      return;
+    }
+    current -= 1;
+    render();
+  });
+
+  next.addEventListener("click", function (event) {
+    if (next.getAttribute("aria-disabled") === "true") {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      return;
+    }
+    current += 1;
+    render();
+  });
+
+  window.__paginate = {
+    reset: function () {
+      current = 1;
+      render();
+    },
+  };
+  render();
+})();
