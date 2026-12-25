@@ -16,8 +16,10 @@ from meraki_dashboard_exporter.services.status import (
     ApiHealthStatus,
     CollectorStatus,
     DataFreshnessStatus,
+    NetworkFilterStatus,
     StatusSnapshot,
     SystemStatus,
+    WebhookStatus,
 )
 
 
@@ -501,3 +503,434 @@ class TestStatusCollectorStartupDisplay:
         assert "rate_text" not in collector
         assert "display_state" not in collector
         assert "has_completed_runs" not in collector
+
+
+class TestStatusEndpointNetworkFilter:
+    """Tests for rendering Network Filter diagnostics on /status (AC1)."""
+
+    def test_active_filter_renders_rules_and_per_org_counts(self, app_client: TestClient) -> None:
+        """AC1: active filter displays status, non-empty rules, and per-org counts."""
+        snapshot = _make_snapshot()
+        snapshot.network_filter = NetworkFilterStatus(
+            is_active=True,
+            include_names=["prod-*", "branch-*"],
+            include_ids=[],
+            include_tags=["critical"],
+            exclude_names=[],
+            exclude_ids=[],
+            exclude_tags=["lab"],
+            per_org=[{"org_id": "111222", "total_networks": 12, "resolved_networks": 4}],
+        )
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Network Filter" in body
+        assert "Active" in body
+        assert "prod-*" in body
+        assert "branch-*" in body
+        assert "critical" in body
+        assert "lab" in body
+        assert "Include IDs" not in body
+        assert "Exclude Names" not in body
+        assert "Exclude IDs" not in body
+        row = _collector_row(body, "111222")
+        assert row["cells"][1] == "12"
+        assert row["cells"][2] == "4"
+        assert "row-warn" not in row["classes"]
+
+    def test_inactive_filter_renders_inactive_and_empty_per_org(
+        self, app_client: TestClient
+    ) -> None:
+        """AC1: inactive filter with empty per_org reports inactive and no counts yet."""
+        snapshot = _make_snapshot()
+        snapshot.network_filter = NetworkFilterStatus(
+            is_active=False,
+            include_names=[],
+            include_ids=[],
+            include_tags=[],
+            exclude_names=[],
+            exclude_ids=[],
+            exclude_tags=[],
+            per_org=[],
+        )
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Network Filter" in body
+        assert "Inactive" in body
+        assert "No per-organisation network counts recorded yet" in body
+        assert "ZERO INCLUDED" not in body
+
+    def test_active_filter_with_zero_included_networks_flags_warning(
+        self, app_client: TestClient
+    ) -> None:
+        """AC1: active filter matching zero networks flags a warning row and callout."""
+        snapshot = _make_snapshot()
+        snapshot.network_filter = NetworkFilterStatus(
+            is_active=True,
+            include_names=["nonexistent-*"],
+            include_ids=[],
+            include_tags=[],
+            exclude_names=[],
+            exclude_ids=[],
+            exclude_tags=[],
+            per_org=[{"org_id": "111222", "total_networks": 8, "resolved_networks": 0}],
+        )
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Active filter includes zero networks" in body
+        row = _collector_row(body, "111222")
+        assert "row-warn" in row["classes"]
+        assert "ZERO INCLUDED" in row["cells"][3]
+        assert "st-warn" in row["cell_classes"][3]
+
+
+class _GridCellParser(HTMLParser):
+    """Extract microlabel -> value pairs from .cell blocks."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.values: dict[str, str] = {}
+        self._in_cell = False
+        self._in_label = False
+        self._in_value = False
+        self._label_chunks: list[str] = []
+        self._value_chunks: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        classes = set((dict(attrs).get("class") or "").split())
+        if tag == "div" and "cell" in classes:
+            self._in_cell = True
+            self._label_chunks = []
+            self._value_chunks = []
+        elif self._in_cell and tag == "span" and "microlabel" in classes:
+            self._in_label = True
+        elif self._in_cell and tag == "span" and "value" in classes:
+            self._in_value = True
+
+    def handle_data(self, data: str) -> None:
+        if self._in_label:
+            self._label_chunks.append(data)
+        elif self._in_value:
+            self._value_chunks.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "span" and self._in_label:
+            self._in_label = False
+        elif tag == "span" and self._in_value:
+            self._in_value = False
+        elif tag == "div" and self._in_cell and (self._label_chunks or self._value_chunks):
+            label = " ".join("".join(self._label_chunks).split())
+            value = " ".join("".join(self._value_chunks).split())
+            if label and value:
+                self.values[label] = value
+            self._in_cell = False
+
+
+def _grid_values(html: str) -> dict[str, str]:
+    parser = _GridCellParser()
+    parser.feed(html)
+    return parser.values
+
+
+class TestStatusEndpointWebhook:
+    """Tests for rendering Webhook Receiver diagnostics on /status (AC2)."""
+
+    def test_webhook_disabled_omits_section(self, app_client: TestClient) -> None:
+        """AC2: when webhook is None (disabled), the Webhook Receiver section is absent."""
+        snapshot = _make_snapshot()
+        snapshot.webhook = None
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        assert "Webhook Receiver" not in response.text
+
+    def test_webhook_enabled_renders_counts_last_event_and_types(
+        self, app_client: TestClient
+    ) -> None:
+        """AC2: enabled webhook renders counts, last event, and events_by_type."""
+        snapshot = _make_snapshot()
+        snapshot.webhook = WebhookStatus(
+            enabled=True,
+            require_secret=True,
+            events_received=25,
+            events_processed=22,
+            events_failed=1,
+            validation_failures=2,
+            last_event_time=1000.0,
+            last_event_ago="45s ago",
+            last_alert_type="APs went down",
+            events_by_type={"APs went down": 15, "Settings changed": 7},
+        )
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Webhook Receiver" in body
+        cells = _grid_values(body)
+        assert cells["Events Received"] == "25"
+        assert cells["Events Processed"] == "22"
+        assert cells["Events Failed"] == "1"
+        assert cells["Validation Failures"] == "2"
+        assert cells["Last Event"] == "45s ago (APs went down)"
+        row_ap = _collector_row(body, "APs went down")
+        assert row_ap["cells"][1] == "15"
+        row_settings = _collector_row(body, "Settings changed")
+        assert row_settings["cells"][1] == "7"
+
+
+class TestStatusEndpointDataLogs:
+    """Tests for rendering Data Logs diagnostics on /status (AC3)."""
+
+    def test_data_logs_disabled_renders_disabled_state(self, app_client: TestClient) -> None:
+        """AC3: disabled data_logs renders the Data Logs section as Disabled."""
+        snapshot = _make_snapshot()
+        snapshot.data_logs = {
+            "enabled": False,
+            "total_emitted": 0,
+            "total_dropped": 0,
+            "emitted_by_event": {},
+            "dropped_by_event": {},
+        }
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Data Logs" in body
+        assert "Disabled" in body
+
+    def test_data_logs_enabled_without_events_renders_totals(self, app_client: TestClient) -> None:
+        """AC3: enabled data_logs with empty breakdowns still renders totals."""
+        snapshot = _make_snapshot()
+        snapshot.data_logs = {
+            "enabled": True,
+            "total_emitted": 0,
+            "total_dropped": 0,
+            "emitted_by_event": {},
+            "dropped_by_event": {},
+        }
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Data Logs" in body
+        assert "Enabled" in body
+        cells = _grid_values(body)
+        assert cells["Total Emitted"] == "0"
+        assert cells["Total Dropped"] == "0"
+        assert "No data-log events recorded yet." in body
+
+    def test_data_logs_enabled_renders_totals_and_event_breakdown(
+        self, app_client: TestClient
+    ) -> None:
+        """AC3: enabled data_logs renders totals and per-event emitted/dropped rows."""
+        snapshot = _make_snapshot()
+        snapshot.data_logs = {
+            "enabled": True,
+            "total_emitted": 14,
+            "total_dropped": 3,
+            "emitted_by_event": {
+                "meraki.wireless.client.packet_loss": 10,
+                "meraki.org.webhook.delivery": 4,
+            },
+            "dropped_by_event": {
+                "meraki.wireless.client.packet_loss": 1,
+                "meraki.wireless.client.signal_quality": 2,
+            },
+        }
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "Data Logs" in body
+        assert "Enabled" in body
+        cells = _grid_values(body)
+        assert cells["Total Emitted"] == "14"
+        assert cells["Total Dropped"] == "3"
+        row_loss = _collector_row(body, "meraki.wireless.client.packet_loss")
+        assert row_loss["cells"] == ["meraki.wireless.client.packet_loss", "10", "1"]
+        row_webhook = _collector_row(body, "meraki.org.webhook.delivery")
+        assert row_webhook["cells"] == ["meraki.org.webhook.delivery", "4", "0"]
+        row_sq = _collector_row(body, "meraki.wireless.client.signal_quality")
+        assert row_sq["cells"] == ["meraki.wireless.client.signal_quality", "0", "2"]
+
+
+class TestStatusEndpointNullSafetyAndEscaping:
+    """Tests for null-safety, HTML escaping, and JSON preservation (AC4)."""
+
+    def test_all_three_fields_null_renders_cleanly(self, app_client: TestClient) -> None:
+        """AC4: /status renders HTTP 200 when network_filter, webhook, and data_logs are None."""
+        snapshot = _make_snapshot()
+        assert snapshot.network_filter is None
+        assert snapshot.webhook is None
+        assert snapshot.data_logs is None
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        assert "Exporter Status" in response.text
+        assert "Network Filter" not in response.text
+        assert "Webhook Receiver" not in response.text
+        assert "Data Logs" not in response.text
+
+    def test_dynamic_values_are_html_escaped(self, app_client: TestClient) -> None:
+        """AC4: dynamic values in all three sections are HTML-escaped."""
+        xss_rule = "<script>alert('nf')</script>"
+        xss_org = "<img src=x onerror=alert('org')>"
+        xss_alert = "<script>alert('wh')</script>"
+        xss_event = "<svg onload=alert('dl')>"
+
+        snapshot = _make_snapshot()
+        snapshot.network_filter = NetworkFilterStatus(
+            is_active=True,
+            include_names=[xss_rule],
+            include_ids=[],
+            include_tags=[],
+            exclude_names=[],
+            exclude_ids=[],
+            exclude_tags=[],
+            per_org=[{"org_id": xss_org, "total_networks": 1, "resolved_networks": 1}],
+        )
+        snapshot.webhook = WebhookStatus(
+            enabled=True,
+            require_secret=True,
+            events_received=1,
+            events_processed=1,
+            events_failed=0,
+            validation_failures=0,
+            last_event_time=1000.0,
+            last_event_ago="5s ago",
+            last_alert_type=xss_alert,
+            events_by_type={xss_alert: 1},
+        )
+        snapshot.data_logs = {
+            "enabled": True,
+            "total_emitted": 1,
+            "total_dropped": 0,
+            "emitted_by_event": {xss_event: 1},
+            "dropped_by_event": {},
+        }
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status")
+
+        assert response.status_code == 200
+        body = response.text
+        assert xss_rule not in body
+        assert xss_org not in body
+        assert xss_alert not in body
+        assert xss_event not in body
+        assert "&lt;script&gt;alert(&#39;nf&#39;)&lt;/script&gt;" in body
+        assert "&lt;img src=x onerror=alert(&#39;org&#39;)&gt;" in body
+        assert "&lt;script&gt;alert(&#39;wh&#39;)&lt;/script&gt;" in body
+        assert "&lt;svg onload=alert(&#39;dl&#39;)&gt;" in body
+
+    def test_status_json_structure_unchanged_with_populated_diagnostics(
+        self, app_client: TestClient
+    ) -> None:
+        """AC4: /status?format=json retains exact snapshot structure."""
+        snapshot = _make_snapshot()
+        snapshot.network_filter = NetworkFilterStatus(
+            is_active=True,
+            include_names=["prod-*"],
+            include_ids=[],
+            include_tags=[],
+            exclude_names=[],
+            exclude_ids=[],
+            exclude_tags=[],
+            per_org=[{"org_id": "111222", "total_networks": 5, "resolved_networks": 2}],
+        )
+        snapshot.webhook = WebhookStatus(
+            enabled=True,
+            require_secret=True,
+            events_received=3,
+            events_processed=3,
+            events_failed=0,
+            validation_failures=0,
+            last_event_time=1000.0,
+            last_event_ago="10s ago",
+            last_alert_type="APs went down",
+            events_by_type={"APs went down": 3},
+        )
+        snapshot.data_logs = {
+            "enabled": True,
+            "total_emitted": 7,
+            "total_dropped": 0,
+            "emitted_by_event": {"meraki.org.webhook.delivery": 7},
+            "dropped_by_event": {},
+        }
+        with patch.object(
+            app_client.app.state.exporter.status_service,
+            "get_snapshot",
+            return_value=snapshot,
+        ):
+            response = app_client.get("/status?format=json")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert set(data.keys()) == {
+            "timestamp",
+            "system",
+            "collectors",
+            "api_health",
+            "data_freshness",
+            "network_filter",
+            "webhook",
+            "scheduler",
+            "data_logs",
+        }
+        assert data["network_filter"]["is_active"] is True
+        assert data["network_filter"]["include_names"] == ["prod-*"]
+        assert data["webhook"]["events_received"] == 3
+        assert data["data_logs"]["total_emitted"] == 7
