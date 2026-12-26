@@ -5,6 +5,18 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.3](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.2...v5.1.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ui:** fix theme toggle live announcements, control API guidance, and All Labels disclosures ([#1550](https://github.com/rknightion/meraki-dashboard-exporter/issues/1550)) ([d874eed](https://github.com/rknightion/meraki-dashboard-exporter/commit/d874eedd071b91bfe282fd9e8e39f84d2752a763))
+
+
+### Code Refactoring
+
+* **collectors:** remove dead org-wide specific metric wrappers ([#1549](https://github.com/rknightion/meraki-dashboard-exporter/issues/1549)) ([3ee4dff](https://github.com/rknightion/meraki-dashboard-exporter/commit/3ee4dfffad72c04cd790c28d45106f368c7b9053))
+
 ## [5.1.2](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.1...v5.1.2) (2026-12-26)
 
 
