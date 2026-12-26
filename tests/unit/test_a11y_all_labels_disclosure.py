@@ -116,9 +116,7 @@ class _AllLabelsParser(HTMLParser):
             self._in_taglist = False
         elif tag == "th" and self._in_row_header:
             if self._current_row is not None and self._current_row["row_headers"]:
-                self._current_row["row_headers"][-1]["text"] = "".join(
-                    self._row_header_buf
-                ).strip()
+                self._current_row["row_headers"][-1]["text"] = "".join(self._row_header_buf).strip()
             self._in_row_header = False
             self._row_header_buf = []
         elif tag == "button" and self._in_button:
@@ -389,10 +387,13 @@ def test_all_labels_disclosure_has_row_headers_and_label_context() -> None:
         "app.css must scope sticky column-header rules to .data thead th"
     )
     assert re.search(r"\.data\s+thead\s+th\s*\{", css.text) is not None
-    assert re.search(
-        r"\.data\s+tr:last-child\s+td\s*,\s*\.data\s+tr:last-child\s+th\s*\{[^}]*\bborder-bottom\s*:\s*0",
-        css.text,
-    ) is not None
+    assert (
+        re.search(
+            r"\.data\s+tr:last-child\s+td\s*,\s*\.data\s+tr:last-child\s+th\s*\{[^}]*\bborder-bottom\s*:\s*0",
+            css.text,
+        )
+        is not None
+    )
 
 
 def test_all_labels_disclosure_js_preserves_label_context() -> None:
