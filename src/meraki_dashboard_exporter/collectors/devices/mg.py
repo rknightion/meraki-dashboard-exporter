@@ -641,7 +641,7 @@ class MGCollector(BaseDeviceCollector):
     ) -> None:
         """Collect all MG organization-wide metrics for one organization.
 
-        This is the single entry point ``DeviceCollector._collect_mg_specific_metrics``
+        This is the single entry point ``DeviceCollector._mg_org_steps``
         invokes, so it fans out to every independently-gated MG org-wide concern:
         uplink status/signal (#617), cellular band configuration + serving
         cell info (#304, Phase 4), eSIM inventory (#327, Phase 4B), and HA
