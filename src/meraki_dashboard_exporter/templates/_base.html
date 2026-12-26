@@ -30,7 +30,8 @@
       <span class="meta">uptime {{ uptime }}</span>
       <span class="meta">{{ commit }}</span>
     </div>
-    <button class="btn" id="theme-toggle" type="button" aria-live="polite">{% include "_icons/moon.svg" %}<span>Dark</span></button>
+    <button class="btn" id="theme-toggle" type="button">{% include "_icons/moon.svg" %}<span>Dark</span></button>
+    <span id="theme-status" class="sr-only" role="status"></span>
   </header>
   <main>
     {% if page.startswith('cardinality') and not ui_auth_locked %}

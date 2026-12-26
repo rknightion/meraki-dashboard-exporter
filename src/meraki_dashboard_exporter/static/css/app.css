@@ -50,6 +50,16 @@ a:hover { color: var(--color-accent-hover); }
 .skip-link:focus-visible:hover {
   color: var(--color-fg-on-action);
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .icon { width: 20px; height: 20px; flex: none; vertical-align: middle; }
 .microlabel, .meta, .count, .page-info, .labelset, .note, .dim {
   color: var(--color-fg-muted);
