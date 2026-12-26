@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector
+from meraki_dashboard_exporter.collectors.steps import StepRunner
 from meraki_dashboard_exporter.core.batch_processing import process_in_batches_with_errors
 from meraki_dashboard_exporter.core.error_handling import (
     CollectorError,
@@ -75,6 +76,8 @@ async def test_device_mr_coordinator_preserves_known_subcollector_category() -> 
     collector.mr_collector.collect_wireless_clients.side_effect = _HTTPError(503)
     collector._track_error = MagicMock()  # type: ignore[method-assign]
 
-    await collector._collect_mr_specific_metrics("org-1", "Org", [], {})
+    run = StepRunner(MagicMock(), collector._track_error)
+    for _step_name, step_fn in collector._mr_org_steps("org-1", "Org", [], {}, run):
+        await step_fn()
 
     collector._track_error.assert_any_call(ErrorCategory.API_SERVER_ERROR)

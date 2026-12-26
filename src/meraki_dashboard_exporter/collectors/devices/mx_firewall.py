@@ -49,7 +49,7 @@ class MXFirewallCollector(SubCollectorMixin):
     infrequently, so this fan-out targets the ``mx_firewall_config`` group's
     solved interval (900s floor), but ``collect_for_network`` is actually
     dispatched every ``DeviceCollector`` cycle by
-    ``_collect_mx_specific_metrics`` — there is no separate scheduling loop for
+    ``_mx_org_steps`` — there is no separate scheduling loop for
     this fan-out. That cadence is therefore self-enforced inside
     ``collect_for_network`` independently for each network.
     """
@@ -905,7 +905,7 @@ class MXFirewallCollector(SubCollectorMixin):
         The ``timespan`` is bounded to the ``mx_security_events`` group's solved
         interval (``parent._group_interval(EndpointGroupName.MX_SECURITY_EVENTS)``, 300s floor)
         because this method is invoked once per ``DeviceCollector`` cycle from
-        ``_collect_mx_specific_metrics``.
+        ``_mx_org_steps``.
         Bounding the timespan to the poll interval means each cycle's counts reflect only events
         detected since the previous cycle, avoiding double-counting events across cycles.
 

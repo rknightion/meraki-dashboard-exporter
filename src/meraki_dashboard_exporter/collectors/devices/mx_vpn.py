@@ -154,7 +154,7 @@ class MXVpnCollector(SubCollectorMixin):
         # mx_vpn gate (#617): the mx_vpn group covers BOTH this VpnStatuses call
         # and collect_vpn_stats' VpnStats call (cost 2/cycle). Both consult the
         # same ``due`` flag; the run-marker is set only by collect_vpn_stats (the
-        # second call each cycle per DeviceCollector._collect_mx_specific_metrics)
+        # second call each cycle per DeviceCollector._mx_org_steps)
         # so marking here would not throttle the pair out mid-cycle.
         if due:
             await self._collect_vpn_statuses(org_id)

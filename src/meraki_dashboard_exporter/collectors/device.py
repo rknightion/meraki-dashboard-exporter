@@ -955,7 +955,7 @@ class DeviceCollector(MetricCollector):
 
             # Note: MR per-device collection has been replaced with org/network-level
             # collection for efficiency. Client counts use org-wide endpoint and
-            # connection stats use network-level endpoint. See _collect_mr_specific_metrics().
+            # connection stats use network-level endpoint. See _mr_org_steps().
 
             # Process other device types (MX, MG, MV)
             for device_type, type_devices in devices_by_type.items():
@@ -1444,127 +1444,6 @@ class DeviceCollector(MetricCollector):
                 ),
             ),
         ]
-
-    @trace_method("collect.mr_metrics")
-    async def _collect_mr_specific_metrics(
-        self,
-        org_id: str,
-        org_name: str,
-        devices: list[dict[str, Any]],
-        device_lookup: dict[str, dict[str, Any]],
-    ) -> None:
-        """Collect MR-specific organization-wide metrics.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-        devices : list[dict[str, Any]]
-            All devices in the organization.
-        device_lookup : dict[str, dict[str, Any]]
-            Device lookup table keyed by serial.
-
-        """
-        try:
-            run = StepRunner(logger.exception, self._track_error)
-            for _step_name, step_fn in self._mr_org_steps(
-                org_id, org_name, devices, device_lookup, run
-            ):
-                await step_fn()
-        except Exception as exc:
-            logger.exception(
-                "Failed to collect MR-specific metrics",
-                org_id=org_id,
-            )
-            self._track_error(categorize_error(exc))
-
-    @trace_method("collect.ms_metrics")
-    async def _collect_ms_specific_metrics(
-        self,
-        org_id: str,
-        org_name: str,
-        devices: list[dict[str, Any]],
-        device_lookup: dict[str, dict[str, Any]],
-    ) -> None:
-        """Collect MS-specific organization-wide metrics.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-        devices : list[dict[str, Any]]
-            All devices in the organization.
-        device_lookup : dict[str, dict[str, Any]]
-            Device lookup table keyed by serial.
-
-        """
-        try:
-            run = StepRunner(logger.exception, self._track_error)
-            for _step_name, step_fn in self._ms_org_steps(org_id, org_name, device_lookup, run):
-                await step_fn()
-        except Exception as exc:
-            logger.exception(
-                "Failed to collect MS-specific metrics",
-                org_id=org_id,
-            )
-            self._track_error(categorize_error(exc))
-
-    @trace_method("collect.mx_metrics")
-    async def _collect_mx_specific_metrics(
-        self,
-        org_id: str,
-        org_name: str,
-        device_lookup: dict[str, dict[str, Any]],
-    ) -> None:
-        """Collect MX-specific organization-wide metrics.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-        device_lookup : dict[str, dict[str, Any]]
-            Device lookup table keyed by serial.
-
-        """
-        try:
-            run = StepRunner(logger.exception, self._track_error)
-            for _step_name, step_fn in self._mx_org_steps(org_id, org_name, device_lookup, run):
-                await step_fn()
-        except Exception as exc:
-            logger.exception(
-                "Failed to collect MX-specific metrics",
-                org_id=org_id,
-            )
-            self._track_error(categorize_error(exc))
-
-    @trace_method("collect.mg_metrics")
-    async def _collect_mg_specific_metrics(
-        self,
-        org_id: str,
-        org_name: str,
-        device_lookup: dict[str, dict[str, Any]],
-    ) -> None:
-        """Collect MG-specific organization-wide metrics.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-        device_lookup : dict[str, dict[str, Any]]
-            Device lookup table keyed by serial.
-
-        """
-        run = StepRunner(logger.exception, self._track_error)
-        for _step_name, step_fn in self._mg_org_steps(org_id, org_name, device_lookup, run):
-            await step_fn()
 
     def _get_device_type(self, device: dict[str, Any]) -> str:
         """Get device type from device model.
