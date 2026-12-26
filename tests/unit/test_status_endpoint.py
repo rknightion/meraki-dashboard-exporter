@@ -7,11 +7,13 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from prometheus_client import CollectorRegistry, Gauge
 from pydantic import SecretStr
 
 from meraki_dashboard_exporter.app import ExporterApp
 from meraki_dashboard_exporter.core.config import Settings
 from meraki_dashboard_exporter.core.config_models import MerakiSettings
+from meraki_dashboard_exporter.core.constants.metrics_constants import NetworkMetricName
 from meraki_dashboard_exporter.services.status import (
     ApiHealthStatus,
     CollectorStatus,
@@ -507,6 +509,51 @@ class TestStatusCollectorStartupDisplay:
 
 class TestStatusEndpointNetworkFilter:
     """Tests for rendering Network Filter diagnostics on /status (AC1)."""
+
+    def test_network_filter_counts_match_metrics(
+        self,
+        app_client: TestClient,
+        isolated_registry: CollectorRegistry,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Both status formats report the published network-filter counts."""
+        monkeypatch.setattr("meraki_dashboard_exporter.app.REGISTRY", isolated_registry)
+        monkeypatch.setattr("meraki_dashboard_exporter.services.status.REGISTRY", isolated_registry)
+        total_name = NetworkMetricName.NETWORK_FILTER_NETWORKS.value
+        resolved_name = NetworkMetricName.NETWORK_FILTER_RESOLVED.value
+        total = Gauge(total_name, "Total networks", ["org_id"], registry=isolated_registry)
+        resolved = Gauge(resolved_name, "Included networks", ["org_id"], registry=isolated_registry)
+        other = Gauge("test_other_metric", "Other metric", registry=isolated_registry)
+        counts = {"org-a": (12, 4), "org-b": (8, 0)}
+        for org, (all_count, included_count) in counts.items():
+            total.labels(org_id=org).set(all_count)
+            resolved.labels(org_id=org).set(included_count)
+
+        with patch.object(other, "collect", wraps=other.collect) as collect:
+            metrics = app_client.get("/metrics")
+            assert metrics.status_code == 200
+            assert collect.call_count == 1
+            collect.reset_mock()
+            html = app_client.get("/status")
+            json = app_client.get("/status?format=json")
+
+        assert html.status_code == json.status_code == 200
+        expected = []
+        for org, (all_count, included_count) in counts.items():
+            assert f'{total_name}{{org_id="{org}"}} {all_count}.0\n' in metrics.text
+            assert f'{resolved_name}{{org_id="{org}"}} {included_count}.0\n' in metrics.text
+            assert _collector_row(html.text, org)["cells"][:3] == [
+                org,
+                str(all_count),
+                str(included_count),
+            ]
+            expected.append({
+                "org_id": org,
+                "total_networks": all_count,
+                "resolved_networks": included_count,
+            })
+        assert json.json()["network_filter"]["per_org"] == expected
+        assert collect.call_count == 0, "status should collect only network filter counts"
 
     def test_active_filter_renders_rules_and_per_org_counts(self, app_client: TestClient) -> None:
         """AC1: active filter displays status, non-empty rules, and per-org counts."""
