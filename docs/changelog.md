@@ -5,6 +5,13 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.2](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.1...v5.1.2) (2026-12-26)
+
+
+### Performance Improvements
+
+* limit status collection to the network summary ([#1541](https://github.com/rknightion/meraki-dashboard-exporter/issues/1541)) ([7225a27](https://github.com/rknightion/meraki-dashboard-exporter/commit/7225a27a3fbc8c28a005026ec1fed579493d0f71))
+
 ## [5.1.1](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.0...v5.1.1) (2026-12-25)
 
 
