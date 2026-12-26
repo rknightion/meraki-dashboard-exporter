@@ -1962,6 +1962,9 @@ class TestSchedule(WirelessBehaviour):
         monkeypatch.setattr(asyncio, "sleep", AsyncMock())
         settings.api.batch_size = 1
         settings.api.per_fetch_deadline_seconds = 120
+        # Serialize concurrent subcollections and network tasks so each request's
+        # simulated +70s advance to the shared loop clock does not expire siblings.
+        settings.api.concurrency_limit = 1
         serve(
             dashboard,
             device(model="CW9166I"),
@@ -1983,6 +1986,7 @@ class TestSchedule(WirelessBehaviour):
         await collector.collect()
 
         assert len(dashboard.sent(operation)) == 3
+        assert self.failed_groups() == set()
 
     @pytest.mark.parametrize("operation", [LOSS, NETWORK_LOSS])
     async def test_one_packet_request_is_enough(self, collector, dashboard, operation: str) -> None:

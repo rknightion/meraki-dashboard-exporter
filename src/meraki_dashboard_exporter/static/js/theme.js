@@ -8,24 +8,33 @@
     if (saved === "dark" || saved === "light") preference = saved;
   } catch { /* The system setting also works without storage. */ }
 
-  function update() {
+  function update(announce = false) {
     root.dataset.theme = preference || (scheme.matches ? "dark" : "light");
+    const dark = root.dataset.theme === "dark";
     const button = document.getElementById("theme-toggle");
     if (button) {
-      const dark = root.dataset.theme === "dark";
       button.lastElementChild.textContent = dark ? "Light" : "Dark";
       button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    }
+    if (announce) {
+      const status = document.getElementById("theme-status");
+      if (status) {
+        status.textContent = dark ? "Dark theme enabled" : "Light theme enabled";
+      }
     }
   }
 
   update();
-  scheme.addEventListener("change", update);
+  scheme.addEventListener("change", () => update());
   document.addEventListener("DOMContentLoaded", () => {
     update();
-    document.getElementById("theme-toggle").addEventListener("click", () => {
-      preference = root.dataset.theme === "dark" ? "light" : "dark";
-      update();
-      try { localStorage.setItem("mde-theme", preference); } catch { /* Session only. */ }
-    });
+    const button = document.getElementById("theme-toggle");
+    if (button) {
+      button.addEventListener("click", () => {
+        preference = root.dataset.theme === "dark" ? "light" : "dark";
+        update(true);
+        try { localStorage.setItem("mde-theme", preference); } catch { /* Session only. */ }
+      });
+    }
   });
 })();

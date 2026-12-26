@@ -274,7 +274,33 @@ document.querySelectorAll("[data-filter-table]").forEach(function (input) {
     updateTableFocus();
   });
 });
-document.querySelectorAll("[data-expands]").forEach(function (btn) { var target = document.getElementById(btn.dataset.expands); if (!target) return; target.hidden = true; btn.addEventListener("click", function () { target.hidden = !target.hidden; btn.setAttribute("aria-expanded", String(!target.hidden)); btn.textContent = btn.textContent.replace(target.hidden ? "Hide" : "Show", target.hidden ? "Show" : "Hide"); btn.classList.toggle("btn-primary", !target.hidden); updateTableFocus(); }); });
+document.querySelectorAll("[data-expands]").forEach(function (btn) {
+  var target = document.getElementById(btn.dataset.expands);
+  if (!target) return;
+  target.hidden = true;
+  if (
+    typeof btn.getAttribute === "function" &&
+    !btn.getAttribute("aria-controls") &&
+    typeof btn.setAttribute === "function"
+  ) {
+    btn.setAttribute("aria-controls", btn.dataset.expands);
+  }
+  btn.addEventListener("click", function () {
+    target.hidden = !target.hidden;
+    btn.setAttribute("aria-expanded", String(!target.hidden));
+    var search = target.hidden ? /^Hide\b/ : /^Show\b/;
+    var replacement = target.hidden ? "Show" : "Hide";
+    btn.textContent = btn.textContent.replace(search, replacement);
+    if (typeof btn.getAttribute === "function") {
+      var label = btn.getAttribute("aria-label");
+      if (label) {
+        btn.setAttribute("aria-label", label.replace(search, replacement));
+      }
+    }
+    btn.classList.toggle("btn-primary", !target.hidden);
+    updateTableFocus();
+  });
+});
 
 (function initPagination() {
   function findById(id) {
