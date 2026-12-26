@@ -25,6 +25,11 @@
           "type": "generic",
           "path": "contributing/release-process.md",
           "glob": false
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='meraki-dashboard-exporter')].version"
         }
       ]
     }
