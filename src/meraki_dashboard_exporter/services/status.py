@@ -231,7 +231,7 @@ def _read_network_filter_gauges(
     resolved_name = NetworkMetricName.NETWORK_FILTER_RESOLVED.value
     totals: dict[str, int] = {}
     resolved: dict[str, int] = {}
-    for family in registry.collect():
+    for family in registry.restricted_registry((total_name, resolved_name)).collect():
         if family.name == total_name:
             for sample in family.samples:
                 org = sample.labels.get("org_id")
@@ -403,9 +403,8 @@ class StatusService:
     def get_network_filter_status(self) -> NetworkFilterStatus:
         """Read the NetworkFilter status backed by the Prometheus registry.
 
-        The application route runs this synchronous full-registry walk through
-        its bounded serving executor before passing the result to
-        :meth:`get_snapshot`.
+        The application route reads the network-filter gauges through its
+        bounded serving executor before passing the result to :meth:`get_snapshot`.
         """
         return build_network_filter_status(self._settings)
 
