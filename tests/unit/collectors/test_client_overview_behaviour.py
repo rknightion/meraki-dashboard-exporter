@@ -13,7 +13,6 @@ import pytest
 from prometheus_client import REGISTRY
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
-from meraki_dashboard_exporter.core.error_handling import ErrorCategory
 from meraki_dashboard_exporter.core.scheduler import EndpointScheduler
 from tests.helpers.fake_dashboard import CollectorBehaviourTest, FakeDashboard, PublishedMetrics
 
@@ -155,15 +154,18 @@ class TestAnswers(OverviewBehaviour):
         [(402, "Payment", False), (404, "Not found", False), (500, "Request 404 failed", True)],
     )
     async def test_refused(
-        self, collector, dashboard, status: int, text: str, failed: bool
+        self, collector, dashboard, published, status: int, text: str, failed: bool
     ) -> None:
         """The HTTP status tells an endpoint that is not available from one that failed."""
         serve(dashboard, overview())
         dashboard.reply(OVERVIEW_OP, {"errors": [text]}, status=status)
 
-        result = await collector.client_overview_collector.collect("1", "Org")
+        await collector.collect()
 
-        assert (result.category not in {None, ErrorCategory.API_NOT_AVAILABLE}) is failed
+        assert bool(published.series(ERRORS)) is failed
+        assert published.value("meraki_exporter_org_collection_status", org_id="1") == (
+            0 if failed else 1
+        )
 
 
 class TestSchedule(OverviewBehaviour):

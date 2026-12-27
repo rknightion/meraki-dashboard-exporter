@@ -3,22 +3,18 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import ErrorCategory, categorize_error
+from ...core.error_handling import ErrorCategory, categorize_error, with_error_handling
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
-from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
 from ..steps import StepResult
 from .base import BaseOrganizationCollector
-
-if TYPE_CHECKING:
-    pass
 
 logger = get_logger(__name__)
 
@@ -71,6 +67,11 @@ class APIUsageCollector(BaseOrganizationCollector):
         self._known_status_codes: dict[str, set[str]] = {}
 
     @log_api_call("getOrganizationApiRequestsOverview")
+    @with_error_handling(
+        operation="Fetch API requests overview",
+        continue_on_error=False,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def _fetch_api_requests_overview(self, org_id: str) -> dict[str, Any]:
         """Fetch organization API requests overview.
 
@@ -218,15 +219,19 @@ class APIUsageCollector(BaseOrganizationCollector):
             return StepResult()
 
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_API_USAGE)
-        try:
-            with LogContext(org_id=org_id, org_name=org_name):
-                overview = await self._fetch_api_requests_overview(org_id)
-                logger.debug(
-                    "Fetched API requests overview",
-                    org_id=org_id,
-                    has_data=bool(overview),
-                    response_type=type(overview).__name__,
-                )
+        with self._handle_unavailable_endpoint(
+            logger,
+            org_id=org_id,
+            org_name=org_name,
+            unavailable_message="API usage endpoint not available for organization",
+        ):
+            overview = await self._fetch_api_requests_overview(org_id)
+            logger.debug(
+                "Fetched API requests overview",
+                org_id=org_id,
+                has_data=bool(overview),
+                response_type=type(overview).__name__,
+            )
 
             if overview and isinstance(overview, dict) and "responseCodeCounts" in overview:
                 response_codes = overview["responseCodeCounts"]
@@ -308,19 +313,18 @@ class APIUsageCollector(BaseOrganizationCollector):
                 # separate, heavier endpoint: keep its failure from discarding
                 # the status-code metrics already emitted above, and from
                 # flipping the org-health signal returned below.
-                with LogContext(org_id=org_id, org_name=org_name):
-                    try:
-                        await self._collect_requests_by_operation(org_id, org_name, org_data)
-                    except Exception as exc:
-                        self._track_error(categorize_error(exc))
-                        logger.warning(
-                            "Failed to collect API requests by operation; "
-                            "status-code metrics are unaffected",
-                            org_id=org_id,
-                            org_name=org_name,
-                            complete=False,
-                            exc_info=True,
-                        )
+                try:
+                    await self._collect_requests_by_operation(org_id, org_name, org_data)
+                except Exception as exc:
+                    self._track_error(categorize_error(exc))
+                    logger.warning(
+                        "Failed to collect API requests by operation; "
+                        "status-code metrics are unaffected",
+                        org_id=org_id,
+                        org_name=org_name,
+                        complete=False,
+                        exc_info=True,
+                    )
             else:
                 logger.warning(
                     "No API request overview data available",
@@ -334,26 +338,6 @@ class APIUsageCollector(BaseOrganizationCollector):
                 # advances the shared group's normal cadence.
                 self.parent._mark_group_ran(EndpointGroupName.ORG_API_USAGE)
 
-            # The primary overview succeeded (or returned benign no-data), so
-            # the org itself remains healthy even if the enrichment was partial.
-            return StepResult()
-
-        except Exception as e:
-            # A 404 means the endpoint is not available for this org -- expected,
-            # not a health failure. Any other error is a real failure that must
-            # be surfaced to OrgHealthTracker via the parent (F-172).
-            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
-                logger.debug(
-                    "API usage endpoint not available for organization",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                return StepResult()
-            logger.exception(
-                "Failed to collect API metrics",
-                org_id=org_id,
-                org_name=org_name,
-            )
-            category = categorize_error(e)
-            self._track_error(category)
-            return StepResult(category)
+        # The primary overview succeeded, returned benign no-data, or was
+        # unavailable for this organization.
+        return StepResult()

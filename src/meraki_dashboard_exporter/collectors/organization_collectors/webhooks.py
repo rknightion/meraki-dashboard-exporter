@@ -21,26 +21,18 @@ alert type, URL *host* only) for operators with a log backend. See
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlparse
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import (
-    ErrorCategory,
-    categorize_error,
-    with_error_handling,
-)
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
-from ...core.logging_helpers import LogContext
 from ...core.otel_data_logs import DataLogEvent
 from ...core.scheduler import EndpointGroupName
 from ..steps import StepResult
 from .base import BaseOrganizationCollector
-
-if TYPE_CHECKING:
-    pass
 
 logger = get_logger(__name__)
 
@@ -102,30 +94,25 @@ class WebhookLogsCollector(BaseOrganizationCollector):
         if not self.parent._should_run_group(EndpointGroupName.ORG_WEBHOOK_LOGS):
             return StepResult()
 
-        try:
-            with LogContext(org_id=org_id, org_name=org_name):
-                logs = await self._fetch_webhook_logs(org_id)
-                # A delivery without a network belongs to the organisation.
-                scoped_logs = await self.inventory.allowed_rows(
-                    org_id, logs, lambda row: row.get("networkId") or None, keep_unscoped=True
-                )
+        with self._handle_unavailable_endpoint(
+            logger,
+            org_id=org_id,
+            org_name=org_name,
+            unavailable_message="Webhook logs not available for organization",
+        ):
+            logs = await self._fetch_webhook_logs(org_id)
+            # A delivery without a network belongs to the organisation.
+            scoped_logs = await self.inventory.allowed_rows(
+                org_id, logs, lambda row: row.get("networkId") or None, keep_unscoped=True
+            )
 
             self.parent._mark_group_ran(EndpointGroupName.ORG_WEBHOOK_LOGS)
 
             # Always process (even an empty list) so status codes that stop
             # appearing this window are explicitly zeroed.
             self._process_webhook_logs(org_id, org_name, list(scoped_logs))
-            return StepResult()
 
-        except Exception as e:
-            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
-                logger.debug(
-                    "Webhook logs not available for organization",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                return StepResult()
-            raise
+        return StepResult()
 
     def _process_webhook_logs(self, org_id: str, org_name: str, logs: list[dict[str, Any]]) -> None:
         """Aggregate webhook delivery attempts by HTTP response status code.

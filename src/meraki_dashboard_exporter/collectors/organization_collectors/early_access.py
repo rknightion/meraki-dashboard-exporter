@@ -33,15 +33,10 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ...core.api_facade import facade_for
-from ...core.error_handling import (
-    ErrorCategory,
-    categorize_error,
-    with_error_handling,
-)
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
-from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
 from ..steps import StepResult
 from .base import BaseOrganizationCollector
@@ -101,21 +96,16 @@ class EarlyAccessCollector(BaseOrganizationCollector):
         if not self.parent._should_run_group(EndpointGroupName.ORG_EARLY_ACCESS):
             return StepResult()
 
-        try:
-            with LogContext(org_id=org_id, org_name=org_name):
-                raw = await self._fetch_opt_ins(org_id)
-        except Exception as e:
-            if categorize_error(e) is ErrorCategory.API_NOT_AVAILABLE:
-                logger.debug(
-                    "Early access opt-ins endpoint not available for organization",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                return StepResult()
-            raise
+        with self._handle_unavailable_endpoint(
+            logger,
+            org_id=org_id,
+            org_name=org_name,
+            unavailable_message="Early access opt-ins endpoint not available for organization",
+        ):
+            raw = await self._fetch_opt_ins(org_id)
+            self.parent._mark_group_ran(EndpointGroupName.ORG_EARLY_ACCESS)
+            self._process_opt_ins(org_id, org_name, raw)
 
-        self.parent._mark_group_ran(EndpointGroupName.ORG_EARLY_ACCESS)
-        self._process_opt_ins(org_id, org_name, raw)
         return StepResult()
 
     def _process_opt_ins(self, org_id: str, org_name: str, raw: list[dict[str, Any]]) -> None:
