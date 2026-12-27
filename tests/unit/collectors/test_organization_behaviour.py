@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
 from prometheus_client import CollectorRegistry
+from structlog.testing import capture_logs
 
 from meraki_dashboard_exporter.collectors.organization import OrganizationCollector
 from meraki_dashboard_exporter.collectors.steps import StepResult
@@ -1549,6 +1550,50 @@ class TestFailures(OrganizationBehaviour):
         assert published.series(FAMILIES[operation]) == {}
         assert published.series(ERRORS) == {}
         assert published.value(COLLECTION, org_id="1") == 1
+
+    @pytest.mark.parametrize(
+        "operation",
+        [API_USAGE, CLIENTS, HISTORY, OPT_INS, UPGRADES, BY_DEVICE, WEBHOOKS],
+    )
+    async def test_a_500_mentioning_404_on_sub_collector_is_counted(
+        self, operation, collector, dashboard, published
+    ) -> None:
+        """HTTP status decides unavailability: 500 with 404 in the body is still a failure."""
+        dashboard.reply(operation, {"errors": ["Request 404 failed"]}, status=500)
+
+        await collector.collect()
+
+        assert published.series(FAMILIES[operation]) == {}
+        assert sum(published.series(ERRORS).values()) == 1
+        assert published.value(COLLECTION, org_id="1") == 0
+
+    @pytest.mark.parametrize(
+        "operation",
+        [API_USAGE, CLIENTS, HISTORY, OPT_INS, UPGRADES, BY_DEVICE, WEBHOOKS],
+    )
+    @pytest.mark.parametrize("status", [402, 404])
+    async def test_an_unavailable_sub_collector_logs_debug_without_traceback(
+        self, operation, status, collector, dashboard, published, force_debug_log_capture
+    ) -> None:
+        """Unavailable sub-collector endpoints log debug with org context and emit no error."""
+        dashboard.reply(operation, {"errors": ["Not available"]}, status=status)
+
+        with capture_logs() as logs:
+            await collector.collect()
+
+        assert published.series(FAMILIES[operation]) == {}
+        assert published.series(ERRORS) == {}
+        assert published.value(COLLECTION, org_id="1") == 1
+        assert not any(event.get("exc_info") for event in logs)
+        assert any(
+            event.get("log_level") == "debug"
+            and event.get("org_id") == "1"
+            and event.get("org_name") == "Org"
+            and "available" in str(event.get("event", "")).lower()
+            for event in logs
+        )
+        if operation == API_USAGE:
+            assert dashboard.sent(REQUEST_LOG) == []
 
     @pytest.mark.parametrize("operation", [POLICY, TOP_CLIENTS, TOP_MAKERS, TOP_SSIDS])
     async def test_a_refusal_for_this_kind_of_organisation_is_quiet(
