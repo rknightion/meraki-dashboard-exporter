@@ -281,7 +281,9 @@ single render is well inside that timeout. `/metrics` serialisation uses a dedic
 serving executor: this result measures one render, not two-scrape contention or a larger topology;
 a third simultaneous registry job is rejected rather than queued.
 
-## Scaling out & HA
+<a id="scaling-out--ha"></a>
+
+## Scaling out (HA)
 
 The exporter is a **single-writer singleton**: no leader election, no work sharding, no automatic
 failover. This shapes every multi-instance decision below.
