@@ -14,6 +14,31 @@ mutmut_version := "3.10.0"
 # renovate: datasource=docker depName=otel/weaver
 weaver_version := "v0.30.0@sha256:1a9837faa7794f8a69f2bfe1f79be5cf5bd0055a07d4b38b8b4ec4cb961070e2"
 weaver := 'docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "' + justfile_directory() + '/telemetry:/telemetry:ro" -w /telemetry'
+
+# Weaver uses the same clone error heading for bad refs and transport failures,
+# and can wrap the heading and cause onto different lines. Retry only the latter.
+weaver_retry := '''
+weaver_retry() (
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
+    for attempt in 1 2 3; do
+        if "$@" > "$log" 2>&1; then
+            cat "$log"
+            exit
+        else
+            status=$?
+        fi
+        cat "$log" >&2
+        if [ "$attempt" -eq 3 ] ||
+            ! grep -Fq 'Git error occurred while cloning' "$log" ||
+            ! grep -Eq 'An I/?O error occurred when talking to the server' "$log"; then
+            exit "$status"
+        fi
+        printf 'Weaver registry clone failed (attempt %s/3); retrying in %ss\n' "$attempt" "$attempt" >&2
+        sleep "$attempt"
+    done
+)
+'''
 semconv_file := "src/meraki_dashboard_exporter/core/constants/semconv.py"
 meraki_spec_url := "https://raw.githubusercontent.com/meraki/openapi/master/openapi/spec3.json"
 
@@ -287,10 +312,11 @@ semconv-check:
 [script('bash')]
 _render-semconv output:
     set -euo pipefail
+    {{ weaver_retry }}
     out=$(mktemp -d)
     trap 'rm -rf -- "$out"' EXIT
-    {{ weaver }} "otel/weaver:{{ weaver_version }}" registry check --v2 -r registry
-    {{ weaver }} -v "$out:/out" "otel/weaver:{{ weaver_version }}" registry generate --v2 -r registry -t templates/registry python /out
+    weaver_retry {{ weaver }} "otel/weaver:{{ weaver_version }}" registry check --v2 -r registry
+    weaver_retry {{ weaver }} -v "$out:/out" "otel/weaver:{{ weaver_version }}" registry generate --v2 -r registry -t templates/registry python /out
     uv run --locked ruff format --quiet "$out/semconv.py"
     cp -- "$out/semconv.py" "{{ output }}"
 
