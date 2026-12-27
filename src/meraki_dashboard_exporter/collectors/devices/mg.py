@@ -816,9 +816,9 @@ class MGCollector(BaseDeviceCollector):
         """Collect cellular band configuration + serving cell info (#304).
 
         Two org-wide bulk calls, gated together under a single scheduler group
-        (``EndpointGroupName.MG_CELLULAR_CONFIG``, ``cost_fn=2.0`` in
-        ``device.py``) since both are low-volatility config-like diagnostics
-        for the same feature area.
+        (``EndpointGroupName.MG_CELLULAR_CONFIG``,
+        ``cost_fn=2 * pages(cellular_count, 1000)`` in ``device.py``) since both
+        are low-volatility config-like diagnostics for the same feature area.
 
         ⚠ Spec-only (#304): no MG hardware is available to confirm the live
         response shape against the OpenAPI spec, which is known to be wrong
@@ -882,6 +882,8 @@ class MGCollector(BaseDeviceCollector):
             org_id,
             expect=list,
             total_pages="all",
+            # Endpoint max is 1000 (default 100) (#1558).
+            perPage=1000,
         )
 
         if not rows:
@@ -952,6 +954,8 @@ class MGCollector(BaseDeviceCollector):
             org_id,
             expect=list,
             total_pages="all",
+            # Endpoint max is 1000 (default 100) (#1558).
+            perPage=1000,
         )
 
         if not rows:

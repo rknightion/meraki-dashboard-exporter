@@ -109,6 +109,8 @@ class MXHACollector(SubCollectorMixin):
             self.api.appliance.getOrganizationApplianceDevicesRedundancyByNetwork,
             org_id,
             total_pages="all",
+            # Endpoint max is 1000 (default 50) (#1558).
+            perPage=1000,
             expect=list,
         )
 

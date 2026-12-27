@@ -238,7 +238,7 @@ class DeviceCollector(MetricCollector):
             name=EndpointGroupName.MX_HA,
             priority=2,
             floor_seconds=300,
-            cost_fn=lambda s: 1.0,
+            cost_fn=lambda s: pages(s.appliance_network_count, 1000),
             enabled_fn=lambda s: s.appliance_count > 0,  # gate only reached when present (#789)
         ),
         EndpointGroup(
@@ -375,7 +375,7 @@ class DeviceCollector(MetricCollector):
             name=EndpointGroupName.MG_CELLULAR_CONFIG,
             priority=4,
             floor_seconds=900,
-            cost_fn=lambda s: 2.0,
+            cost_fn=lambda s: 2 * pages(s.cellular_count, 1000),
             enabled_fn=lambda s: s.cellular_count > 0,  # gate only reached when present (#789)
         ),
         # Phase 4 (#305): 1 call/MV device
