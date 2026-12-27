@@ -968,6 +968,48 @@ class TestSchedule(DeviceBehaviour):
         assert calls == pytest.approx(sum(math.ceil(count / size) for size in operations.values()))
 
     @pytest.mark.parametrize(
+        ("group", "networks", "devices", "expected_calls"),
+        [
+            (
+                "mx_ha",
+                tuple(f"N_{index}" for index in range(1001)),
+                [device("Q2XX-0000-0003", "MX68", "appliance")],
+                2.0,
+            ),
+            (
+                "mg_cellular_config",
+                ("N_1",),
+                [
+                    device(f"Q2XX-{index:04}-0001", "MG41", "cellularGateway")
+                    for index in range(1001)
+                ],
+                4.0,
+            ),
+        ],
+        ids=["mx-ha-networks", "mg-cellular-config-devices"],
+    )
+    async def test_mx_ha_and_mg_cellular_config_demand_scales_with_pages(
+        self,
+        collector,
+        dashboard,
+        inventory,
+        group: str,
+        networks: tuple[str, ...],
+        devices: list[dict[str, Any]],
+        expected_calls: float,
+    ) -> None:
+        """Multi-page fleets scale MX_HA by appliance networks and MG_CELLULAR_CONFIG by 2x cellular pages."""
+        serve(dashboard, devices, networks=networks)
+
+        collector.scheduler.resolve(await inventory.get_org_shape("1"))
+
+        exporter = PublishedMetrics(REGISTRY)
+        calls = exporter.value(
+            "meraki_exporter_scheduler_estimated_demand_rps", group=group
+        ) * exporter.value("meraki_exporter_scheduler_interval_seconds", group=group)
+        assert calls == pytest.approx(expected_calls)
+
+    @pytest.mark.parametrize(
         ("setting", "group"),
         [
             ("ms_port_usage_interval", "ms_port_usage"),
