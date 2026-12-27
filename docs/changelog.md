@@ -5,6 +5,18 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.4](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.3...v5.1.4) (2026-12-27)
+
+
+### Performance Improvements
+
+* **devices:** pass perPage=1000 on MX HA and MG cellular fetches with page-aware cost ([#1566](https://github.com/rknightion/meraki-dashboard-exporter/issues/1566)) ([b4cdefe](https://github.com/rknightion/meraki-dashboard-exporter/commit/b4cdefe3d02ecf718c263bafaf25e4472b272918))
+
+
+### Code Refactoring
+
+* **organization:** add unavailable-endpoint helper and drop duplicate fallbacks ([#1563](https://github.com/rknightion/meraki-dashboard-exporter/issues/1563)) ([446b9ff](https://github.com/rknightion/meraki-dashboard-exporter/commit/446b9ffdc56284ff1ee164d182dad27919e0cf5a))
+
 ## [5.1.3](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.2...v5.1.3) (2026-12-27)
 
 
