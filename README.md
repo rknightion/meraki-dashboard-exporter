@@ -18,6 +18,9 @@ Read the full documentation at [m7kni.io/meraki-dashboard-exporter](https://m7kn
 compare design trade-offs in [Why this exporter](docs/comparison.md), and check per-device
 verification status in the [Support matrix](docs/support-matrix.md).
 
+To use Meraki MT sensor readings in Home Assistant dashboards and automations, see the
+[Meraki MT Sensors integration for Home Assistant](https://github.com/rknightion/meraki-dashboard-ha).
+
 > [!WARNING]
 > I no longer have access to a Meraki network with anything other than MT, MR & MS devices. Changes affecting other device types (MX, MG, MV) are best-effort and driven from publicly available API documentation and SDK references rather than tested against live hardware.
 > If you are willing to work with myself to boost support for other device types or add coverage please reach out! See the [Support Matrix](docs/support-matrix.md) for exactly what is collected per product line.
