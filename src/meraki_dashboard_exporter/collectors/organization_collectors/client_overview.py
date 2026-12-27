@@ -3,21 +3,17 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from ...core.api_facade import facade_for
 from ...core.constants.api_constants import MERAKI_MB_BYTES
-from ...core.error_handling import ErrorCategory, categorize_error
+from ...core.error_handling import ErrorCategory, with_error_handling
 from ...core.label_helpers import create_org_labels
 from ...core.logging import get_logger
 from ...core.logging_decorators import log_api_call
-from ...core.logging_helpers import LogContext
 from ...core.scheduler import EndpointGroupName
 from ..steps import StepResult
 from .base import BaseOrganizationCollector
-
-if TYPE_CHECKING:
-    pass
 
 logger = get_logger(__name__)
 
@@ -66,6 +62,11 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             timespan=3600,  # 1 hour - required for reliable data
         )
 
+    @with_error_handling(
+        operation="Collect client overview metrics",
+        continue_on_error=False,
+        error_category=ErrorCategory.API_CLIENT_ERROR,
+    )
     async def collect(self, org_id: str, org_name: str) -> StepResult:
         """Collect client overview metrics.
 
@@ -81,17 +82,21 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             return StepResult()
 
         ttl = self.parent._group_ttl_seconds(EndpointGroupName.ORG_CLIENT_OVERVIEW)
-        try:
-            with LogContext(org_id=org_id, org_name=org_name):
-                # Use 1-hour timespan for reliable data
-                client_overview = await self._fetch_client_overview(org_id)
+        with self._handle_unavailable_endpoint(
+            logger,
+            org_id=org_id,
+            org_name=org_name,
+            unavailable_message="Client overview API not available for organization",
+        ):
+            # Use 1-hour timespan for reliable data
+            client_overview = await self._fetch_client_overview(org_id)
 
-                logger.debug(
-                    "Fetched client overview data",
-                    org_id=org_id,
-                    has_data=bool(client_overview),
-                    data_keys=list(client_overview.keys()) if client_overview else [],
-                )
+            logger.debug(
+                "Fetched client overview data",
+                org_id=org_id,
+                has_data=bool(client_overview),
+                data_keys=list(client_overview.keys()) if client_overview else [],
+            )
 
             # Fetch succeeded — record the group ran so gating stretches.
             self.parent._mark_group_ran(EndpointGroupName.ORG_CLIENT_OVERVIEW)
@@ -195,28 +200,4 @@ class ClientOverviewCollector(BaseOrganizationCollector):
             else:
                 logger.warning("No client overview data available", org_id=org_id)
 
-            # Reached only when no exception was raised (success or benign
-            # no-data). Signal success so the parent does not count this cycle
-            # as a failure (F-172).
-            return StepResult()
-
-        except Exception as e:
-            # A 402 or 404 by its HTTP status: the text can quote a number of its own.
-            category = categorize_error(e)
-            if category is ErrorCategory.API_NOT_AVAILABLE:
-                logger.debug(
-                    "Client overview API not available for organization",
-                    org_id=org_id,
-                    org_name=org_name,
-                )
-                # Not available for this org is expected, not a health failure.
-                return StepResult()
-            logger.exception(
-                "Failed to collect client overview metrics",
-                org_id=org_id,
-                org_name=org_name,
-            )
-            # A real (non-404) failure must be surfaced to OrgHealthTracker via
-            # the parent (F-172).
-            self._track_error(category)
-            return StepResult(category)
+        return StepResult()

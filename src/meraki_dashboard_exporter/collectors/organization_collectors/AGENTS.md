@@ -2,7 +2,10 @@
 
 Eight org-scoped sub-collector domains under `OrganizationCollector` (`../organization.py`).
 `BaseOrganizationCollector` (`base.py`) adds `self.inventory = parent.inventory` on top of the shared
-`parent`/`api`/`settings` wiring. It is always set.
+`parent`/`api`/`settings` wiring. It is always set. Its `_handle_unavailable_endpoint` context
+manager binds `LogContext(org_id=..., org_name=...)` and suppresses `API_NOT_AVAILABLE` (402/404)
+errors with a debug log on the sub-collector's logger while re-raising other errors for
+`@with_error_handling` or `OrganizationCollector`'s `run_step` to classify, track and log.
 
 ## Not every org metric has a file here
 
