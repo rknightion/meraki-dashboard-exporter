@@ -541,6 +541,16 @@ class TestBandsAndCells(MGBehaviour):
             assert published.value(BANDS, serial=serial, status="enabled") == 2
             assert published.value(CELL, serial=serial) == 1
 
+    async def test_page_size(self, collector, dashboard) -> None:
+        """Both operations request the maximum page size."""
+        serve(dashboard)
+
+        await collector.collect()
+
+        for operation in (BANDS_OP, TOWERS_OP):
+            (request,) = dashboard.sent(operation)
+            assert request.query.get("perPage") == "1000"
+
     async def test_other_cellular_devices(self, collector, dashboard, published) -> None:
         """Both operations list every cellular device; an MX is not an MG."""
         serve(dashboard, [device(), device(APPLIANCE, "MX68CW", "appliance")])

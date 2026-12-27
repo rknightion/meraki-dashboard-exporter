@@ -910,6 +910,15 @@ class TestHighAvailability(MXBehaviour):
 
         assert {dict(key)["network_id"] for key in published.series(HA_ENABLED)} == {"N_1", "N_2"}
 
+    async def test_page_size(self, collector, dashboard) -> None:
+        """The operation requests the maximum page size."""
+        serve(dashboard)
+
+        await collector.collect()
+
+        (request,) = dashboard.sent(HA_OP)
+        assert request.query.get("perPage") == "1000"
+
 
 class TestVpnStatus(MXBehaviour):
     """getOrganizationApplianceVpnStatuses."""
