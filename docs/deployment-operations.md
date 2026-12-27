@@ -140,10 +140,12 @@ When you focus another column header with the keyboard, the table scrolls it cle
 
 On the web pages, use the **Skip to main content** link when it receives keyboard focus to bypass
 navigation. Filter counts on the clients and cardinality pages are announced to screen readers.
+When you use the theme button, a screen reader announces the selected light or dark theme.
 When a table overflows horizontally, use Tab to focus its scrollable region. Screen readers identify
 the region by a heading, or as **Scrollable table** if no heading is available.
-On **All labels**, use the **Show** button beside a label to expand its metric list. The filter
-also searches collapsed metric names.
+On **All labels**, use the **Show** button beside a label to expand its metric list. The button's
+accessible name includes the label, and its expanded state is available to screen readers. The
+filter also searches collapsed metric names.
 
 `/ready` is a startup-only gate: it returns `200` after the initial required collection has
 succeeded and remains ready during later upstream failures. This keeps the pod in Service endpoints

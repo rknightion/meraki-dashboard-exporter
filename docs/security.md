@@ -200,7 +200,8 @@ navigation.
 
 Manual actions are always API-only. When `MERAKI_EXPORTER_SERVER__API_TOKEN` is
 unset (the default), the control `POST`s return HTTP `401` and their UI
-controls remain visibly disabled; the `GET` UIs remain open. When the token is
+controls remain visibly disabled; the `GET` UIs remain open. When collectors are listed, the
+overview also shows guidance to configure the token and links to the control API. When the token is
 configured, the disabled buttons are omitted in favour of a link to the
 authenticated control API: the exporter never places the token, or a
 token-derived credential, in page HTML or JavaScript. The webhook receiver
