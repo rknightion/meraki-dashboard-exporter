@@ -40,7 +40,7 @@ jobs:
       # failure here is infrastructure, not the commit.
       - name: Mint a scoped release token
         id: bao
-        uses: rknightion/.github/.github/actions/broker-token@c878e450337539cd441bb26e35424fbbed28108d # v1.69.7
+        uses: rknightion/.github/.github/actions/broker-token@8151753e1ac3fba57f1a8c8935a9504509520e26 # v1.69.8
         with:
           permission-set: release-please-meraki-dashboard-exporter
           role: release-please-meraki-dashboard-exporter
