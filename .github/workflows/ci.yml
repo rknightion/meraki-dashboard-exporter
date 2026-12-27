@@ -30,14 +30,16 @@ jobs:
       contents: read
     uses: rknightion/.github/.github/workflows/changes.yml@4c357ce7cfb8d9b7f6282fd66125ec065daa7458 # v1.69.1
     with:
+      changelog-paths: docs/changelog.md
       version-files: |
-        # release-please's extra-file (the chart's x-release-please-version appVersion line) and the
-        # python strategy's pyproject.toml, plus uv.lock that release-please-lock.yml re-locks. The
-        # classifier reads the last two as more than marker lines, and it knows only a root
-        # CHANGELOG.md, not docs/changelog.md, so a release pull request here still runs everything.
+        # release-please's extra-files (x-release-please-version markers), pyproject.toml, and
+        # uv.lock (re-locked by release-please-lock.yml).
         charts/meraki-dashboard-exporter/Chart.yaml
-        pyproject.toml
-        uv.lock
+        README.md
+        docs/deployment-operations.md
+        contributing/release-process.md
+        pyproject.toml:toml:project.version
+        uv.lock:toml:package.meraki-dashboard-exporter.version
       vended-paths: |
         .agents/skills/**
         .claude/skills/**
