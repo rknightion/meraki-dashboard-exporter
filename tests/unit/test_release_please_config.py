@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -62,7 +63,7 @@ def test_uv_lock_has_single_matching_package_in_sync_with_pyproject() -> None:
 
 
 def test_uv_lock_bump_simulation_satisfies_uv_lock_check(tmp_path: Path) -> None:
-    """Bumping both pyproject.toml and the targeted uv.lock entry keeps uv lock --check green."""
+    """Bumping both pyproject.toml and the targeted uv.lock entry keeps uv sync --locked green."""
     uv_bin = shutil.which("uv")
     assert uv_bin is not None
 
@@ -92,16 +93,32 @@ def test_uv_lock_bump_simulation_satisfies_uv_lock_check(tmp_path: Path) -> None
     assert pyproject_count == 1
     pyproject_copy.write_text(bumped_pyproject, encoding="utf-8")
 
-    # Without updating uv.lock, uv lock --check reproduces the release PR failure.
+    # Use an empty cache so the check mirrors CI runners without full split cache entries.
+    uv_env = {**os.environ, "UV_CACHE_DIR": str(tmp_path / "uv-cache")}
+    uv_cmd = [
+        uv_bin,
+        "sync",
+        "--locked",
+        "--dry-run",
+        "--no-install-project",
+        "--offline",
+        "--verbose",
+    ]
+
+    # Without updating uv.lock, uv sync --locked rejects the version mismatch.
     stale_result = subprocess.run(
-        [uv_bin, "lock", "--check", "--offline"],
+        uv_cmd,
         cwd=tmp_path,
+        env=uv_env,
         capture_output=True,
         text=True,
         check=False,
     )
     assert stale_result.returncode != 0
-    assert "needs to be updated" in stale_result.stderr
+    assert (
+        f"Package `{package_name}` has version `{bumped_version}`, "
+        f"but the lockfile records `{current_version}`"
+    ) in stale_result.stderr
 
     # Simulating release-please's targeted TOML update on the single package entry fixes it.
     bumped_lock, lock_count = re.subn(
@@ -113,10 +130,12 @@ def test_uv_lock_bump_simulation_satisfies_uv_lock_check(tmp_path: Path) -> None
     lock_copy.write_text(bumped_lock, encoding="utf-8")
 
     synced_result = subprocess.run(
-        [uv_bin, "lock", "--check", "--offline"],
+        uv_cmd,
         cwd=tmp_path,
+        env=uv_env,
         capture_output=True,
         text=True,
         check=False,
     )
     assert synced_result.returncode == 0, synced_result.stderr
+    assert "Existing `uv.lock` satisfies workspace requirements" in synced_result.stderr
