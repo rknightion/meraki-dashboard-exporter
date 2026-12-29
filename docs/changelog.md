@@ -5,6 +5,24 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.5](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.4...v5.1.5) (2026-12-29)
+
+
+### Performance Improvements
+
+* reconstruct expiry labels from the metric key ([#1595](https://github.com/rknightion/meraki-dashboard-exporter/issues/1595)) ([5e37bd7](https://github.com/rknightion/meraki-dashboard-exporter/commit/5e37bd7414959be1e99ef8ba4711903c807e36e4))
+
+
+### Code Refactoring
+
+* share list parsing and collector health handling ([#1594](https://github.com/rknightion/meraki-dashboard-exporter/issues/1594)) ([b714f69](https://github.com/rknightion/meraki-dashboard-exporter/commit/b714f698cb3ec369f96a2a4b4b15153ed8d9a47d))
+
+
+### Documentation
+
+* link to the Meraki MT Sensors integration ([#1574](https://github.com/rknightion/meraki-dashboard-exporter/issues/1574)) ([2e68ae5](https://github.com/rknightion/meraki-dashboard-exporter/commit/2e68ae58abcfc2f4b70a4bc708806cbde7930139))
+* repair the high availability section link ([#1576](https://github.com/rknightion/meraki-dashboard-exporter/issues/1576)) ([97a48a7](https://github.com/rknightion/meraki-dashboard-exporter/commit/97a48a7a515bbb2b0fcbb0f2f210b32f6778201a))
+
 ## [5.1.4](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.3...v5.1.4) (2026-12-27)
 
 
