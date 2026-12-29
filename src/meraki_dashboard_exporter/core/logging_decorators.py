@@ -15,7 +15,6 @@ logger = structlog.get_logger()
 P = ParamSpec("P")
 R = TypeVar("R")
 
-# The async wrappers below are selected only for coroutine functions.
 # ParamSpec preserves each decorated signature, but cannot narrow its return type in the wrapper.
 
 # Rate limit patterns to detect in API error messages
@@ -30,7 +29,7 @@ _RATE_LIMIT_PATTERNS: tuple[str, ...] = (
 def log_api_call(
     operation: str,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Decorator to log API calls with consistent context.
+    """Decorator to log async API calls with consistent context.
 
     Parameters
     ----------
@@ -96,53 +95,7 @@ def log_api_call(
                 )
                 raise
 
-        @functools.wraps(func)
-        def sync_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
-            # Extract context from common parameters
-            context = _extract_context(args, kwargs)
-
-            # Log API call start
-            logger.debug(f"API call: {operation}", operation=operation, **context)
-
-            start_time = time.time()
-            try:
-                result = func(self, *args, **kwargs)
-                duration = time.time() - start_time
-
-                # Log successful API call with result info
-                result_info = _get_result_info(result)
-                logger.debug(
-                    f"API call completed: {operation}",
-                    operation=operation,
-                    duration_seconds=round(duration, 3),
-                    **context,
-                    **result_info,
-                )
-                return result
-
-            except Exception as e:
-                duration = time.time() - start_time
-                if _is_rate_limit_error(e):
-                    log_method = logger.warning
-                elif _is_benign_not_available_error(e):
-                    log_method = logger.debug
-                else:
-                    log_method = logger.error
-                log_method(
-                    f"API call failed: {operation}",
-                    operation=operation,
-                    duration_seconds=round(duration, 3),
-                    error_type=type(e).__name__,
-                    error=str(e),
-                    **context,
-                )
-                raise
-
-        # Return appropriate wrapper based on function type
-        if inspect.iscoroutinefunction(func):
-            return cast(Callable[P, R], async_wrapper)
-        else:
-            return cast(Callable[P, R], sync_wrapper)
+        return cast(Callable[P, R], async_wrapper)
 
     return decorator
 
@@ -150,7 +103,7 @@ def log_api_call(
 def log_collection_progress(
     description: str, total_field: str = "total", current_field: str = "current"
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """Decorator to log collection progress for batch operations.
+    """Decorator to log collection progress for async batch operations.
 
     Parameters
     ----------
@@ -197,33 +150,7 @@ def log_collection_progress(
 
             return await cast("Awaitable[object]", func(self, *args, **kwargs))
 
-        @functools.wraps(func)
-        def sync_wrapper(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
-            # Extract counts from kwargs
-            total = kwargs.get(total_field)
-            current = kwargs.get(current_field)
-
-            if total is not None and current is not None:
-                # Cast to float for division
-                total_val = float(cast(int | float, total))
-                current_val = float(cast(int | float, current))
-                logger.debug(
-                    f"Processing {description}",
-                    description=description,
-                    current=current,
-                    total=total,
-                    progress_percent=round((current_val / total_val) * 100, 1)
-                    if total_val > 0
-                    else 0,
-                )
-
-            return func(self, *args, **kwargs)
-
-        # Return appropriate wrapper based on function type
-        if inspect.iscoroutinefunction(func):
-            return cast(Callable[P, R], async_wrapper)
-        else:
-            return cast(Callable[P, R], sync_wrapper)
+        return cast(Callable[P, R], async_wrapper)
 
     return decorator
 
