@@ -25,9 +25,13 @@ jobs:
   # hub reusable workflow pins, a release-please pull request or a vend-sync pull request skips the
   # application suites gated on `needs.changes.outputs.app` below. Lint, security checks and
   # ci-success always run. No `if:`: on any event but a pull request it answers app 'true'.
+  # On a push to main whose tree the merged pull request already tested, tested_tree is 'true' and
+  # the image build and chart validation skip. test still runs, for the main coverage upload.
   changes:
     permissions:
       contents: read
+      pull-requests: read # the pull request merged by a push
+      checks: read # that pull request's check runs
     uses: rknightion/.github/.github/workflows/changes.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
     with:
       changelog-paths: docs/changelog.md
@@ -50,6 +54,9 @@ jobs:
         .github/privacy/identifier-patterns.txt
         .grafana/Dockerfile
         .vended.json
+      tested-check: |
+        ci-success
+        test
 
   test:
     needs: [changes]
@@ -110,7 +117,7 @@ jobs:
 
   docker-build-test:
     needs: [changes]
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.tested_tree != 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     strategy:
@@ -182,7 +189,7 @@ jobs:
   helm-lint-kubeconform:
     needs: [changes]
     if: >-
-      needs.changes.outputs.app == 'true'
+      (needs.changes.outputs.app == 'true' && needs.changes.outputs.tested_tree != 'true')
       || contains(needs.changes.outputs.hub_workflows, '"helm-validate.yml"')
     permissions:
       contents: read
@@ -253,19 +260,35 @@ jobs:
           echo "A required job failed or was cancelled: ${RESULTS}"
           exit 1
       # A skipped job reports success. It counts as a pass only when changes succeeded and said the
-      # application suites need not run (rknightion/.github docs/changes/README.md).
-      - name: Fail if an application suite was skipped without a verdict
+      # suites need not run: app 'false', or, on a push, tested_tree 'true' (rknightion/.github
+      # docs/changes/README.md).
+      - name: Fail if an application suite was skipped without a tested verdict
         env:
+          EVENT: ${{ github.event_name }}
           CHANGES: ${{ needs.changes.result }}
           APP: ${{ needs.changes.outputs.app }}
-          SUITES: ${{ needs.test.result }} ${{ needs.docker-build-test.result }} ${{ needs.helm-lint-kubeconform.result }}
+          TESTED: ${{ needs.changes.outputs.tested_tree }}
+          TEST: ${{ needs.test.result }}
+          SUITES: ${{ needs.docker-build-test.result }} ${{ needs.helm-lint-kubeconform.result }}
         run: |
           if [[ "$CHANGES" != success || ( "$APP" != true && "$APP" != false ) ]]; then
             echo "::error::changes gave no verdict (result $CHANGES, app '$APP')"
             exit 1
           fi
+          if [[ "$TESTED" != true && "$TESTED" != false ]]; then
+            echo "::error::changes gave no tested_tree verdict ('$TESTED')"
+            exit 1
+          fi
+          if [[ "$APP" == true && "$TEST" != success ]]; then
+            echo "::error::test had to run, and ended $TEST"
+            exit 1
+          fi
+          must_run="$APP"
+          if [[ "$EVENT" == push && "$TESTED" == true ]]; then
+            must_run=false
+          fi
           for result in $SUITES; do
-            if [[ "$APP" == true && "$result" != success ]]; then
+            if [[ "$must_run" == true && "$result" != success ]]; then
               echo "::error::the application suites had to run, and one ended $result"
               exit 1
             fi
