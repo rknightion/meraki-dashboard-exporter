@@ -1739,14 +1739,14 @@ class TestStartupDiscoveryOffCriticalPath:
             ran["discovery"] = True
             return {"orgs": 1}
 
-        exporter.collector_manager.collect_initial = AsyncMock()  # type: ignore[method-assign]
-        exporter.collector_manager.validate_profile_selection = AsyncMock()  # type: ignore[method-assign]
+        exporter.collector_manager.collect_initial = AsyncMock()
+        exporter.collector_manager.validate_profile_selection = AsyncMock()
         # #631: _startup_collections now spawns one group-clocked loop per
         # collector plus the scheduler resolve loop — stub them so the test
         # exercises only discovery + initial collection ordering.
-        exporter._collector_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._scheduler_resolve_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._wait_for_first_collection = AsyncMock()  # type: ignore[method-assign]
+        exporter._collector_loop = AsyncMock()
+        exporter._scheduler_resolve_loop = AsyncMock()
+        exporter._wait_for_first_collection = AsyncMock()
 
         with patch(
             "meraki_dashboard_exporter.app.DiscoveryService",
@@ -1775,15 +1775,15 @@ class TestStartupDiscoveryOffCriticalPath:
             await release.wait()
             return {"orgs": 1}
 
-        exporter.collector_manager.collect_initial = AsyncMock()  # type: ignore[method-assign]
-        exporter.collector_manager.validate_profile_selection = AsyncMock()  # type: ignore[method-assign]
-        exporter._collector_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._scheduler_resolve_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._wait_for_first_collection = AsyncMock()  # type: ignore[method-assign]
-        exporter._cardinality_monitor_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter.expiration_manager.start = AsyncMock()  # type: ignore[method-assign]
-        exporter.expiration_manager.stop = AsyncMock()  # type: ignore[method-assign]
-        exporter.client.close = AsyncMock()  # type: ignore[method-assign]
+        exporter.collector_manager.collect_initial = AsyncMock()
+        exporter.collector_manager.validate_profile_selection = AsyncMock()
+        exporter._collector_loop = AsyncMock()
+        exporter._scheduler_resolve_loop = AsyncMock()
+        exporter._wait_for_first_collection = AsyncMock()
+        exporter._cardinality_monitor_loop = AsyncMock()
+        exporter.expiration_manager.start = AsyncMock()
+        exporter.expiration_manager.stop = AsyncMock()
+        exporter.client.close = AsyncMock()
 
         fastapi_app = exporter.create_app()
 

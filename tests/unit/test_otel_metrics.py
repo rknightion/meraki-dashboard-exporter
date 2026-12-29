@@ -444,7 +444,7 @@ class TestBridgeLoop:
         reg = CollectorRegistry()
 
         class _Boom(_StubExporter):
-            def export(self, metrics_data, timeout_millis=10000, **kwargs):  # type: ignore[override]
+            def export(self, metrics_data, timeout_millis=10000, **kwargs):
                 raise RuntimeError("collector down")
 
         bridge = OTelMetricsBridge(

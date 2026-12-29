@@ -31,7 +31,7 @@ class TestConnectionStats:
 
     def test_connection_stats_validation(self):
         """Test that negative values are converted to 0."""
-        stats = ConnectionStats(  # type: ignore[call-arg]
+        stats = ConnectionStats(
             assoc=-10,
             auth=50,
             dhcp=-5,
@@ -62,7 +62,7 @@ class TestNetworkConnectionStats:
     def test_network_connection_stats_extra_fields(self):
         """Test that extra fields are allowed."""
         conn_stats = ConnectionStats()
-        network_stats = NetworkConnectionStats(  # type: ignore[call-arg]
+        network_stats = NetworkConnectionStats(
             networkId="N_123",
             connectionStats=conn_stats,
             extra_field="allowed",
@@ -137,7 +137,7 @@ class TestSensorMeasurement:
         assert measurement.metric == "temperature"
         assert measurement.value == 23.5
         assert measurement.unit is None
-        assert measurement.normalized_unit == "celsius"  # type: ignore[comparison-overlap]
+        assert measurement.normalized_unit == "celsius"
 
     def test_sensor_measurement_with_unit(self):
         """Test sensor measurement with custom unit."""
@@ -148,17 +148,17 @@ class TestSensorMeasurement:
         )
         assert measurement.unit == "fahrenheit"
         # Normalized unit is still celsius for temperature
-        assert measurement.normalized_unit == "celsius"  # type: ignore[comparison-overlap]
+        assert measurement.normalized_unit == "celsius"
 
     def test_sensor_measurement_validation(self):
         """Test value validation."""
         # String should convert to float
-        measurement = SensorMeasurement(metric="humidity", value="45.5")  # type: ignore[arg-type]
+        measurement = SensorMeasurement(metric="humidity", value="45.5")
         assert measurement.value == 45.5
 
         # None should raise error
         with pytest.raises(ValidationError):
-            SensorMeasurement(metric="temperature", value=None)  # type: ignore[arg-type]
+            SensorMeasurement(metric="temperature", value=None)
 
     def test_sensor_measurement_all_metrics(self):
         """Test all supported metric types."""
@@ -185,8 +185,8 @@ class TestSensorMeasurement:
         }
 
         for metric, expected_unit in metric_units.items():
-            measurement = SensorMeasurement(metric=metric, value=50.0)  # type: ignore[arg-type]
-            assert measurement.normalized_unit == expected_unit  # type: ignore[comparison-overlap]
+            measurement = SensorMeasurement(metric=metric, value=50.0)
+            assert measurement.normalized_unit == expected_unit
 
     def test_sensor_measurement_unknown_metric(self):
         """Test unknown metric with custom unit."""
@@ -197,7 +197,7 @@ class TestSensorMeasurement:
             unit="custom",
         )
         # For known metrics, normalized_unit ignores custom unit
-        assert measurement.normalized_unit == "celsius"  # type: ignore[comparison-overlap]
+        assert measurement.normalized_unit == "celsius"
 
 
 class TestClientData:
@@ -216,9 +216,9 @@ class TestClientData:
         )
         assert client.id == "c_123"
         assert client.mac == "00:11:22:33:44:55"
-        assert client.effective_ssid == "Unknown"  # type: ignore[comparison-overlap]
+        assert client.effective_ssid == "Unknown"
         assert client.display_name == "00:11:22:33:44:55"
-        assert client.status == "Offline"  # type: ignore[comparison-overlap]
+        assert client.status == "Offline"
 
     def test_client_data_effective_ssid(self):
         """Test effective SSID calculation."""
@@ -234,7 +234,7 @@ class TestClientData:
             recentDeviceConnection="Wired",
             ssid="Should be ignored",
         )
-        assert client.effective_ssid == "Wired"  # type: ignore[comparison-overlap]
+        assert client.effective_ssid == "Wired"
 
         # Wireless with SSID
         client = ClientData(
@@ -256,7 +256,7 @@ class TestClientData:
             recentDeviceConnection="Wireless",
             ssid=None,
         )
-        assert client.effective_ssid == "Unknown"  # type: ignore[comparison-overlap]
+        assert client.effective_ssid == "Unknown"
 
     def test_client_data_display_name(self):
         """Test display name priority."""
@@ -355,6 +355,6 @@ class TestClientData:
         client = ClientData(
             id="c_123",
             mac="02:00:00:00:00:01",
-            vlan=100,  # type: ignore[arg-type]
+            vlan=100,
         )
         assert client.vlan == "100"

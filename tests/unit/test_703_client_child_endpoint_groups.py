@@ -81,14 +81,14 @@ def _shape(*, wireless_networks: int) -> OrgShape:
 def _collector(settings: SimpleNamespace) -> ClientsCollector:
     """Build only the settings-bearing part needed by get_endpoint_groups."""
     collector = object.__new__(ClientsCollector)
-    collector.settings = settings  # type: ignore[assignment]
+    collector.settings = settings
     return collector
 
 
 def test_703_disabled_signal_quality_is_not_registered_or_costed() -> None:
     """Disabled signal quality excludes its demand while app usage keeps its batch bound."""
     settings = _settings(signal_quality_enabled=False)
-    scheduler = EndpointScheduler(settings, _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(settings, _Limiter())
     scheduler.register_groups(_collector(settings).get_endpoint_groups())
     scheduler.resolve(_shape(wireless_networks=500))
 
@@ -103,7 +103,7 @@ def test_703_disabled_signal_quality_is_not_registered_or_costed() -> None:
 def test_703_default_client_groups_sleep_until_clients_list_is_due() -> None:
     """After local app work succeeds, no disabled child forces the outer 1s floor."""
     settings = _settings(signal_quality_enabled=False)
-    scheduler = EndpointScheduler(settings, _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(settings, _Limiter())
     scheduler.register_groups(_collector(settings).get_endpoint_groups())
     scheduler.resolve(_shape(wireless_networks=1))
     scheduler.mark_ran(EndpointGroupName.CLIENTS_LIST, now=100.0)
@@ -125,14 +125,14 @@ async def test_703_outer_loop_uses_the_client_due_interval_not_one_second_floor(
         SimpleNamespace(monotonic=lambda: 100.0, time=time.time),
     )
     settings = _settings(signal_quality_enabled=False)
-    scheduler = EndpointScheduler(settings, _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(settings, _Limiter())
     collector = _collector(settings)
     scheduler.register_groups(collector.get_endpoint_groups())
     scheduler.resolve(_shape(wireless_networks=1))
 
     exporter = object.__new__(ExporterApp)
     exporter._shutdown_event = asyncio.Event()
-    exporter.settings = settings  # type: ignore[assignment]
+    exporter.settings = settings
     waits: list[float] = []
 
     async def run_once(_: object) -> None:
@@ -143,10 +143,8 @@ async def test_703_outer_loop_uses_the_client_due_interval_not_one_second_floor(
         waits.append(seconds)
         exporter._shutdown_event.set()
 
-    exporter.collector_manager = SimpleNamespace(  # type: ignore[assignment]
-        scheduler=scheduler, run_collector_once=run_once
-    )
-    exporter._interruptible_sleep = sleep  # type: ignore[method-assign]
+    exporter.collector_manager = SimpleNamespace(scheduler=scheduler, run_collector_once=run_once)
+    exporter._interruptible_sleep = sleep
 
     await exporter._collector_loop(collector, initial_run_completed=False)
 
@@ -165,15 +163,15 @@ async def test_703_local_application_usage_marks_its_scheduler_group(
     collector = _collector(settings)
     collector.api = MagicMock()
     collector._app_usage = PacedKeys(lambda: 600.0)
-    collector._group_ttl_seconds = MagicMock(return_value=1200.0)  # type: ignore[method-assign]
-    collector._set_metric = MagicMock()  # type: ignore[method-assign]
+    collector._group_ttl_seconds = MagicMock(return_value=1200.0)
+    collector._set_metric = MagicMock()
     collector.client_app_usage_sent = MagicMock()
     collector.client_app_usage_recv = MagicMock()
     collector.client_app_usage_total = MagicMock()
-    collector._track_api_call = MagicMock()  # type: ignore[method-assign]
-    collector._track_error = MagicMock()  # type: ignore[method-assign]
+    collector._track_api_call = MagicMock()
+    collector._track_error = MagicMock()
     marked: list[EndpointGroupName] = []
-    collector._mark_group_ran = marked.append  # type: ignore[assignment, method-assign]
+    collector._mark_group_ran = marked.append
 
     class _Facade:
         async def call(self, *_: object, **__: object) -> list[dict[str, object]]:

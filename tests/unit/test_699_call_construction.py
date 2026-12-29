@@ -91,14 +91,14 @@ class TestApiUsageCompleteness(BaseCollectorTest):
     async def test_deadline_cut_enrichment_preserves_overview_success(self, collector) -> None:
         """A timed-out enrichment is observable without failing the fresh overview."""
         subcollector = collector.api_usage_collector
-        subcollector._fetch_api_requests_overview = AsyncMock(  # type: ignore[method-assign]
+        subcollector._fetch_api_requests_overview = AsyncMock(
             return_value={"responseCodeCounts": {"200": 1}}
         )
-        subcollector._collect_requests_by_operation = AsyncMock(  # type: ignore[method-assign]
+        subcollector._collect_requests_by_operation = AsyncMock(
             side_effect=TimeoutError("bulk fetch deadline exceeded")
         )
-        collector._mark_group_ran = MagicMock()  # type: ignore[method-assign]
-        collector._track_error = MagicMock()  # type: ignore[method-assign]
+        collector._mark_group_ran = MagicMock()
+        collector._track_error = MagicMock()
 
         assert await subcollector.collect("org-1", "Org") == StepResult()
 

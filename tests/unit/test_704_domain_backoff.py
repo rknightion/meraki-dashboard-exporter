@@ -109,7 +109,7 @@ async def test_api_usage_auth_error_reaches_the_organization_coordinator() -> No
         setattr(collector, name, MagicMock(collect=AsyncMock(return_value=StepResult())))
     collector.firmware_collector.collect_compliance = AsyncMock(return_value=StepResult())
     collector.api_usage_collector.collect.side_effect = _HTTPError(401)
-    collector._track_error = MagicMock()  # type: ignore[method-assign]
+    collector._track_error = MagicMock()
 
     failed, succeeded, categories = await collector._run_org_sub_collections("org-1", "Org")
 
@@ -125,7 +125,7 @@ async def test_organization_coordinator_applies_auth_suppression_globally() -> N
     collector._org_info = None
     collector._org_collection_status = MagicMock()
     collector.org_health_tracker = OrgHealthTracker(max_consecutive_failures=1)
-    collector._run_org_sub_collections = AsyncMock(  # type: ignore[method-assign]
+    collector._run_org_sub_collections = AsyncMock(
         return_value=(["api_metrics"], 1, [ErrorCategory.API_AUTH_ERROR])
     )
 
@@ -144,9 +144,7 @@ async def test_organization_coordinator_does_not_streak_entitlement_outcomes() -
     collector._org_info = None
     collector._org_collection_status = MagicMock()
     collector.org_health_tracker = OrgHealthTracker(max_consecutive_failures=1)
-    collector._run_org_sub_collections = AsyncMock(  # type: ignore[method-assign]
-        return_value=([], 0, [])
-    )
+    collector._run_org_sub_collections = AsyncMock(return_value=([], 0, []))
 
     await collector._collect_org_metrics({"id": "org-1", "name": "Org"})
 

@@ -53,7 +53,7 @@ def _track_serving_submits(exporter: ExporterApp, names: list[str]):
     """
     real_submit = exporter._serving_executor.submit
 
-    def tracking_submit(func, /, *args, **kwargs):  # type: ignore[no-untyped-def]
+    def tracking_submit(func, /, *args, **kwargs):
         names.append(getattr(func, "__name__", repr(func)))
         return real_submit(func, *args, **kwargs)
 
@@ -123,7 +123,7 @@ class TestMetricsEndpointOffload:
         call_lock = threading.Lock()
         call_count = 0
 
-        def blocking_generate_latest(*args, **kwargs):  # type: ignore[no-untyped-def]
+        def blocking_generate_latest(*args, **kwargs):
             nonlocal call_count
             with call_lock:
                 call_count += 1
@@ -242,7 +242,7 @@ class TestStatusEndpointOffload:
         release_worker = threading.Event()
         original = exporter.status_service.get_network_filter_status
 
-        def blocking_network_filter_status():  # type: ignore[no-untyped-def]
+        def blocking_network_filter_status():
             loop.call_soon_threadsafe(worker_started.set)
             release_worker.wait(timeout=5.0)
             result = original()
@@ -279,12 +279,12 @@ class TestCardinalityLoopOffload:
         # below, so one analysis runs before the fake_analyze trips shutdown.
         analyzed = asyncio.Event()
 
-        def fake_analyze(*args, **kwargs):  # type: ignore[no-untyped-def]
+        def fake_analyze(*args, **kwargs):
             analyzed.set()
             exporter._shutdown_event.set()
             return {"metrics": {}}
 
-        exporter.cardinality_monitor.analyze_cardinality = fake_analyze  # type: ignore[method-assign]
+        exporter.cardinality_monitor.analyze_cardinality = fake_analyze
 
         names: list[str] = []
         with (

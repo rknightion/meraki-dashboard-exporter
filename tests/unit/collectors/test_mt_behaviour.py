@@ -554,7 +554,7 @@ class TestMalformedRows(SensorBehaviour):
             reading("button", {}),
             reading("button", {"pressType": None}),
             reading("button", {"pressType": "double"}),
-            reading("button", {"pressType": "short"}, None),  # type: ignore[arg-type]
+            reading("button", {"pressType": "short"}, None),
             reading("button", {"pressType": "short"}, "not a time"),
         ],
     )

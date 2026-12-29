@@ -1173,9 +1173,9 @@ def setup_cardinality_endpoint(
         k = max(1, min(k, 100))
 
         if format == "full":
-            return await run_registry_work(monitor.export_as_json)  # type: ignore[no-any-return]
+            return await run_registry_work(monitor.export_as_json)
         else:  # summary
-            return await run_registry_work(monitor.get_top_k_metrics, k, sort_by)  # type: ignore[no-any-return]
+            return await run_registry_work(monitor.get_top_k_metrics, k, sort_by)
 
     @app.get("/cardinality", response_class=HTMLResponse)
     async def get_cardinality_report(request: Request) -> HTMLResponse:
@@ -1192,7 +1192,7 @@ def setup_cardinality_endpoint(
             "recommendations": recommendations,
         }
 
-        return templates.TemplateResponse(request, "cardinality.html", context=context)  # type: ignore[no-any-return]
+        return templates.TemplateResponse(request, "cardinality.html", context=context)
 
     @app.get("/cardinality/all-metrics", response_class=HTMLResponse)
     async def get_all_metrics(request: Request) -> HTMLResponse:
@@ -1212,7 +1212,7 @@ def setup_cardinality_endpoint(
             "pending_reason": pending_reason,
         }
 
-        return templates.TemplateResponse(request, "cardinality_all_metrics.html", context=context)  # type: ignore[no-any-return]
+        return templates.TemplateResponse(request, "cardinality_all_metrics.html", context=context)
 
     @app.get("/cardinality/all-labels", response_class=HTMLResponse)
     async def get_all_labels(request: Request) -> HTMLResponse:
@@ -1232,17 +1232,17 @@ def setup_cardinality_endpoint(
             "pending_reason": pending_reason,
         }
 
-        return templates.TemplateResponse(request, "cardinality_all_labels.html", context=context)  # type: ignore[no-any-return]
+        return templates.TemplateResponse(request, "cardinality_all_labels.html", context=context)
 
     @app.get("/cardinality/export/json")
     async def export_cardinality_json() -> dict[str, Any]:
         """Export cardinality data as JSON."""
-        return await run_registry_work(monitor.export_as_json)  # type: ignore[no-any-return]
+        return await run_registry_work(monitor.export_as_json)
 
     @app.get("/cardinality/label-values/{metric_name}")
     async def get_metric_label_values(metric_name: str) -> dict[str, Any]:
         """Get label value distribution for a specific metric."""
-        return await run_registry_work(monitor.get_label_value_distribution, metric_name)  # type: ignore[no-any-return]
+        return await run_registry_work(monitor.get_label_value_distribution, metric_name)
 
     logger.info(
         "Added cardinality monitoring endpoints",

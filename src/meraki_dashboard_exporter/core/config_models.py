@@ -31,56 +31,24 @@ KNOWN_REGION_BASE_URLS: frozenset[str] = frozenset({
 })
 
 
-def _split_collector_csv(v: object) -> set[str]:
-    """Accept a set/list or a comma-separated / JSON-array string of names.
+def _parse_csv_items(v: object, *, field: str, allow_sets: bool = False) -> list[str]:
+    """Trim items from a sequence, CSV string, or JSON array, keeping order and duplicates.
 
-    pydantic-settings does not auto-coerce a CSV env string into a ``set[str]``
-    for nested ``BaseModel`` fields (only at the top ``BaseSettings`` boundary),
-    so - like :class:`NetworkFilterSettings` - we normalise here. This lets the
-    documented ``COLLECTORS__ENABLED_COLLECTORS=a,b,c`` env form boot instead of
-    raising ``SettingsError`` (#514).
-    """
-    if v is None:
-        return set()
-    if isinstance(v, (set, frozenset, list, tuple)):
-        return {str(item).strip() for item in v if str(item).strip()}
-    if isinstance(v, str):
-        stripped = v.strip()
-        if not stripped:
-            return set()
-        # Allow JSON-array form too (consistent with histogram_buckets).
-        if stripped.startswith("[") and stripped.endswith("]"):
-            import json
-
-            parsed = json.loads(stripped)
-            return {str(item).strip() for item in parsed if str(item).strip()}
-        return {item.strip() for item in stripped.split(",") if item.strip()}
-    raise ValueError(f"Collector set field got unsupported type: {type(v)!r}")
-
-
-def _split_collector_csv_list(v: object) -> list[str]:
-    """List-preserving, order-stable variant of :func:`_split_collector_csv`.
-
-    Accepts a list/tuple or a comma-separated / JSON-array string of names and
-    returns a de-duplicated-preserving ``list[str]`` (order kept). Used for tag
-    scoping where order/duplicates carry no meaning but a stable list keeps the
-    config surface predictable.
+    Set-valued fields may also accept unordered inputs and deduplicate the result.
     """
     if v is None:
         return []
-    if isinstance(v, (list, tuple)):
-        return [str(item).strip() for item in v if str(item).strip()]
     if isinstance(v, str):
         stripped = v.strip()
-        if not stripped:
-            return []
         if stripped.startswith("[") and stripped.endswith("]"):
             import json
 
-            parsed = json.loads(stripped)
-            return [str(item).strip() for item in parsed if str(item).strip()]
-        return [item.strip() for item in stripped.split(",") if item.strip()]
-    raise ValueError(f"Collector list field got unsupported type: {type(v)!r}")
+            v = json.loads(stripped)
+        else:
+            v = stripped.split(",")
+    if isinstance(v, (list, tuple)) or (allow_sets and isinstance(v, (set, frozenset))):
+        return [item for raw in v if (item := str(raw).strip())]
+    raise ValueError(f"{field} got unsupported type: {type(v)!r}")
 
 
 class APISettings(BaseModel):
@@ -442,7 +410,7 @@ class CardinalitySettings(BaseModel):
     @classmethod
     def _split_csv(cls, v: object) -> set[str]:
         """Accept a set, a comma-separated string, or a JSON array from env vars."""
-        return _split_collector_csv(v)
+        return set(_parse_csv_items(v, field="Collector set field", allow_sets=True))
 
 
 class SchedulerSettings(BaseModel):
@@ -966,13 +934,13 @@ class CollectorSettings(BaseModel):
     @classmethod
     def _split_csv(cls, v: object) -> set[str]:
         """Accept a set, a comma-separated string, or a JSON array from env vars."""
-        return _split_collector_csv(v)
+        return set(_parse_csv_items(v, field="Collector set field", allow_sets=True))
 
     @field_validator("ap_signal_quality_tags", mode="before")
     @classmethod
     def _split_tags_csv(cls, v: object) -> list[str]:
-        """Accept a list, a comma-separated string, or a JSON array from env vars."""
-        return _split_collector_csv_list(v)
+        """Accept a list, tuple, comma-separated string, or JSON array."""
+        return _parse_csv_items(v, field="Collector list field")
 
     @property
     def active_collectors(self) -> set[str]:
@@ -1253,28 +1221,8 @@ class NetworkFilterSettings(BaseModel):
     )
     @classmethod
     def _split_csv(cls, v: object) -> list[str]:
-        """Accept either a list or a comma-separated string from env vars.
-
-        pydantic-settings does not auto-coerce csv -> list for nested
-        BaseModel fields (only at the top BaseSettings boundary), so we
-        normalise here.
-        """
-        if v is None:
-            return []
-        if isinstance(v, list):
-            return [str(item).strip() for item in v if str(item).strip()]
-        if isinstance(v, str):
-            stripped = v.strip()
-            if not stripped:
-                return []
-            # Allow JSON-array form too (consistent with histogram_buckets).
-            if stripped.startswith("[") and stripped.endswith("]"):
-                import json
-
-                parsed = json.loads(stripped)
-                return [str(item).strip() for item in parsed if str(item).strip()]
-            return [item.strip() for item in stripped.split(",") if item.strip()]
-        raise ValueError(f"NetworkFilterSettings list field got unsupported type: {type(v)!r}")
+        """Accept a list, tuple, comma-separated string, or JSON array."""
+        return _parse_csv_items(v, field="NetworkFilterSettings list field")
 
     @model_validator(mode="after")
     def _validate_globs(self) -> NetworkFilterSettings:

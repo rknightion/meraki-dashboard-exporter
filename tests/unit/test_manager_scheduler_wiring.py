@@ -85,7 +85,7 @@ def _make_shape(**overrides: int) -> OrgShape:
         "cellular_count": 0,
     }
     base.update(overrides)
-    return OrgShape(**base)  # type: ignore[arg-type]
+    return OrgShape(**base)
 
 
 def _fake_collector(name: str, groups: tuple[EndpointGroup, ...]) -> Any:

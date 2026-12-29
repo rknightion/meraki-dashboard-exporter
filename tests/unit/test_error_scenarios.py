@@ -73,7 +73,7 @@ class TestRateLimiting429:
             call_count += 1
             if call_count <= 2:
                 err = Exception("HTTP 429 Too Many Requests")
-                err.status = 429  # type: ignore[attr-defined]
+                err.status = 429
                 raise err
             return [{"serial": "Q2AA-1234-5678"}]
 
@@ -133,7 +133,7 @@ class TestRateLimiting429:
     async def test_429_status_detected_by_is_rate_limit_error(self) -> None:
         """An exception with status=429 should be detected as a rate limit error."""
         err = Exception("server busy")
-        err.status = 429  # type: ignore[attr-defined]
+        err.status = 429
         assert _is_rate_limit_error(err) is True
 
     async def test_rate_limit_string_patterns_detected(self) -> None:
@@ -159,7 +159,7 @@ class TestRateLimiting429:
             nonlocal call_count
             call_count += 1
             err = Exception("HTTP 429 Too Many Requests")
-            err.status = 429  # type: ignore[attr-defined]
+            err.status = 429
             raise err
 
         @with_error_handling(operation="Persistent 429", continue_on_error=True)
@@ -186,7 +186,7 @@ class TestRateLimiting429:
 
         def get_organization() -> dict[str, Any]:
             err = Exception("HTTP 429 Too Many Requests")
-            err.status = 429  # type: ignore[attr-defined]
+            err.status = 429
             raise err
 
         @with_error_handling(operation="Persistent 429 raise", continue_on_error=False)
@@ -217,7 +217,7 @@ class TestRateLimiting429:
             call_count += 1
             if call_count == 1:
                 err = Exception("HTTP 429 Too Many Requests")
-                err.status = 429  # type: ignore[attr-defined]
+                err.status = 429
                 raise err
             return {"name": "ok"}
 
@@ -736,8 +736,8 @@ class TestExponentialBackoff:
             nonlocal call_count
             call_count += 1
             err = Exception("HTTP 429 Too Many Requests")
-            err.status = 429  # type: ignore[attr-defined]
-            err.retry_after = 3.0  # type: ignore[attr-defined]
+            err.status = 429
+            err.retry_after = 3.0
             raise err
 
         @with_error_handling(operation="429 retry-after", continue_on_error=True)

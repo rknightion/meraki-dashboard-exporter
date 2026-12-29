@@ -46,7 +46,7 @@ def _bare_manager(*, networks_by_org, filter_settings) -> CollectorManager:
         return NetworkFilter(filter_settings).apply(nets)
 
     inventory.get_networks.side_effect = _get_networks
-    manager.inventory = inventory  # type: ignore[assignment]
+    manager.inventory = inventory
     return manager
 
 

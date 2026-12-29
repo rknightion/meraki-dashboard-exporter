@@ -320,7 +320,7 @@ def _make_scheduler(
         configured=settings.api.rate_limit_requests_per_second
         * settings.api.rate_limit_shared_fraction
     )
-    sched = EndpointScheduler(settings, rate_limiter)  # type: ignore[arg-type]
+    sched = EndpointScheduler(settings, rate_limiter)
     sched.register_groups(groups if groups is not None else _representative_groups())
     return sched
 
@@ -855,7 +855,7 @@ class TestOrgShape:
     def test_frozen(self) -> None:
         """OrgShape is immutable."""
         with pytest.raises(AttributeError):
-            SMALL_SHAPE.device_count = 5  # type: ignore[misc]
+            SMALL_SHAPE.device_count = 5
 
     def test_math_isfinite_solver_outputs(self) -> None:
         """All solved intervals/demands are finite numbers."""
@@ -992,7 +992,7 @@ class TestPerSwitchPortCost:
     @staticmethod
     def _device_collector(use_org_endpoint: bool) -> DeviceCollector:
         collector = object.__new__(DeviceCollector)
-        collector.settings = _make_settings(  # type: ignore[assignment]
+        collector.settings = _make_settings(
             ms_port_status_use_org_endpoint=use_org_endpoint,
         )
         return collector

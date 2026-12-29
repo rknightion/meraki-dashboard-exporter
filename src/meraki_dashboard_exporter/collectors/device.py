@@ -1074,41 +1074,6 @@ class DeviceCollector(MetricCollector):
                 org_id, org_name, success=not device_failed, category=failure_category
             )
 
-    def _record_org_health_verdict(
-        self,
-        org_id: str,
-        org_name: str,
-        *,
-        success: bool,
-        category: ErrorCategory | None = None,
-    ) -> None:
-        """Report this org's device-domain verdict into the shared tracker (#547).
-
-        No-op when no tracker is wired. Runs synchronously (no await) so
-        concurrent per-org workers never interleave a read-modify-write on the
-        tracker's per-source counters.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-        success : bool
-            True to record a device-domain success for this org, False a failure.
-        category : ErrorCategory | None
-            Classification of the failure, when available.
-
-        """
-        if self.org_health_tracker is None:
-            return
-        if success:
-            self.org_health_tracker.record_success(org_id, org_name, source=SOURCE_DEVICE)
-        else:
-            self.org_health_tracker.record_failure(
-                org_id, org_name, source=SOURCE_DEVICE, category=category
-            )
-
     async def _collect_device_with_timeout(
         self, device: dict[str, Any], device_type: DeviceType
     ) -> None:

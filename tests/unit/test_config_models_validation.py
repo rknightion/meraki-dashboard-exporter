@@ -92,7 +92,7 @@ class TestStartupConfigurationBoundaries:
     def test_collector_profile_rejects_unknown_value(self) -> None:
         """An unknown profile cannot silently select a collection surface."""
         with pytest.raises(ValidationError):
-            CollectorSettings(profile="fast")  # type: ignore[arg-type]
+            CollectorSettings(profile="fast")
 
     def test_server_api_token_is_trimmed(self) -> None:
         """A configured control token is normalized before comparison."""

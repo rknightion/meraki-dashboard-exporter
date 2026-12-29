@@ -108,10 +108,10 @@ class TestDisabledCollectorLoops:
     async def test_no_loop_task_is_started_for_a_flag_disabled_collector(self) -> None:
         """A no-op loop woke on the collector's cadence forever."""
         exporter = ExporterApp(_settings(collect_insight=False))
-        exporter.collector_manager.collect_initial = AsyncMock()  # type: ignore[method-assign]
-        exporter._collector_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._scheduler_resolve_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._wait_for_first_collection = AsyncMock()  # type: ignore[method-assign]
+        exporter.collector_manager.collect_initial = AsyncMock()
+        exporter._collector_loop = AsyncMock()
+        exporter._scheduler_resolve_loop = AsyncMock()
+        exporter._wait_for_first_collection = AsyncMock()
 
         with patch(
             "meraki_dashboard_exporter.app.DiscoveryService",

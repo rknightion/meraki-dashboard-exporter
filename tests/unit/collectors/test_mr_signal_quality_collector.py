@@ -81,7 +81,7 @@ async def test_spent_budget_ends_cleanly_and_records_no_scheduler_failure() -> N
     APs in one pass would be cancelled by it and leave the group failed.
     """
     settings = _scheduler_settings()
-    scheduler = EndpointScheduler(settings, _AmpleLimiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(settings, _AmpleLimiter())
     scheduler.register_groups(DeviceCollector.endpoint_groups)
     zeros = dict.fromkeys(
         (

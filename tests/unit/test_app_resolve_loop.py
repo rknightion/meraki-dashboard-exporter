@@ -171,9 +171,9 @@ class TestStartupWiresResolveLoop:
     async def test_resolve_loop_task_is_created_and_tracked(self, test_settings: Settings) -> None:
         """After startup a running _scheduler_resolve_loop task is tracked."""
         exporter = ExporterApp(test_settings)
-        exporter.collector_manager.collect_initial = AsyncMock()  # type: ignore[method-assign]
-        exporter._collector_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter._wait_for_first_collection = AsyncMock()  # type: ignore[method-assign]
+        exporter.collector_manager.collect_initial = AsyncMock()
+        exporter._collector_loop = AsyncMock()
+        exporter._wait_for_first_collection = AsyncMock()
 
         started = asyncio.Event()
         resolve_task: asyncio.Task[object] | None = None
@@ -184,7 +184,7 @@ class TestStartupWiresResolveLoop:
             started.set()
             await asyncio.Event().wait()  # block until cancelled
 
-        exporter._scheduler_resolve_loop = gated_loop  # type: ignore[method-assign]
+        exporter._scheduler_resolve_loop = gated_loop
 
         from types import SimpleNamespace
 

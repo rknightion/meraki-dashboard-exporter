@@ -178,7 +178,7 @@ class _StubCollector(MetricCollector):
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         self.should_fail = True
-        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        super().__init__(*args, **kwargs)
 
     def _initialize_metrics(self) -> None:
         pass
