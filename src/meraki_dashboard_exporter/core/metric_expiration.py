@@ -95,12 +95,8 @@ class MetricExpirationManager:
         # Value: _TrackedSeries(ts, collector, ttl_seconds)
         self._metric_timestamps: dict[_MetricKey, _TrackedSeries] = {}
 
-        # Track the actual Gauge object and its label values per metric series so
-        # expired/shed entries can be removed from the Prometheus registry (not just
-        # from tracking bookkeeping).
-        # Key: (collector_name, metric_name, frozen_labels)
-        # Value: (Gauge object, ordered label values dict)
-        self._metric_series: dict[_MetricKey, tuple[Gauge, dict[str, str]]] = {}
+        # Keep the owning Gauge for registry removal. The key already holds the labels.
+        self._metric_series: dict[_MetricKey, Gauge] = {}
 
         # Track metric count per collector
         self._metric_counts: defaultdict[str, int] = defaultdict(int)
@@ -187,7 +183,7 @@ class MetricExpirationManager:
 
         # Remember the actual series so it can be removed from the registry on expiry.
         if metric is not None:
-            self._metric_series[key] = (metric, dict(label_values))
+            self._metric_series[key] = metric
 
     def expire_series(
         self,
@@ -215,9 +211,8 @@ class MetricExpirationManager:
         label_values : dict[str, str]
             The superseded label set to remove.
         metric : Gauge | None
-            The owning Gauge. Only needed when the series was never tracked
-            (no ``track_metric_update`` call recorded it); a tracked series
-            already carries its Gauge reference.
+            The owning Gauge. Only needed when no Gauge was recorded for this
+            series, whether or not its timestamp was tracked.
 
         Returns
         -------
@@ -228,10 +223,9 @@ class MetricExpirationManager:
         key = (collector_name, metric_name, self._freeze_labels(label_values))
         tracked = key in self._metric_timestamps
 
-        # Untracked series still get removed from the registry when the caller
-        # hands us the Gauge, so a stale label set cannot outlive this call.
+        # The caller can supply the Gauge even if it was not recorded earlier.
         if metric is not None and key not in self._metric_series:
-            self._metric_series[key] = (metric, dict(label_values))
+            self._metric_series[key] = metric
 
         self._remove_series(key)
 
@@ -255,11 +249,11 @@ class MetricExpirationManager:
             The (collector_name, metric_name, frozen_labels) tracking key.
 
         """
-        series = self._metric_series.pop(key, None)
-        if series is None:
+        metric = self._metric_series.pop(key, None)
+        if metric is None:
             return
 
-        metric, label_values = series
+        label_values = dict(key[2])
         try:
             labelnames = list(getattr(metric, "_labelnames", ()) or ())
             ordered = [label_values[name] for name in labelnames]

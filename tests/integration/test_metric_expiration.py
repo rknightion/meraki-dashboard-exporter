@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from prometheus_client import Gauge
+from prometheus_client import CollectorRegistry, Gauge
 
 from meraki_dashboard_exporter.core.metric_expiration import MetricExpirationManager
 
@@ -554,6 +554,28 @@ class TestRealSeriesRemoval:
 
         assert ("c1", "192.0.2.10") in gauge._metrics
         assert expiration_manager._metric_counts[_COLLECTOR] == 0
+
+    @pytest.mark.parametrize("tracked", [False, True], ids=["untracked", "without-gauge"])
+    def test_expire_series_uses_caller_gauge_in_declared_order(
+        self,
+        expiration_manager: MetricExpirationManager,
+        isolated_registry: CollectorRegistry,
+        tracked: bool,
+    ) -> None:
+        """Immediate expiry can remove a series when no gauge was recorded for it."""
+        name = "meraki_test_supersede_ordered"
+        labels = {"org_id": "o1", "serial": "s1"}
+        gauge = Gauge(
+            name, "test gauge", labelnames=["serial", "org_id"], registry=isolated_registry
+        )
+        gauge.labels(**labels).set(5)
+        if tracked:
+            expiration_manager.track_metric_update(_COLLECTOR, name, labels)
+
+        assert isolated_registry.get_sample_value(name, labels) == 5
+        assert expiration_manager.expire_series(_COLLECTOR, name, labels, metric=gauge) is tracked
+        assert isolated_registry.get_sample_value(name, labels) is None
+        assert expiration_manager.get_stats()["total_tracked"] == 0
 
     async def test_expired_series_removed_from_registry(
         self, expiration_manager: MetricExpirationManager
