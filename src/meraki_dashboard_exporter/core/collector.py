@@ -251,6 +251,28 @@ class MetricCollector(ABC):
         """Report a skipped organization before recording the run as failed."""
         logger.debug("Skipping organization in backoff", org_id=org["id"])
 
+    def _record_org_health_verdict(
+        self,
+        org_id: str,
+        org_name: str,
+        *,
+        success: bool,
+        category: ErrorCategory | None = None,
+    ) -> None:
+        """Record an org's verdict in this collector's named failure domain (#547).
+
+        Remain synchronous so concurrent workers cannot interleave tracker updates.
+        """
+        tracker = self.org_health_tracker
+        if tracker is None:
+            return
+        source = self.org_health_source
+        assert source is not None, "Recording an org health verdict requires a named source"
+        if success:
+            tracker.record_success(org_id, org_name, source=source)
+        else:
+            tracker.record_failure(org_id, org_name, source=source, category=category)
+
     async def collect(self) -> None:
         """Collect metrics from the Meraki API with performance tracking and tracing.
 

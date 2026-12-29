@@ -405,41 +405,6 @@ class NetworkHealthCollector(MetricCollector):
                 category=failure_category,
             )
 
-    def _record_org_health_verdict(
-        self,
-        org_id: str,
-        org_name: str,
-        *,
-        success: bool,
-        category: ErrorCategory | None = None,
-    ) -> None:
-        """Report this org's network-health verdict into the shared tracker (#547).
-
-        No-op when no tracker is wired. Runs synchronously (no await) so
-        concurrent per-org workers never interleave a read-modify-write on the
-        tracker's per-source counters.
-
-        Parameters
-        ----------
-        org_id : str
-            Organization ID.
-        org_name : str
-            Organization name.
-        success : bool
-            True to record a network-health success for this org, False a failure.
-        category : ErrorCategory | None
-            Classification of the failure, when available.
-
-        """
-        if self.org_health_tracker is None:
-            return
-        if success:
-            self.org_health_tracker.record_success(org_id, org_name, source=SOURCE_NETWORK_HEALTH)
-        else:
-            self.org_health_tracker.record_failure(
-                org_id, org_name, source=SOURCE_NETWORK_HEALTH, category=category
-            )
-
     def _bundle_group_enabled(self, group: EndpointGroupName) -> bool:
         """Honor the solved profile and shedding, without admitting a group-level attempt."""
         return self.scheduler is None or self.scheduler.is_enabled(group)
