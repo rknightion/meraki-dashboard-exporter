@@ -151,7 +151,7 @@ class TestStatusService:
             client=mock_client,
             settings=mock_settings,
             start_time=0.0,
-            data_log_emitter=data_log_emitter,  # type: ignore[arg-type]
+            data_log_emitter=data_log_emitter,
         )
         return service, mock_manager, mock_expiration, mock_client, mock_settings
 

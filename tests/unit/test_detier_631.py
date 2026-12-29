@@ -106,7 +106,7 @@ class TestSolvedCadenceEqualsFloor:
     """No budget pressure ⇒ every group runs at exactly its volatility floor."""
 
     def _resolved(self) -> EndpointScheduler:
-        sched = EndpointScheduler(_settings(), _rate_limiter())  # type: ignore[arg-type]
+        sched = EndpointScheduler(_settings(), _rate_limiter())
         sched.register_groups(_GROUPS)
         sched.resolve(_small_shape())
         return sched
@@ -145,7 +145,7 @@ class TestSolverDeterminismWithoutTier:
         """Pre solve interval is floor."""
         # Before any resolve(), interval_for falls back to the group's floor
         # (there is no tier heartbeat any more).
-        sched = EndpointScheduler(_settings(), _rate_limiter())  # type: ignore[arg-type]
+        sched = EndpointScheduler(_settings(), _rate_limiter())
         sched.register_groups(_GROUPS)
         assert sched.interval_for(EndpointGroupName.DEVICE_AVAILABILITY) == 120
         assert sched.interval_for(EndpointGroupName.NH_CONNECTION_STATS) == 1800
@@ -155,7 +155,7 @@ class TestFailureRetrySpacing:
     """Failed fetches re-attempt after failure_retry_seconds (not immediately, #631)."""
 
     def _sched(self) -> EndpointScheduler:
-        sched = EndpointScheduler(_settings(failure_retry=300), _rate_limiter())  # type: ignore[arg-type]
+        sched = EndpointScheduler(_settings(failure_retry=300), _rate_limiter())
         sched.register_groups(_GROUPS)
         sched.resolve(_small_shape())
         return sched
@@ -225,7 +225,7 @@ class TestForceRunGate:
 
         group = EndpointGroupName.DEVICE_AVAILABILITY
         collector = MagicMock(spec=MetricCollector)
-        collector.scheduler = EndpointScheduler(_settings(), _rate_limiter())  # type: ignore[arg-type]
+        collector.scheduler = EndpointScheduler(_settings(), _rate_limiter())
         collector.scheduler.register_groups(_GROUPS)
         collector.scheduler.mark_ran(group)
         # Call the real unbound helper against our mock: just ran, so only a

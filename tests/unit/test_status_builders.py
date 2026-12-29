@@ -32,7 +32,7 @@ RAW_SECRET = "webhook_shared_secret_value_123"
 def _settings(**kwargs: object) -> Settings:
     return Settings(
         meraki=MerakiSettings(api_key=SecretStr(RAW_KEY), org_id="123456"),
-        **kwargs,  # type: ignore[arg-type]
+        **kwargs,
     )
 
 

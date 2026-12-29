@@ -153,7 +153,7 @@ def test_threshold_is_solved_plan_demand_not_network_count(
     """Named fixtures prove the threshold follows solved demand, not count."""
     # A deliberately shared 0.5 rps budget crosses the solved-plan threshold for
     # both named topologies without inventing a device-family mix.
-    scheduler = EndpointScheduler(_settings(rps=0.5), _Limiter(0.5))  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(rps=0.5), _Limiter(0.5))
     scheduler.register_groups(_fixture_groups())
     scheduler.resolve(_fixture_shape(preset))
     assert scheduler.requires_explicit_profile() is True
@@ -162,7 +162,7 @@ def test_threshold_is_solved_plan_demand_not_network_count(
 
 def test_fixed_mode_never_requires_an_explicit_profile() -> None:
     """D6 is an adaptive-scheduler guard, not a fixed-mode startup gate."""
-    scheduler = EndpointScheduler(_settings(rps=0.5, mode="fixed"), _Limiter(0.5))  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(rps=0.5, mode="fixed"), _Limiter(0.5))
     scheduler.register_groups(_fixture_groups())
     scheduler.resolve(_fixture_shape(FleetPreset.BRANCH_RETAIL))
 
@@ -172,7 +172,7 @@ def test_fixed_mode_never_requires_an_explicit_profile() -> None:
 
 def test_unset_profile_keeps_full_surface_below_threshold() -> None:
     """An affordable implicit profile preserves every endpoint priority."""
-    scheduler = EndpointScheduler(_settings(rps=100.0), _Limiter(100.0))  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(rps=100.0), _Limiter(100.0))
     scheduler.register_groups(_groups())
     scheduler.resolve(_shape(networks=1, devices=1))
 
@@ -188,7 +188,7 @@ def test_implicit_full_plan_gates_when_standard_would_fit() -> None:
         EndpointGroup(EndpointGroupName.NH_DATA_RATES, 3, 60, lambda _: 12.0),
         EndpointGroup(EndpointGroupName.CONFIG_ORG, 4, 60, lambda _: 120.0),
     ]
-    scheduler = EndpointScheduler(_settings(rps=1.0), _Limiter(1.0))  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(rps=1.0), _Limiter(1.0))
     scheduler.register_groups(groups)
     scheduler.resolve(_shape(networks=1, devices=1))
 
@@ -200,7 +200,7 @@ def test_implicit_full_plan_gates_when_standard_would_fit() -> None:
 
 def test_profile_sheds_only_lower_priorities_and_exports_group_lifecycle() -> None:
     """An overloaded chosen profile defers only priorities 3/4 and records state."""
-    scheduler = EndpointScheduler(_settings("full"), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings("full"), _Limiter())
     scheduler.register_groups(_groups())
     scheduler.resolve(_shape(networks=750, devices=4500))
 
@@ -258,7 +258,7 @@ def test_explicit_profiles_apply_d6_surface_and_shedding(
     shed: set[EndpointGroupName],
 ) -> None:
     """An explicit profile selects its surface, then sheds only priority 3/4."""
-    scheduler = EndpointScheduler(_settings(profile), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(profile), _Limiter())
     scheduler.register_groups(_groups())
     scheduler.resolve(_shape(networks=750, devices=4500))
 
@@ -270,7 +270,7 @@ def test_explicit_profiles_apply_d6_surface_and_shedding(
 
 def test_shed_skip_counter_records_only_due_execution_opportunities() -> None:
     """Heartbeat consultations before the next due time are not skipped runs."""
-    scheduler = EndpointScheduler(_settings("full"), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings("full"), _Limiter())
     scheduler.register_groups(_groups())
     scheduler.resolve(_shape(networks=750, devices=4500))
     group = EndpointGroupName.NH_DATA_RATES
@@ -295,7 +295,7 @@ async def test_unset_over_budget_profile_fails_the_startup_preflight() -> None:
         collectors=SimpleNamespace(profile=None, collector_timeout=1.0)
     )
     manager.inventory = SimpleNamespace(warm_cache=AsyncMock())
-    manager._resolve_and_log_schedule = AsyncMock(return_value=True)  # type: ignore[method-assign]
+    manager._resolve_and_log_schedule = AsyncMock(return_value=True)
     manager.scheduler = MagicMock()
     manager.scheduler.requires_explicit_profile.return_value = True
     manager.scheduler.diagnostics.return_value = {
@@ -322,7 +322,7 @@ async def test_explicit_profile_is_solved_before_startup() -> None:
         collectors=SimpleNamespace(profile="availability", collector_timeout=1.0)
     )
     manager.inventory = SimpleNamespace(warm_cache=AsyncMock())
-    manager._resolve_and_log_schedule = AsyncMock(return_value=True)  # type: ignore[method-assign]
+    manager._resolve_and_log_schedule = AsyncMock(return_value=True)
     manager.scheduler = MagicMock()
     manager.scheduler.requires_explicit_profile.return_value = False
 
@@ -345,7 +345,7 @@ async def test_profile_preflight_has_one_wall_clock_bound() -> None:
         await asyncio.Event().wait()
 
     manager.inventory = SimpleNamespace(warm_cache=AsyncMock(side_effect=wait_forever))
-    manager._resolve_and_log_schedule = AsyncMock(return_value=True)  # type: ignore[method-assign]
+    manager._resolve_and_log_schedule = AsyncMock(return_value=True)
     manager.scheduler = MagicMock()
 
     await manager.validate_profile_selection()
@@ -363,7 +363,7 @@ async def test_unset_profile_defers_decision_when_startup_shape_cannot_be_verifi
         collectors=SimpleNamespace(profile=None, collector_timeout=1.0)
     )
     manager.inventory = SimpleNamespace(warm_cache=AsyncMock())
-    manager._resolve_and_log_schedule = AsyncMock(return_value=False)  # type: ignore[method-assign]
+    manager._resolve_and_log_schedule = AsyncMock(return_value=False)
     manager.scheduler = MagicMock()
 
     await manager.validate_profile_selection()
@@ -379,10 +379,10 @@ async def test_discovery_uses_the_collector_manager_rate_limiter(
     monkeypatch.setenv("MERAKI_EXPORTER_MERAKI__API_KEY", "0" * 40)
     monkeypatch.setenv("MERAKI_EXPORTER_MERAKI__ORG_ID", "123456")
     exporter = ExporterApp(Settings())
-    exporter.collector_manager.collect_initial = AsyncMock()  # type: ignore[method-assign]
-    exporter._collector_loop = AsyncMock()  # type: ignore[method-assign]
-    exporter._scheduler_resolve_loop = AsyncMock()  # type: ignore[method-assign]
-    exporter._wait_for_first_collection = AsyncMock()  # type: ignore[method-assign]
+    exporter.collector_manager.collect_initial = AsyncMock()
+    exporter._collector_loop = AsyncMock()
+    exporter._scheduler_resolve_loop = AsyncMock()
+    exporter._wait_for_first_collection = AsyncMock()
     discovery = MagicMock(run_discovery=AsyncMock(return_value={}))
 
     with patch("meraki_dashboard_exporter.app.DiscoveryService", return_value=discovery) as factory:

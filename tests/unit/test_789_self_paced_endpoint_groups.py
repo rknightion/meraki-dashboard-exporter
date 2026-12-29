@@ -138,7 +138,7 @@ def _shape() -> OrgShape:
 
 def test_789_device_loop_sleeps_after_every_scheduler_owned_group_ran() -> None:
     """Groups paced per key must not hold the DeviceCollector loop at "due now"."""
-    scheduler = EndpointScheduler(_settings(), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(), _Limiter())
     groups = DeviceCollector.endpoint_groups
     scheduler.register_groups(groups)
     scheduler.resolve(_shape())
@@ -165,7 +165,7 @@ def test_789_per_key_groups_are_declared_self_paced() -> None:
 
 def test_789_self_paced_group_is_solved_but_skipped_by_the_loop_clock() -> None:
     """A self-paced group keeps its solved interval but never sets the wake time."""
-    scheduler = EndpointScheduler(_settings(), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(), _Limiter())
     paced = EndpointGroup(
         name=EndpointGroupName.MX_PERFORMANCE,
         priority=3,
@@ -202,7 +202,7 @@ def _wake_groups(scheduler: EndpointScheduler, groups: tuple[EndpointGroup, ...]
 def test_789_single_family_org_only_wakes_on_reachable_groups(family: str) -> None:
     """An org without a product family never waits on that family's groups."""
     groups = DeviceCollector.endpoint_groups + NetworkHealthCollector.endpoint_groups
-    scheduler = EndpointScheduler(_settings(), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(), _Limiter())
     scheduler.register_groups(groups)
     scheduler.resolve(_family_shape(family))
 
@@ -219,7 +219,7 @@ def test_789_single_family_org_only_wakes_on_reachable_groups(family: str) -> No
 def test_789_mx_only_org_sleeps_after_its_reachable_groups_ran() -> None:
     """The reported org (one MX, nothing else) sleeps once its MX and device groups ran."""
     groups = DeviceCollector.endpoint_groups
-    scheduler = EndpointScheduler(_settings(), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(), _Limiter())
     scheduler.register_groups(groups)
     scheduler.resolve(_family_shape("appliance"))
 
@@ -233,7 +233,7 @@ def test_789_mx_only_org_sleeps_after_its_reachable_groups_ran() -> None:
 def test_789_empty_org_gives_the_device_loop_nothing_to_wake_on() -> None:
     """With no devices, _collect_org_devices returns before any gate is consulted."""
     groups = DeviceCollector.endpoint_groups
-    scheduler = EndpointScheduler(_settings(), _Limiter())  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(_settings(), _Limiter())
     scheduler.register_groups(groups)
     empty = _family_shape("sensor")
     scheduler.resolve(

@@ -40,7 +40,7 @@ class TestNetworkClient:
             mac="00:11:22:33:44:55",
             firstSeen=first_seen,
             lastSeen=last_seen,
-            vlan=100,  # type: ignore[arg-type]
+            vlan=100,
         )
         assert client.vlan == "100"
 

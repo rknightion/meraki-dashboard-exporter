@@ -629,7 +629,7 @@ class TestRequestCounts(CollectorBehaviourTest):
         monkeypatch.setenv("MERAKI_EXPORTER_COLLECTORS__COLLECT_INSIGHT", "true")
 
     @pytest.fixture
-    def collector(  # type: ignore[override]
+    def collector(
         self, collector_class, mock_api, settings, isolated_registry, inventory, rate_limiter
     ) -> MetricCollector:
         """Build the collector this row names."""

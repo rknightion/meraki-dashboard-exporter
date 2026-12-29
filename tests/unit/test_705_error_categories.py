@@ -74,7 +74,7 @@ async def test_device_mr_coordinator_preserves_known_subcollector_category() -> 
     collector.inventory = empty_inventory()
     collector.mr_collector = AsyncMock()
     collector.mr_collector.collect_wireless_clients.side_effect = _HTTPError(503)
-    collector._track_error = MagicMock()  # type: ignore[method-assign]
+    collector._track_error = MagicMock()
 
     run = StepRunner(MagicMock(), collector._track_error)
     for _step_name, step_fn in collector._mr_org_steps("org-1", "Org", [], {}, run):

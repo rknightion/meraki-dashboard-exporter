@@ -148,13 +148,13 @@ class TestResourceMetricsLifespanWiring:
         # Stub out the collection-startup fan-out (#631: per-collector loops +
         # scheduler resolve loop) so this test exercises only the resource-metrics
         # task lifecycle without spinning up real collector loops.
-        exporter._startup_collections = AsyncMock()  # type: ignore[method-assign]
-        exporter.collector_manager.validate_startup_configuration = AsyncMock()  # type: ignore[method-assign]
-        exporter.collector_manager.validate_profile_selection = AsyncMock()  # type: ignore[method-assign]
-        exporter._cardinality_monitor_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter.expiration_manager.start = AsyncMock()  # type: ignore[method-assign]
-        exporter.expiration_manager.stop = AsyncMock()  # type: ignore[method-assign]
-        exporter.client.close = AsyncMock()  # type: ignore[method-assign]
+        exporter._startup_collections = AsyncMock()
+        exporter.collector_manager.validate_startup_configuration = AsyncMock()
+        exporter.collector_manager.validate_profile_selection = AsyncMock()
+        exporter._cardinality_monitor_loop = AsyncMock()
+        exporter.expiration_manager.start = AsyncMock()
+        exporter.expiration_manager.stop = AsyncMock()
+        exporter.client.close = AsyncMock()
 
         started = asyncio.Event()
         release = asyncio.Event()
@@ -168,7 +168,7 @@ class TestResourceMetricsLifespanWiring:
                 captured["cancelled"] = True
                 raise
 
-        exporter._resource_metrics_loop = gated_resource_loop  # type: ignore[method-assign]
+        exporter._resource_metrics_loop = gated_resource_loop
 
         fastapi_app = exporter.create_app()
 

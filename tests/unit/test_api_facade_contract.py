@@ -596,7 +596,7 @@ class _FakePagedSession(RestSession):
         self.requested_pages: list[int] = []
         self.first_params: object = None
 
-    def request(self, metadata, method, url, **kwargs):  # type: ignore[no-untyped-def]
+    def request(self, metadata, method, url, **kwargs):
         assert method == "GET"
         page = int(url.rsplit("page=", 1)[1]) if "page=" in url else 1
         if page == 1:
@@ -842,7 +842,7 @@ async def test_paginated_fetch_exhausts_retries_on_the_throttled_page_only(
     monkeypatch.setattr("meraki_dashboard_exporter.core.api_facade.asyncio.sleep", AsyncMock())
 
     class AlwaysThrottledSession(_FakePagedSession):
-        def request(self, metadata, method, url, **kwargs):  # type: ignore[no-untyped-def]
+        def request(self, metadata, method, url, **kwargs):
             if "page=2" in url:
                 self._throttle_once.add(2)
             return super().request(metadata, method, url, **kwargs)

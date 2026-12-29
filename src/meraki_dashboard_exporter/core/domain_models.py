@@ -59,7 +59,7 @@ class STPConfiguration(BaseModel):
     rstpEnabled: bool = True
     stpBridgePriority: list[dict[str, Any]] = Field(default_factory=list)
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def switch_priorities(self) -> dict[str, int]:
         """Mapping of switch serial to STP priority."""

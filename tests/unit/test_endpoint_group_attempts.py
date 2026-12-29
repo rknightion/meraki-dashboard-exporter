@@ -99,7 +99,7 @@ def _scheduler(*, budget_rps: float = math.inf, slow_cost: float = 1.0) -> Endpo
         ),
     )
     limiter = SimpleNamespace(effective_rate_per_second=lambda: budget_rps)
-    scheduler = EndpointScheduler(settings, limiter)  # type: ignore[arg-type]
+    scheduler = EndpointScheduler(settings, limiter)
     scheduler.register_groups(_groups(slow_cost))
     scheduler.resolve(_shape(network_count=1, device_count=1))
     return scheduler
@@ -138,7 +138,7 @@ def _collector(settings: Settings, scheduler: EndpointScheduler, body: Body) -> 
         registry=CollectorRegistry(),
         scheduler=scheduler,
     )
-    collector.body = body  # type: ignore[method-assign]
+    collector.body = body
     return collector
 
 
@@ -167,10 +167,10 @@ async def test_loop_waits_between_runs_while_the_device_list_fails(
     manager.scheduler.resolve(
         _shape(network_count=1, device_count=1, switch_network_count=1, switch_count=1)
     )
-    collector.inventory.get_organizations = AsyncMock(  # type: ignore[method-assign]
+    collector.inventory.get_organizations = AsyncMock(
         return_value=[{"id": "123456", "name": "Org"}]
     )
-    collector.inventory.get_devices = AsyncMock(side_effect=RuntimeError("down"))  # type: ignore[method-assign]
+    collector.inventory.get_devices = AsyncMock(side_effect=RuntimeError("down"))
 
     waits: list[float] = []
 
@@ -180,7 +180,7 @@ async def test_loop_waits_between_runs_while_the_device_list_fails(
         if len(waits) == 5:
             exporter._shutdown_event.set()
 
-    exporter._interruptible_sleep = sleep  # type: ignore[method-assign]
+    exporter._interruptible_sleep = sleep
     await asyncio.wait_for(
         exporter._collector_loop(collector, initial_run_completed=False), timeout=30
     )

@@ -54,7 +54,7 @@ def _load_config_module(repo_root: Path, module_name: str) -> ModuleType:
             stub = importlib.util.module_from_spec(
                 importlib.machinery.ModuleSpec(name, None, is_package=True)
             )
-            stub.__path__ = [str(path)]  # type: ignore[attr-defined]
+            stub.__path__ = [str(path)]
             sys.modules[name] = stub
 
     spec = importlib.util.spec_from_file_location(qualified_name, module_path)
@@ -82,7 +82,7 @@ def load_config_models(repo_root: Path) -> ModuleType:
 
 def load_settings_model(repo_root: Path) -> type[BaseModel]:
     """Load the top-level Settings model shared by the generators."""
-    return _load_config_module(repo_root, "config").Settings  # type: ignore[no-any-return]
+    return _load_config_module(repo_root, "config").Settings
 
 
 def _format_type(annotation: Any) -> str:
@@ -377,7 +377,7 @@ def generate_configuration_docs() -> str:
         sections.append("")
         sections.append(description)
         sections.append("")
-        docs = generate_model_docs(model, f"{prefix}__")  # type: ignore[arg-type]
+        docs = generate_model_docs(model, f"{prefix}__")
 
         if docs:
             sections.append("| Environment Variable | Type | Default | Description |")

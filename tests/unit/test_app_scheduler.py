@@ -63,7 +63,7 @@ class TestCollectorLoop:
     async def test_loop_runs_then_exits_on_shutdown(self, test_settings: Settings) -> None:
         """The loop runs the collector and exits cleanly when shutdown is set."""
         exporter = ExporterApp(test_settings)
-        exporter._interruptible_sleep = AsyncMock()  # type: ignore[method-assign]
+        exporter._interruptible_sleep = AsyncMock()
         collector = _fake_collector()
 
         calls = 0
@@ -75,7 +75,7 @@ class TestCollectorLoop:
             if calls >= 2:
                 exporter._shutdown_event.set()
 
-        exporter.collector_manager.run_collector_once = run_once  # type: ignore[method-assign]
+        exporter.collector_manager.run_collector_once = run_once
 
         await asyncio.wait_for(
             exporter._collector_loop(collector, initial_run_completed=False),
@@ -91,7 +91,7 @@ class TestCollectorLoop:
         accumulates a streak. Honest health signals live in /ready + failure_streak.
         """
         exporter = ExporterApp(test_settings)
-        exporter._interruptible_sleep = AsyncMock()  # type: ignore[method-assign]
+        exporter._interruptible_sleep = AsyncMock()
         collector = _fake_collector()
 
         calls = 0
@@ -103,7 +103,7 @@ class TestCollectorLoop:
                 exporter._shutdown_event.set()
             raise RuntimeError("boom")
 
-        exporter.collector_manager.run_collector_once = run_once  # type: ignore[method-assign]
+        exporter.collector_manager.run_collector_once = run_once
 
         # Should NOT raise even though every run fails - there is no failure-count
         # threshold left to trip.
@@ -121,7 +121,7 @@ class TestCollectorLoop:
         exporter = ExporterApp(test_settings)
         collector = _fake_collector(phase_offset=100.0)
         run_mock = AsyncMock()
-        exporter.collector_manager.run_collector_once = run_mock  # type: ignore[method-assign]
+        exporter.collector_manager.run_collector_once = run_mock
         exporter._shutdown_event.set()
 
         await asyncio.wait_for(
@@ -153,7 +153,7 @@ class TestWaitForFirstCollection:
         """Otherwise it waits the fixed 1800s fallback then marks complete (#631)."""
         exporter = ExporterApp(test_settings)
         exporter._first_collection_complete = False
-        exporter.cardinality_monitor.mark_first_run_complete = MagicMock()  # type: ignore[method-assign]
+        exporter.cardinality_monitor.mark_first_run_complete = MagicMock()
 
         with patch("asyncio.sleep", AsyncMock()) as sleep_mock:
             await exporter._wait_for_first_collection()
@@ -170,12 +170,12 @@ class TestWaitForFirstCollection:
 
 def _stub_startup(exporter: ExporterApp) -> None:
     """Stub the heavy pieces so _startup_collections runs fast."""
-    exporter.collector_manager.collect_initial = AsyncMock()  # type: ignore[method-assign]
-    exporter._collector_loop = AsyncMock()  # type: ignore[method-assign]
+    exporter.collector_manager.collect_initial = AsyncMock()
+    exporter._collector_loop = AsyncMock()
     # #617: the adaptive scheduler resolve loop is a long-running background
     # task; stub it here so startup-sequencing tests don't spin the real loop
     # (which would poll inventory/API forever and never drain).
-    exporter._scheduler_resolve_loop = AsyncMock()  # type: ignore[method-assign]
+    exporter._scheduler_resolve_loop = AsyncMock()
 
 
 class TestStartupCollections:
@@ -185,8 +185,8 @@ class TestStartupCollections:
         """Discovery runs, then the initial sequential collection completes."""
         exporter = ExporterApp(test_settings)
         _stub_startup(exporter)
-        exporter.collector_manager.validate_profile_selection = AsyncMock()  # type: ignore[method-assign]
-        exporter._wait_for_first_collection = AsyncMock()  # type: ignore[method-assign]
+        exporter.collector_manager.validate_profile_selection = AsyncMock()
+        exporter._wait_for_first_collection = AsyncMock()
 
         with patch(
             "meraki_dashboard_exporter.app.DiscoveryService",
@@ -256,7 +256,7 @@ class TestStartupCollections:
             started.set()
             await release.wait()
 
-        exporter._wait_for_first_collection = gated_wait  # type: ignore[method-assign]
+        exporter._wait_for_first_collection = gated_wait
 
         with patch(
             "meraki_dashboard_exporter.app.DiscoveryService",
@@ -287,11 +287,11 @@ class TestLifespanCancelsWaitTask:
         """The gated wait task receives CancelledError on lifespan exit."""
         exporter = ExporterApp(test_settings)
         _stub_startup(exporter)
-        exporter.collector_manager.validate_profile_selection = AsyncMock()  # type: ignore[method-assign]
-        exporter._cardinality_monitor_loop = AsyncMock()  # type: ignore[method-assign]
-        exporter.expiration_manager.start = AsyncMock()  # type: ignore[method-assign]
-        exporter.expiration_manager.stop = AsyncMock()  # type: ignore[method-assign]
-        exporter.client.close = AsyncMock()  # type: ignore[method-assign]
+        exporter.collector_manager.validate_profile_selection = AsyncMock()
+        exporter._cardinality_monitor_loop = AsyncMock()
+        exporter.expiration_manager.start = AsyncMock()
+        exporter.expiration_manager.stop = AsyncMock()
+        exporter.client.close = AsyncMock()
 
         started = asyncio.Event()
         release = asyncio.Event()
@@ -305,7 +305,7 @@ class TestLifespanCancelsWaitTask:
                 captured["cancelled"] = True
                 raise
 
-        exporter._wait_for_first_collection = gated_wait  # type: ignore[method-assign]
+        exporter._wait_for_first_collection = gated_wait
 
         fastapi_app = exporter.create_app()
 

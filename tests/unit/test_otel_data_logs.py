@@ -297,7 +297,7 @@ class TestDataLogEmitterCounters:
             def emit(self, **_: object) -> None:
                 raise RuntimeError("pipeline down")
 
-        emitter._logger = _Boom()  # type: ignore[assignment]
+        emitter._logger = _Boom()
         assert emitter.is_event_enabled(PACKET_LOSS) is True
         emitter.emit(PACKET_LOSS, {"org.id": "1"})
         assert (
@@ -336,7 +336,7 @@ class TestDataLogEmitterStats:
             def emit(self, **_: object) -> None:
                 raise RuntimeError("pipeline down")
 
-        emitter._logger = _Boom()  # type: ignore[assignment]
+        emitter._logger = _Boom()
         emitter.emit(PACKET_LOSS, {"org.id": "3"})  # dropped
 
         stats = emitter.stats()

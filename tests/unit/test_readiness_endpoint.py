@@ -147,7 +147,7 @@ class TestReadinessStatusFormat:
         assert isinstance(body["collectors"]["NetworkHealthCollector"], bool)
 
 
-def _gating_collector(name: str):  # type: ignore[no-untyped-def]
+def _gating_collector(name: str):
     """Build a minimal collector owning one enabled, gated priority-1 group."""
     group = SimpleNamespace(priority=1, gated=True, name="grp")
     cls = type(name, (), {"get_endpoint_groups": lambda self: (group,)})
@@ -172,7 +172,7 @@ class TestCollectorManagerReadiness:
                     manager = CollectorManager(client=mock_client, settings=test_settings)
         # Every gated group reports enabled so the readiness set is driven purely
         # by first-success bookkeeping in these unit tests.
-        manager.scheduler.is_enabled = lambda name: True  # type: ignore[assignment]
+        manager.scheduler.is_enabled = lambda name: True
         return manager
 
     def test_initial_state_not_ready(self, test_settings: Settings) -> None:

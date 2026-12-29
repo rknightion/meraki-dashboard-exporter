@@ -25,13 +25,13 @@ def _emitter(exporter: InMemoryLogRecordExporter) -> DataLogEmitter:
     return DataLogEmitter(
         settings,
         registry=CollectorRegistry(),
-        exporter=exporter,  # type: ignore[arg-type]
+        exporter=exporter,
     )
 
 
 def test_696_missing_client_id_keeps_packet_loss_without_exposing_mac() -> None:
     """A MAC-only packet-loss row remains useful but contains no identifier."""
-    exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+    exporter = InMemoryLogRecordExporter()
     emitter = _emitter(exporter)
     parent = MagicMock()
     collector = MRClientLogsCollector(parent)
@@ -56,7 +56,7 @@ def test_696_missing_client_id_keeps_packet_loss_without_exposing_mac() -> None:
 
 def test_696_default_privacy_scrubs_separated_mac_addresses_from_bodies() -> None:
     """Separated MAC text is redacted while ordinary body content is preserved."""
-    exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+    exporter = InMemoryLogRecordExporter()
     emitter = _emitter(exporter)
     body = "client aa:bb:cc:dd:ee:ff on AP 11-22-33-44-55-66: store 112233445566"
 
@@ -70,7 +70,7 @@ def test_696_default_privacy_scrubs_separated_mac_addresses_from_bodies() -> Non
 
 def test_696_default_privacy_scrubs_mac_values_and_cisco_dotted_form() -> None:
     """A separated MAC cannot escape through an identifier or dotted body text."""
-    exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+    exporter = InMemoryLogRecordExporter()
     emitter = _emitter(exporter)
 
     emitter.emit(
@@ -88,7 +88,7 @@ def test_696_default_privacy_scrubs_mac_values_and_cisco_dotted_form() -> None:
 
 def test_696_default_privacy_redacts_bare_mac_in_mac_attribute_key() -> None:
     """A delimiter-free MAC is redacted when its attribute key identifies it as a MAC."""
-    exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+    exporter = InMemoryLogRecordExporter()
     emitter = _emitter(exporter)
 
     emitter.emit(

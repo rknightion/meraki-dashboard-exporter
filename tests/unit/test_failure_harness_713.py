@@ -522,7 +522,7 @@ async def test_close_writer_ignores_normal_peer_disconnects(error: OSError) -> N
     """Closing an already-reset peer must not escape the server callback."""
     writer = _ClosingWriter(error)
 
-    await _close_writer(writer)  # type: ignore[arg-type]
+    await _close_writer(writer)
 
     assert writer.closed
 
@@ -532,7 +532,7 @@ async def test_close_writer_preserves_unrelated_close_errors() -> None:
     writer = _ClosingWriter(RuntimeError("unexpected close failure"))
 
     with pytest.raises(RuntimeError, match="unexpected close failure"):
-        await _close_writer(writer)  # type: ignore[arg-type]
+        await _close_writer(writer)
 
 
 async def test_timeout_barrier_can_be_independently_released(tmp_path: Path) -> None:

@@ -73,7 +73,7 @@ class _StubCollector(MetricCollector):
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         self.should_fail = True
-        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        super().__init__(*args, **kwargs)
 
     def _initialize_metrics(self) -> None:
         pass
@@ -196,7 +196,7 @@ class TestManagerFailureAccounting:
         async def never_ends() -> None:
             await asyncio.sleep(60)
 
-        collector._collect_impl = never_ends  # type: ignore[method-assign]
+        collector._collect_impl = never_ends
         await manager._run_collector_with_timeout(collector, timeout=0.01)
 
         durations = "io_m7kni_exporter_collector_duration_seconds_count"

@@ -15,7 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
-import psutil  # type: ignore[import-untyped]
+import psutil
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi import Request as FastAPIRequest
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -1487,7 +1487,7 @@ class ExporterApp:
                     content={"detail": detail},
                     headers=response_headers,
                 )
-            return await call_next(request)  # type: ignore[no-any-return]
+            return await call_next(request)
 
         @app.get("/", response_class=HTMLResponse)
         async def root(request: Request) -> HTMLResponse:
@@ -1578,7 +1578,7 @@ class ExporterApp:
                 "health_reason": health_reason,
             }
 
-            return app.state.templates.TemplateResponse(request, "index.html", context=context)  # type: ignore[no-any-return]
+            return app.state.templates.TemplateResponse(request, "index.html", context=context)
 
         @app.get("/health")
         async def health() -> JSONResponse:
@@ -1769,7 +1769,7 @@ class ExporterApp:
                 "control_api_enabled": exporter.settings.server.api_token is not None,
             }
 
-            return app.state.templates.TemplateResponse(request, "clients.html", context=context)  # type: ignore[no-any-return]
+            return app.state.templates.TemplateResponse(request, "clients.html", context=context)
 
         @app.get("/status", response_class=HTMLResponse)
         async def status(request: Request, format: str | None = None) -> Response:
@@ -1797,7 +1797,7 @@ class ExporterApp:
                     )
                 )
 
-            return app.state.templates.TemplateResponse(  # type: ignore[no-any-return]
+            return app.state.templates.TemplateResponse(
                 request,
                 "status.html",
                 context=context,

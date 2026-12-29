@@ -105,7 +105,7 @@ class TestAsyncMerakiClientInitialization:
                 max_retries=3,
             ),
         )
-        client = AsyncMerakiClient(settings)  # type: ignore[arg-type]
+        client = AsyncMerakiClient(settings)
         try:
             assert client.executor._max_workers == 10
         finally:
@@ -186,7 +186,7 @@ class TestAsyncMerakiClientShutdown:
         client = AsyncMerakiClient(mock_settings)
         ordered = MagicMock()
         session = ordered.session
-        client._api = SimpleNamespace(_session=session)  # type: ignore[assignment]
+        client._api = SimpleNamespace(_session=session)
         executor = ordered.executor
         client._executor = executor
 
@@ -207,7 +207,7 @@ class TestAsyncMerakiClientShutdown:
         release = threading.Event()
         started = threading.Event()
         session = MagicMock()
-        client._api = SimpleNamespace(_session=session)  # type: ignore[assignment]
+        client._api = SimpleNamespace(_session=session)
 
         def blocked_sdk_call() -> None:
             started.set()

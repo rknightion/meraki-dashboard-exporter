@@ -254,7 +254,7 @@ class TestBucketRefillUsesEffective:
         """acquire() computes the bucket refill from effective_rate_per_second()."""
         limiter = OrgRateLimiter(_make_aimd_settings(rps=10.0, share=1.0))
         spy = MagicMock(wraps=limiter.effective_rate_per_second)
-        limiter.effective_rate_per_second = spy  # type: ignore[method-assign]
+        limiter.effective_rate_per_second = spy
 
         await limiter.acquire("org", "getSomething")
 
