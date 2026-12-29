@@ -31,6 +31,14 @@ def test_json_array_string_parses_into_list() -> None:
     assert s.include_names == ["prod-*", "staging-*"]
 
 
+def test_tuple_parses_into_ordered_list_with_duplicates() -> None:
+    """Tuple input is trimmed without reordering or removing duplicates."""
+    settings = NetworkFilterSettings.model_validate({
+        "include_tags": (" beta ", "", "alpha", "beta")
+    })
+    assert settings.include_tags == ["beta", "alpha", "beta"]
+
+
 def test_empty_string_is_empty_list() -> None:
     """An empty or whitespace-only string is treated as an empty list."""
     s = NetworkFilterSettings(include_names="")  # type: ignore[arg-type]
