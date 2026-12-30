@@ -8,6 +8,10 @@ on:
         required: false
         type: string
         default: ""
+      require-draft:
+        description: "Attach release assets only to a draft"
+        type: boolean
+        default: false
     secrets:
       DOCKERHUB_USERNAME:
         required: false
@@ -83,6 +87,7 @@ jobs:
     uses: rknightion/.github/.github/workflows/container-publish.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
     with:
       release-tag: ${{ inputs.release_tag }}
+      require-draft: ${{ inputs.require-draft || false }}
       checkout-ref: ${{ inputs.release_tag == '' && github.sha || '' }}
       # A release candidate (vX.Y.Z-rc.N) pushes only its own tag; :main and
       # :main-<sha> come from the edge build alone (#967).
