@@ -14,8 +14,10 @@ Keep every `rknightion/.github` reference in this repo on the same version; copy
 - `ci.yml`'s `ci-success` is the aggregate required check: `if: always()` plus an explicit
   `contains(needs.*.result, 'failure'|'cancelled')` over the jobs in its `needs:` list. **A new job that
   should gate merges has to be added to that `needs:` list**, or it runs and blocks nothing.
-- The repository ruleset separately requires actionlint, zizmor and dependency review. When you add
-  an independent scanner, update the ruleset only after observing the check's exact live name.
+- `pr-metadata.yml`'s `pr-metadata-success` requires acceptance evidence alongside the consolidated
+  `pr-metadata` job (privacy sweep, actionlint, enforcing Zizmor, and dependency review). Pushes to
+  `main` still run `zizmor` in `ci.yml` to upload SARIF to Code Scanning. When you add an independent
+  scanner, update the ruleset only after observing the check's exact live name.
 
 ## Runner audit
 
