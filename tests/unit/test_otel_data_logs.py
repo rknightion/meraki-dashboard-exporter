@@ -8,6 +8,9 @@ self-observability counters.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -24,6 +27,27 @@ from meraki_dashboard_exporter.core.otel_data_logs import (
 )
 
 PACKET_LOSS = DataLogEvent.WIRELESS_CLIENT_PACKET_LOSS.value
+
+
+def test_data_logs_import_has_no_deprecation_warnings_and_leaves_exporter_lazy() -> None:
+    """Check cold startup, before test imports can warm the OpenTelemetry modules."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "error::DeprecationWarning",
+            "-c",
+            "import sys; import meraki_dashboard_exporter.core.otel_data_logs; "
+            "assert not any(name.endswith('log_exporter') and name.startswith("
+            "'opentelemetry.exporter.otlp.proto.grpc.') for name in sys.modules)",
+        ],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(path for path in sys.path if path)},
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def _make_settings(
