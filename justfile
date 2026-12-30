@@ -87,12 +87,12 @@ lint-fix:
 typecheck:
     uv run --locked ty check .
 
-# run the PR test suite; a filter narrows it with -k and drops the coverage floor
+# run the PR test suite in parallel; a filter narrows it with -k and drops the coverage floor
 [group('check')]
 [no-exit-message]
 test filter="":
     uv run --locked ast-grep test
-    uv run --locked pytest {{ if filter == "" { "--cov=meraki_dashboard_exporter --cov-report=xml --cov-fail-under=90" } else { "-k " + quote(filter) } }}
+    uv run --locked pytest {{ if filter == "" { "-n logical --maxprocesses=4 --cov=meraki_dashboard_exporter --cov-report=xml --cov-fail-under=90" } else { "-k " + quote(filter) } }}
 
 # offline Meraki model-conformance check against the vendored spec
 [group('check')]
