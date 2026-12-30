@@ -24,6 +24,7 @@ from meraki_dashboard_exporter.core.error_handling import (
     _is_rate_limit_error,  # noqa: PLC2701
     with_error_handling,
 )
+from tests.helpers.mock_api import HTTPError
 
 # ---------------------------------------------------------------------------
 # Mock collector class used throughout the test suite
@@ -345,7 +346,17 @@ class TestServerErrors5xx:
         await call_api(collector)
         assert ErrorCategory.API_SERVER_ERROR in collector._tracked_errors
 
-    async def test_5xx_error_not_retried(self) -> None:
+    @pytest.mark.parametrize(
+        "error",
+        [
+            pytest.param(Exception("500 Internal Server Error"), id="statusless"),
+            pytest.param(
+                HTTPError("upstream reported 429: too many requests", 500),
+                id="http-500-with-429",
+            ),
+        ],
+    )
+    async def test_5xx_error_not_retried(self, error: Exception) -> None:
         """5xx errors (non-rate-limit) should not be retried."""
         call_count = 0
         collector = MockCollector()
@@ -355,7 +366,7 @@ class TestServerErrors5xx:
         def get_organization() -> dict[str, Any]:
             nonlocal call_count
             call_count += 1
-            raise Exception("500 Internal Server Error")
+            raise error
 
         @with_error_handling(operation="No retry 500", continue_on_error=True)
         async def call_api(self: MockCollector) -> str:

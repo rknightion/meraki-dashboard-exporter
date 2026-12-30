@@ -5,6 +5,13 @@ from structlog.contextvars import bound_contextvars, get_contextvars
 from structlog.testing import capture_logs
 
 import meraki_dashboard_exporter.core.logging_decorators as ld
+from meraki_dashboard_exporter.core.api_facade import FacadeRateLimitExhaustedError
+from meraki_dashboard_exporter.core.error_handling import (
+    CollectorError,
+    ErrorCategory,
+    with_error_handling,
+)
+from tests.helpers.mock_api import HTTPError
 
 
 async def test_log_api_call_binds_context_for_the_async_call() -> None:
@@ -17,6 +24,59 @@ async def test_log_api_call_binds_context_for_the_async_call() -> None:
     with bound_contextvars(org_id="outer-org"):
         assert await fetch(object(), org_id="inner-org") == "inner-org"
         assert get_contextvars()["org_id"] == "outer-org"
+
+
+@pytest.mark.usefixtures("force_debug_log_capture")
+@pytest.mark.parametrize(
+    ("error", "expected_category", "expected_level"),
+    [
+        pytest.param(
+            FacadeRateLimitExhaustedError("fetch exhausted facade attempts"),
+            ErrorCategory.API_RATE_LIMIT,
+            "warning",
+            id="facade-exhaustion",
+        ),
+        pytest.param(
+            HTTPError("license required", 402),
+            ErrorCategory.API_NOT_AVAILABLE,
+            "debug",
+            id="http-402",
+        ),
+        pytest.param(
+            HTTPError("upstream reported 429: too many requests", 500),
+            ErrorCategory.API_SERVER_ERROR,
+            "error",
+            id="http-500-with-429",
+        ),
+        pytest.param(
+            CollectorError("unable to proceed", ErrorCategory.API_RATE_LIMIT),
+            ErrorCategory.API_RATE_LIMIT,
+            "warning",
+            id="collector-rate-limit",
+        ),
+        pytest.param(
+            CollectorError("unlicensed", ErrorCategory.API_NOT_AVAILABLE),
+            ErrorCategory.API_NOT_AVAILABLE,
+            "debug",
+            id="collector-unavailable",
+        ),
+    ],
+)
+async def test_api_call_decorators_agree_on_error_classification(
+    error: Exception, expected_category: ErrorCategory, expected_level: str
+) -> None:
+    """Both decorators report the same severity and keep the collector category."""
+
+    @with_error_handling(operation="collect", return_error_category=True)
+    @ld.log_api_call("fetch")
+    async def fetch(_self: object) -> None:
+        raise error
+
+    with capture_logs() as events:
+        category = await fetch(object())
+
+    assert category is expected_category
+    assert [event["log_level"] for event in events[1:]] == [expected_level, expected_level]
 
 
 @pytest.mark.usefixtures("force_debug_log_capture")
