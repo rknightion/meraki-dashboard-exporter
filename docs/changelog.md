@@ -5,6 +5,13 @@ description: Review Meraki Dashboard Exporter releases, including new collectors
 
 # Changelog
 
+## [5.1.6](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.5...v5.1.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* use public log imports and classify API errors consistently ([#1600](https://github.com/rknightion/meraki-dashboard-exporter/issues/1600)) ([137717a](https://github.com/rknightion/meraki-dashboard-exporter/commit/137717a15df84f4daf0130be513795b089c86f11))
+
 ## [5.1.5](https://github.com/rknightion/meraki-dashboard-exporter/compare/v5.1.4...v5.1.5) (2026-12-29)
 
 
