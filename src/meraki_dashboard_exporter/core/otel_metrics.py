@@ -26,9 +26,8 @@ Design invariants
 - **Off by default / cheap no-op.** When ``otel.metrics.enabled`` is False the
   constructor logs and returns; ``start``/``stop`` no-op.
 
-The OTLP metrics data model lives in the *public* ``opentelemetry.sdk.metrics.export``
-namespace (no underscore-prefixed imports needed here, unlike the ``_logs`` SDK);
-a Renovate major bump should re-run this module's unit tests as the canary.
+This bridge uses the public ``opentelemetry.sdk.metrics.export`` data model.
+A Renovate major bump should re-run this module's unit tests as the canary.
 """
 
 from __future__ import annotations

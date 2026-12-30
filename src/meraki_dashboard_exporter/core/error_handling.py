@@ -252,6 +252,7 @@ def with_error_handling(
                     return result
 
                 except RetryableAPIError as e:
+                    category = categorize_error(e)
                     error_context = dict(context)
                     error_context.update({
                         "duration_seconds": round(time.time() - start_time, 2),
@@ -261,12 +262,12 @@ def with_error_handling(
                         f"{operation} rate limited after facade retries",
                         **error_context,
                     )
-                    track_error(ErrorCategory.API_RATE_LIMIT)
+                    track_error(category)
                     if continue_on_error:
-                        return _continued(ErrorCategory.API_RATE_LIMIT)
+                        return _continued(category)
                     raise CollectorError(
                         f"{operation} failed after facade retries: {e}",
-                        ErrorCategory.API_RATE_LIMIT,
+                        category,
                         error_context,
                     ) from e
 
@@ -311,30 +312,16 @@ def with_error_handling(
                         "error": error_msg,
                     })
 
-                    # Special handling for 402/404 errors. Prefer the structured
-                    # HTTP status code (e.g. meraki.APIError.status) over a bare
-                    # substring check: str(APIError) concatenates server-controlled
-                    # body text, so a genuine 500 whose message merely contains
-                    # "404" must not be silently downgraded. Only fall back to the
-                    # substring heuristic for non-APIError exceptions with no status.
-                    status_code = getattr(e, "status", None)
-                    is_not_available = (
-                        status_code in {402, 404}
-                        if status_code is not None
-                        else re.search(r"\b(?:402|404)\b", error_msg) is not None
-                    )
-                    if _is_rate_limit_error(e):
-                        category = ErrorCategory.API_RATE_LIMIT
+                    if category is ErrorCategory.API_RATE_LIMIT:
                         logger.warning(
                             f"{operation} rate limited, retries exhausted",
                             **exc_context,
                         )
-                    elif is_not_available:
+                    elif category is ErrorCategory.API_NOT_AVAILABLE:
                         logger.debug(
                             f"{operation} - API endpoint not available",
                             **exc_context,
                         )
-                        category = ErrorCategory.API_NOT_AVAILABLE
                     else:
                         logger.exception(
                             f"{operation} failed",
@@ -418,7 +405,7 @@ def _resolve_per_fetch_deadline(instance: Any) -> float | None:
 
 
 def categorize_error(error: Exception) -> ErrorCategory:
-    """Categorize an error based on its type and message.
+    """Categorize an error using its type, structured HTTP status or message.
 
     Parameters
     ----------
@@ -434,14 +421,10 @@ def categorize_error(error: Exception) -> ErrorCategory:
     if isinstance(error, CollectorError):
         return error.category
 
-    error_str = str(error).lower()
-    error_type = type(error).__name__
     status = getattr(error, "status", None)
 
-    # Prefer the structured HTTP status code (e.g. meraki.APIError.status) over
-    # brittle substring matching. str(APIError) concatenates server-controlled
-    # body text, so a status-code-like fragment (a serial, an ID, etc.) in the
-    # message must not miscategorize a genuine 500 as a 404.
+    # The SDK includes response body text in str(APIError). A server error
+    # must not be downgraded because its body mentions a 429 or 404.
     if status is not None:
         if status == 429:
             return ErrorCategory.API_RATE_LIMIT
@@ -455,12 +438,18 @@ def categorize_error(error: Exception) -> ErrorCategory:
             return ErrorCategory.API_SERVER_ERROR
         # Unknown/other status: fall through to the heuristics below.
 
-    # Fallback string heuristics for non-APIError exceptions (no .status).
-    if "429" in error_str or "rate limit" in error_str:
-        return ErrorCategory.API_RATE_LIMIT
-    elif re.search(r"\b(?:402|404)\b", error_str) or "not found" in error_str:
-        return ErrorCategory.API_NOT_AVAILABLE
-    elif any(code in error_str for code in ["401", "403"]):
+    error_str = str(error).lower()
+    error_type = type(error).__name__
+    if status is None:
+        if (
+            "429" in error_str
+            or "rate limit" in error_str
+            or any(pattern in error_str for pattern in RATE_LIMIT_PATTERNS)
+        ):
+            return ErrorCategory.API_RATE_LIMIT
+        if re.search(r"\b(?:402|404)\b", error_str) or "not found" in error_str:
+            return ErrorCategory.API_NOT_AVAILABLE
+    if any(code in error_str for code in ["401", "403"]):
         return ErrorCategory.API_AUTH_ERROR
     elif any(code in error_str for code in ["400", "405", "406"]):
         return ErrorCategory.API_CLIENT_ERROR
@@ -592,9 +581,12 @@ def _get_retry_after_seconds(error: Exception) -> float | None:
 
 
 def _is_rate_limit_error(error: Exception) -> bool:
-    """Check if an exception indicates a rate limit condition."""
-    status = getattr(error, "status", None)
-    if status == 429:
-        return True
+    """Decide whether the facade should retry a throttled request.
+
+    Use the shared category for structured errors. With only message text,
+    require the same explicit throttle phrases as for HTTP 200 error envelopes.
+    """
+    if isinstance(error, CollectorError) or getattr(error, "status", None) is not None:
+        return categorize_error(error) is ErrorCategory.API_RATE_LIMIT
     error_str = str(error).lower()
     return any(pattern in error_str for pattern in RATE_LIMIT_PATTERNS)

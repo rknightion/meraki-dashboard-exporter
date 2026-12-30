@@ -11,7 +11,7 @@ from functools import partial
 from typing import Any
 
 import pytest
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from prometheus_client import Counter as PrometheusCounter
 from structlog.testing import capture_logs
 

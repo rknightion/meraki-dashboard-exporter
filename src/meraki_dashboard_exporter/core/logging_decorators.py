@@ -10,20 +10,14 @@ from typing import Any, ParamSpec, TypeVar, cast
 
 import structlog
 
+from .error_handling import ErrorCategory, categorize_error
+
 logger = structlog.get_logger()
 
 P = ParamSpec("P")
 R = TypeVar("R")
 
 # ParamSpec preserves each decorated signature, but cannot narrow its return type in the wrapper.
-
-# Rate limit patterns to detect in API error messages
-_RATE_LIMIT_PATTERNS: tuple[str, ...] = (
-    "429",
-    "rate limit",
-    "too many requests",
-    "throttled",
-)
 
 
 def log_api_call(
@@ -79,9 +73,10 @@ def log_api_call(
 
             except Exception as e:
                 duration = time.time() - start_time
-                if _is_rate_limit_error(e):
+                category = categorize_error(e)
+                if category is ErrorCategory.API_RATE_LIMIT:
                     log_method = logger.warning
-                elif _is_benign_not_available_error(e):
+                elif category is ErrorCategory.API_NOT_AVAILABLE:
                     log_method = logger.debug
                 else:
                     log_method = logger.error
@@ -202,26 +197,6 @@ def _get_result_info(result: Any) -> dict[str, Any]:
         info["result_type"] = type(result).__name__
 
     return info
-
-
-def _is_rate_limit_error(error: Exception) -> bool:
-    """Check if an exception indicates a rate limit."""
-    status = getattr(error, "status", None)
-    if status == 429:
-        return True
-    error_str = str(error).lower()
-    return any(pattern in error_str for pattern in _RATE_LIMIT_PATTERNS)
-
-
-def _is_benign_not_available_error(error: Exception) -> bool:
-    """Whether an error is a benign 404 "endpoint not available for this entity".
-
-    Many Meraki endpoints 404 for entities that simply lack the feature (e.g.
-    ``getNetworkWirelessMeshStatuses`` on a network with no repeaters, #633).
-    These are the expected steady state, not failures, so the decorator logs
-    them at debug — mirroring ``@with_error_handling``'s 404 special-case.
-    """
-    return getattr(error, "status", None) == 404
 
 
 # Additional helper for batch operations
