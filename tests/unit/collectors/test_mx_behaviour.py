@@ -1587,7 +1587,9 @@ class TestFailures(MXBehaviour):
         assert {metric: published.series(metric) for metric in ALL_METRICS} == before
         assert error_count(published) == 1
 
-    @pytest.mark.parametrize("operation", [*SHARED, *OPTIONAL, FORWARDING_OP, VPN_CONFIG_OP])
+    @pytest.mark.parametrize(
+        "operation", [*SHARED, *sorted(OPTIONAL), FORWARDING_OP, VPN_CONFIG_OP]
+    )
     async def test_one_network_does_not_stop_the_others(
         self, collector, dashboard, published, operation: str
     ) -> None:
