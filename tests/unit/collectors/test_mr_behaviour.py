@@ -14,7 +14,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from prometheus_client import REGISTRY, CollectorRegistry
 
 from meraki_dashboard_exporter.collectors.device import DeviceCollector

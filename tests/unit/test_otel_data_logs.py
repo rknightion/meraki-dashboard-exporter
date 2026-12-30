@@ -14,7 +14,7 @@ import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from prometheus_client import CollectorRegistry
 
 from meraki_dashboard_exporter.__version__ import get_version
@@ -491,7 +491,7 @@ class TestDataLogEmitterExporterCredentials:
         settings = self._settings()
         with (
             patch(
-                "opentelemetry.exporter.otlp.proto.grpc._log_exporter.OTLPLogExporter"
+                "opentelemetry.exporter.otlp.proto.grpc.log_exporter.OTLPLogExporter"
             ) as mock_exporter,
             patch("meraki_dashboard_exporter.core.otel_data_logs.BatchLogRecordProcessor"),
         ):
@@ -509,7 +509,7 @@ class TestDataLogEmitterExporterCredentials:
 
         with (
             patch(
-                "opentelemetry.exporter.otlp.proto.grpc._log_exporter.OTLPLogExporter"
+                "opentelemetry.exporter.otlp.proto.grpc.log_exporter.OTLPLogExporter"
             ) as mock_exporter,
             patch("meraki_dashboard_exporter.core.otel_data_logs.BatchLogRecordProcessor"),
         ):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from prometheus_client import CollectorRegistry
 from pydantic import SecretStr, ValidationError
 from structlog.testing import capture_logs

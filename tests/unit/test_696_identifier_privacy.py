@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock
 
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from prometheus_client import CollectorRegistry
 
 from meraki_dashboard_exporter.collectors.devices.mr.client_logs import (

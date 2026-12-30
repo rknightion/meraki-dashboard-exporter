@@ -13,10 +13,8 @@ Design invariants
   does NOT call ``set_logger_provider`` and attaches NO ``LoggingHandler`` to
   stdlib/structlog. Application logs stay on stdout exactly as before; this is a
   product-data channel, not app-log export.
-- **``_logs`` namespace confinement.** Every ``opentelemetry._logs`` /
-  ``opentelemetry.sdk._logs`` import lives ONLY in this module. The logs SDK is
-  still underscore-prefixed at OTel 1.43; confining the imports here means a
-  future package rename is a one-file fix (and fails loudly in CI).
+- **Logs SDK confinement.** Producers use this emitter rather than importing
+  the OpenTelemetry logs SDK directly.
 - **Off by default / cheap no-op.** When ``otel.logs.enabled`` is False (or an
   event is not in the allowlist) ``emit`` / ``is_event_enabled`` short-circuit
   on a boolean so producer code needs no config branching and pays no cost.
@@ -28,15 +26,9 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-# The OTel logs SDK is still underscore-prefixed (_logs) at 1.43; these private
-# imports are deliberately confined to this one module (see module docstring), so
-# the PLC2701 private-name warning is suppressed here rather than repo-wide.
-from opentelemetry._logs import SeverityNumber  # noqa: PLC2701
-from opentelemetry.sdk._logs import LoggerProvider  # noqa: PLC2701
-from opentelemetry.sdk._logs.export import (  # noqa: PLC2701
-    BatchLogRecordProcessor,
-    SimpleLogRecordProcessor,
-)
+from opentelemetry.logs import SeverityNumber
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, SimpleLogRecordProcessor
 from prometheus_client import CollectorRegistry, Counter
 from prometheus_client.core import REGISTRY
 
@@ -49,13 +41,13 @@ from .otel_tracing import build_otel_resource, build_otlp_credentials
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from opentelemetry.sdk._logs.export import LogRecordExporter
+    from opentelemetry.sdk.logs.export import LogRecordExporter
 
     from .config import Settings
 
 logger = get_logger(__name__)
 
-#: Default INFO severity re-exported so producers never import from ``_logs``.
+#: Default INFO severity re-exported so producers need not import from OpenTelemetry.
 INFO = SeverityNumber.INFO
 
 
@@ -224,11 +216,9 @@ class DataLogEmitter:
                 # Synchronous processor for deterministic tests.
                 provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
             else:
-                # Import the OTLP exporter lazily so the _logs OTLP import stays
-                # off the module-load path in test/no-op scenarios.
-                from opentelemetry.exporter.otlp.proto.grpc._log_exporter import (  # noqa: PLC2701
-                    OTLPLogExporter,
-                )
+                # Keep the OTLP exporter off the import path for disabled logs
+                # and callers that inject an exporter.
+                from opentelemetry.exporter.otlp.proto.grpc.log_exporter import OTLPLogExporter
 
                 credentials = build_otlp_credentials(
                     self.settings.otel.ca_cert_path,
