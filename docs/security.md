@@ -40,10 +40,11 @@ Our Docker images include the following security features:
 
 ### Merge and publication gates
 
-The `main` ruleset requires four independent GitHub Actions checks: `ci-success`, actionlint,
-zizmor, and dependency review. The first aggregates the source, container-smoke, and Helm gates;
-the other three remain separate so a skipped or cancelled scanner cannot be hidden by the
-aggregator.
+The `main` ruleset requires two GitHub Actions checks: `ci-success` and `pr-metadata-success`.
+The first aggregates the source, container-smoke, and Helm gates; the second runs acceptance
+evidence alongside the consolidated pull-request check (privacy sweep, actionlint, enforcing
+Zizmor, and dependency review). Pushes to `main` still run Zizmor in `ci.yml` to upload SARIF to
+Code Scanning.
 
 Container publication has a stricter boundary than ordinary merge CI:
 

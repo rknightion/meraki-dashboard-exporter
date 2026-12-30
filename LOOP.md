@@ -1,7 +1,7 @@
 # Loop: meraki-dashboard-exporter
 tier: guarded
 gate: just check && just groma-check
-ci-required: actionlint / Run actionlint, ci-success, dependency-review / Dependency review, zizmor / Run zizmor
+ci-required: ci-success, pr-metadata-success
 release-on-push: yes
 deploy-on-push: no
 grafana-stack: none

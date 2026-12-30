@@ -224,16 +224,10 @@ jobs:
       - name: Check the docs
         uses: rknightion/.github/.github/actions/docs-check@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
 
-  # The lines a pull request adds carry no identifier, email address, public address or credential
-  # shape. Pull requests only, for the same reason. Check run: `privacy-sweep / Privacy sweep`.
-  privacy-sweep:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
-
-  # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
+  # Pull requests run enforcing Zizmor with annotations inside pr-metadata.yml; keep this
+  # push caller on main so Code Scanning continues receiving Zizmor SARIF uploads.
   zizmor:
+    if: github.event_name == 'push'
     permissions:
       contents: read
       security-events: write
@@ -248,7 +242,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6 # Leave time for job setup and the five-minute backlog check.
     if: always()
-    needs: [changes, test, docker-build-test, helm-lint-kubeconform, docs-check, privacy-sweep, zizmor]
+    needs: [changes, test, docker-build-test, helm-lint-kubeconform, docs-check, zizmor]
     permissions:
       pull-requests: read
     steps:
@@ -327,11 +321,10 @@ jobs:
       - name: Fail if a pull request check did not run
         if: ${{ always() && github.event_name == 'pull_request' }}
         env:
-          PRIVACY_SWEEP: ${{ needs.privacy-sweep.result }}
           BACKLOG_FREEZE: ${{ steps.backlog-freeze.outcome }}
         run: |
-          if [[ "$PRIVACY_SWEEP" != "success" || "$BACKLOG_FREEZE" != "success" ]]; then
-            echo "privacy-sweep: ${PRIVACY_SWEEP}, backlog-freeze: ${BACKLOG_FREEZE}; all must pass on a pull request"
+          if [[ "$BACKLOG_FREEZE" != "success" ]]; then
+            echo "backlog-freeze: ${BACKLOG_FREEZE}; it must pass on a pull request"
             exit 1
           fi
       - name: All required jobs passed
