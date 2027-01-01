@@ -26,7 +26,7 @@ shared caller pattern when adding a focused check.
 
 ## Token minting
 
-`release-please.yml`, `release-please-lock.yml` and `trigger-docs-sync.yml` each mint a per-run
+`release-please.yml` and `release-please-lock.yml` each mint a per-run
 GitHub App installation token from the OpenBao broker. **`id-token: write` has to be granted on the
 minting job**; the workflow-level `permissions: {}` block does not cover it. Never swap a broker
 step for `GITHUB_TOKEN` or a stored credential: the App identity is what keeps CI running

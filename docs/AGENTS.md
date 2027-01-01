@@ -3,10 +3,9 @@
 **This is a Zensical site, not MkDocs.** Its plugin and theme behaviour differs from vanilla
 `mkdocs-material`, so a `mkdocs.yml`-shaped assumption is wrong here.
 
-The site is not built in this repo. The repository owns `docs.toml` (root); a push to `main`
-touching `docs/**`, `docs.toml` or `scripts/**` fires `.github/workflows/trigger-docs-sync.yml`,
-which dispatches into `m7kni/m7kni-net-site`. That hub generates the Zensical configuration and
-presentation, builds and publishes.
+The site is not built in this repo. The repository owns `docs.toml` (root). The
+`m7kni/m7kni-net-site` hub picks up changes on `main` on its hourly scheduled run, with no trigger
+from this repository. It generates the Zensical configuration and presentation, builds and publishes.
 
 ## Generated pages and their generators
 
